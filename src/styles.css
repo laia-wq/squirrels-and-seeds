@@ -3,28 +3,37 @@
   --bg: #edebe0;
   --card: #f8f6ee;
   --ink: #1b2a22;
-  --mute: #667266;
+  --mute: #586458;
   --forest: #1f3b2d;
   --sage: #a5b89b;
   --sagel: #dce5d2;
   --line: #d8d6c6;
   --seed: #c98a2b;
   --seedl: #f3e2bf;
-  --berry: #a4452f;
+  --berry: #963d29;
   --berryl: #f0d6cd;
+  --nav-bg: #1f3b2d;
+  --hero-bg: #1f3b2d;
+  --btn-ink: #edebe0;
+  --low-ink: #8a5a0e;
   --shadow: 0 1px 0 #fff inset, 0 6px 18px -10px rgba(31, 59, 45, 0.35);
 }
 :root[data-theme='dark'] {
   --bg: #141d18;
   --card: #1d2922;
   --ink: #e9ebdd;
-  --mute: #92a092;
+  --mute: #a5b3a5;
   --forest: #c5d6b6;
   --sage: #4b6152;
   --sagel: #273a2f;
   --line: #2e3f35;
   --seedl: #3c3015;
   --berryl: #44221a;
+  --berry: #f0a08a;
+  --nav-bg: #0e1511;
+  --hero-bg: #22392c;
+  --btn-ink: #10201a;
+  --low-ink: #e8b65e;
   --shadow: none;
 }
 @media (prefers-color-scheme: dark) {
@@ -32,13 +41,18 @@
     --bg: #141d18;
     --card: #1d2922;
     --ink: #e9ebdd;
-    --mute: #92a092;
+    --mute: #a5b3a5;
     --forest: #c5d6b6;
     --sage: #4b6152;
     --sagel: #273a2f;
     --line: #2e3f35;
     --seedl: #3c3015;
     --berryl: #44221a;
+    --berry: #f0a08a;
+    --nav-bg: #0e1511;
+    --hero-bg: #22392c;
+    --btn-ink: #10201a;
+  --low-ink: #e8b65e;
     --shadow: none;
   }
 }
@@ -72,10 +86,9 @@ button { cursor: pointer; border: 0; background: none; }
 .app { display: grid; grid-template-columns: 232px 1fr; min-height: 100vh; }
 aside {
   position: sticky; top: 0; height: 100vh; padding: 22px 14px;
-  background: var(--forest); color: #edebe0;
+  background: var(--nav-bg); color: #edebe0;
   display: flex; flex-direction: column; gap: 6px;
 }
-:root[data-theme='dark'] aside { background: #0e1511; color: #e9ebdd; }
 .brand {
   display: flex; gap: 10px; align-items: center; padding: 4px 10px 22px;
   font-family: Fraunces, serif; font-weight: 700; font-size: 19px; line-height: 1.05;
@@ -92,20 +105,20 @@ aside {
   background: rgba(255, 255, 255, 0.07); font-size: 13px; color: #c9d6be;
 }
 .pouch button { color: #a5b89b; margin-top: 8px; font-weight: 600; min-height: 32px; }
-main { padding: clamp(18px, 3vw, 38px); max-width: 1180px; width: 100%; }
+main { padding: clamp(18px, 3vw, 38px); max-width: 1180px; width: 100%; min-width: 0; }
+main:focus { outline: none; }
 .head { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; margin-bottom: 24px; }
 .sub { color: var(--mute); margin: 6px 0 0; }
 .card {
   background: var(--card); border: 1px solid var(--line); border-radius: 18px;
   padding: 20px; box-shadow: var(--shadow);
 }
-.grid { display: grid; gap: 16px; }
+.grid { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px;
   padding: 12px 18px; border-radius: 12px; font-weight: 700; background: var(--forest);
-  color: var(--bg); transition: transform 0.12s, filter 0.12s; min-height: 46px;
+  color: var(--btn-ink); transition: transform 0.12s, filter 0.12s; min-height: 46px;
 }
-:root[data-theme='dark'] .btn { color: #10201a; }
 .btn:hover { filter: brightness(1.12); }
 .btn:active { transform: scale(0.97); }
 .btn.alt { background: transparent; border: 1.5px solid var(--forest); color: var(--forest); }
@@ -118,18 +131,19 @@ input, select {
 }
 .notice { padding: 12px 14px; border-radius: 12px; background: var(--sagel); font-weight: 600; margin-top: 14px; }
 .notice.error { background: var(--berryl); color: var(--berry); }
+main.center { max-width: none; }
 .center { min-height: 100vh; display: grid; place-items: center; padding: 20px; }
 .center .card { width: min(440px, 100%); }
 .bnav { display: none; }
 .mbrand { display: none; align-items: center; gap: 10px; margin-bottom: 14px; font: 700 20px Fraunces, Georgia, serif; color: var(--forest); }
 
 @media (max-width: 900px) {
-  .app { grid-template-columns: 1fr; }
+  .app { grid-template-columns: minmax(0, 1fr); }
   aside { display: none; }
   main { padding-bottom: 110px; }
   .mbrand { display: flex; }
   .bnav {
-    display: flex; position: fixed; bottom: 0; left: 0; right: 0; background: var(--forest);
+    display: flex; position: fixed; bottom: 0; left: 0; right: 0; background: var(--nav-bg);
     padding: 6px 6px calc(6px + env(safe-area-inset-bottom, 0px)); z-index: 20;
   }
   .bnav button {

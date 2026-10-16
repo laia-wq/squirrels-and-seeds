@@ -31,7 +31,7 @@ export function StationSetup(props: { initialCode?: string; onDone: () => void; 
   }
 
   return (
-    <div className="center">
+    <main className="center">
       <form className="card" onSubmit={submit}>
         <Logo />
         <h1 style={{ margin: '12px 0 6px' }}>Set up a shared tablet</h1>
@@ -59,6 +59,6 @@ export function StationSetup(props: { initialCode?: string; onDone: () => void; 
           </p>
         )}
       </form>
-    </div>
+    </main>
   );
 }

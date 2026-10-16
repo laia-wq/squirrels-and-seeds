@@ -49,7 +49,7 @@ export function App() {
     if (userId) void refresh();
   }, [userId, refresh]);
 
-  if (session === undefined) return <div className="center" role="status">Loading…</div>;
+  if (session === undefined) return <main className="center"><p role="status">Loading…</p></main>;
 
   if (!session) {
     return stationSetup ? (
@@ -74,12 +74,12 @@ export function App() {
 
   switch (orgState.status) {
     case 'loading':
-      return <div className="center" role="status">Loading…</div>;
+      return <main className="center"><p role="status">Loading…</p></main>;
     case 'error':
       return (
-        <div className="center">
+        <main className="center">
           <p className="notice error" role="alert">{orgState.message}</p>
-        </div>
+        </main>
       );
     case 'none':
       return isTablet ? (

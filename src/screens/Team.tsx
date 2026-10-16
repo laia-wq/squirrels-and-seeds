@@ -117,7 +117,7 @@ export function Team() {
           <h2>People</h2>
           <ul>
             {active.map((m) => (
-              <li key={m.id} className="line" style={{ gridTemplateColumns: '1fr 150px' }}>
+              <li key={m.id} className="line team-line">
                 <div>
                   <b>{m.display_name || m.email || 'Unnamed'}</b>
                   <small style={{ display: 'block', color: 'var(--mute)' }}>{m.email}</small>

@@ -24,7 +24,7 @@ export function Login({ onStation }: { onStation: () => void }) {
   }
 
   return (
-    <div className="center">
+    <main className="center">
       <div className="card">
         <Logo />
         <h1 style={{ margin: '12px 0 6px' }}>{en.login.title}</h1>
@@ -65,6 +65,6 @@ export function Login({ onStation }: { onStation: () => void }) {
           </p>
         )}
       </div>
-    </div>
+    </main>
   );
 }

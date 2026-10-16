@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { OrgContext } from '../lib/org';
 import { supabase } from '../lib/supabase';
 import { StockProvider, type NavParams, type ViewKey } from '../lib/stock';
@@ -76,9 +76,30 @@ export function Shell({ org, onReload }: { org: OrgContext; onReload: () => Prom
   const label = (k: NavKey) => (k === 'give' ? org.giveOutLabel : en.nav[k]);
   const active: NavKey = (parentOf[view] ?? view) as NavKey;
 
+  // After changing screens, move focus to the page content and update the tab title, so
+  // keyboard and screen-reader users land at the top of the new screen.
+  const first = useRef(true);
+  useEffect(() => {
+    const name = view === 'give' ? org.giveOutLabel : view in en.nav ? en.nav[view as keyof typeof en.nav] : view;
+    document.title = `${name} · ${en.appName}`;
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    document.getElementById('main')?.focus({ preventScroll: true });
+  }, [view, org.giveOutLabel]);
+
   return (
     <ToastProvider>
-      <a className="skip-link" href="#main">
+      <a
+        className="skip-link"
+        href="#main"
+        onClick={(e) => {
+          // Move focus without changing the address bar.
+          e.preventDefault();
+          document.getElementById('main')?.focus();
+        }}
+      >
         Skip to content
       </a>
       <div className="app">

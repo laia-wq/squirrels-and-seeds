@@ -33,7 +33,7 @@ export function AddLocation() {
 
   return (
     <form onSubmit={submit} className="card">
-      <h3>Add a place where stock is kept</h3>
+      <h2>Add a place where stock is kept</h2>
       <label htmlFor="loc-name">Name (for example Storefront or Storage unit)</label>
       <input id="loc-name" required value={name} onChange={(e) => setName(e.target.value)} />
       <label className="sw">
@@ -80,7 +80,7 @@ export function AddCategory() {
 
   return (
     <form onSubmit={submit} className="card">
-      <h3>Add a category</h3>
+      <h2>Add a category</h2>
       <label htmlFor="cat-name">Name (for example Diapers or Formula)</label>
       <input id="cat-name" required value={name} onChange={(e) => setName(e.target.value)} />
       <label htmlFor="cat-unit">Usual unit (for example packages or cans)</label>
@@ -157,7 +157,7 @@ export function NewItemForm(props: { initialName: string; onCreated: (item: Item
 
   return (
     <form onSubmit={submit} className="card">
-      <h3>Add a new item</h3>
+      <h2>Add a new item</h2>
       <label htmlFor="ni-name">Name</label>
       <input id="ni-name" required value={name} onChange={(e) => setName(e.target.value)} />
       <label htmlFor="ni-variant">Brand, size or type (optional)</label>

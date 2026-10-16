@@ -1,4 +1,4 @@
-﻿# Squirrels & Seeds
+# Squirrels & Seeds
 
 One configurable platform for small nonprofits: exact stock from an append-only ledger,
 approximate and location-only tracking, needs, drives and supporters.
@@ -33,6 +33,15 @@ Apply migrations with `npx supabase link` then `npx supabase db push`.
 - Posting functions (receive, give out, move, count, undo) arrive in Phase 1; clients cannot write events directly yet.
 - Deleting an organization is blocked by the append-only triggers; a documented erase procedure is needed before a pilot.
 - Station (shared tablet) accounts exist as a role, but the admin flow that creates them is not built yet.
+
+## Accessibility
+
+Target: WCAG 2.2 AA. Checked so far:
+
+- **Automated:** axe-core (WCAG 2.0/2.1/2.2 A and AA plus best practice) finds nothing on every screen, in light, dark, and the system dark setting, on desktop and phone widths, including drawers, dialogs, forms, sign-in, tablet setup and onboarding. Re-run with `scripts/a11y-sweep.js` (see the header of that file).
+- **Keyboard:** skip link; focus moves to the page after changing screens and the tab title follows; dialogs and drawers trap Tab, close on Escape and return focus; Needs and Drives tabs use arrow keys; undo messages stay up for 30 seconds and can be dismissed.
+- **Reflow:** no horizontal scrolling down to 320 px wide.
+- **Not done yet:** a real screen-reader pass (VoiceOver, TalkBack, NVDA), 400% browser zoom on a real device, and testing with people who use assistive technology.
 
 ## Team access
 

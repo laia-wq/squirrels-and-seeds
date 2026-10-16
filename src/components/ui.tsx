@@ -70,7 +70,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const toast = useCallback<ToastFn>((message, action) => {
     const id = next.current++;
     setItems((cur) => [...cur.slice(-2), { id, message, actionLabel: action?.label, onAction: action?.run }]);
-    window.setTimeout(() => setItems((cur) => cur.filter((t) => t.id !== id)), action ? 12000 : 4000);
+    // Messages with an action (Undo) stay long enough to reach by keyboard, and can be dismissed.
+    window.setTimeout(() => setItems((cur) => cur.filter((t) => t.id !== id)), action ? 30000 : 6000);
   }, []);
   return (
     <ToastCtx.Provider value={toast}>
@@ -90,6 +91,15 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                 {t.actionLabel}
               </button>
             )}
+            {t.actionLabel && (
+              <button
+                className="toast-action"
+                aria-label="Dismiss message"
+                onClick={() => setItems((cur) => cur.filter((x) => x.id !== t.id))}
+              >
+                ×
+              </button>
+            )}
           </div>
         ))}
       </div>
@@ -101,13 +111,36 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 // Drawer and modal dialog
 // ---------------------------------------------------------------------------
 
+const FOCUSABLE =
+  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+// Escape closes, Tab stays inside the dialog, and focus returns to what opened it.
 function useDialogBehaviour(onClose: () => void) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
     ref.current?.focus();
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') {
+        onClose();
+        return;
+      }
+      if (e.key !== 'Tab' || !ref.current) return;
+      const items = [...ref.current.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => el.offsetParent !== null);
+      if (items.length === 0) {
+        e.preventDefault();
+        return;
+      }
+      const first = items[0];
+      const last = items[items.length - 1];
+      const active = document.activeElement;
+      if (e.shiftKey && (active === first || active === ref.current)) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && active === last) {
+        e.preventDefault();
+        first.focus();
+      }
     };
     document.addEventListener('keydown', onKey);
     return () => {

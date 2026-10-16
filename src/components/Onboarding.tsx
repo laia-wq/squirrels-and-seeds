@@ -50,7 +50,7 @@ export function Onboarding({ onCreated }: { onCreated: () => void }) {
   }
 
   return (
-    <div className="center">
+    <main className="center">
       <form className="card" style={{ width: 'min(560px, 100%)' }} onSubmit={finish}>
         <Logo />
         <p className="sub" style={{ margin: '8px 0 0' }}>
@@ -156,6 +156,6 @@ export function Onboarding({ onCreated }: { onCreated: () => void }) {
           </p>
         )}
       </form>
-    </div>
+    </main>
   );
 }
