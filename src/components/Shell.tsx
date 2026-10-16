@@ -106,7 +106,7 @@ export function Shell({ org }: { org: OrgContext }) {
         {keys.slice(0, 5).map((k) => (
           <button key={k} aria-current={active === k ? 'page' : undefined} onClick={() => go(k)}>
             <Icon k={k} />
-            {label(k).split(' ')[0]}
+            {k === 'needs' ? 'Needs' : label(k)}
           </button>
         ))}
       </nav>

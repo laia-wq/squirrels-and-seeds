@@ -12,6 +12,7 @@ export function Inventory() {
   const [cat, setCat] = useState('all');
   const [loc, setLoc] = useState('all');
   const [selected, setSelected] = useState<string | null>(params.itemId ?? null);
+  const [showSetup, setShowSetup] = useState(false);
 
   const exactItems = useMemo(() => data.items.filter((i) => itemMode(i, data.categories) === 'exact'), [data]);
   const rows = useMemo(() => {
@@ -57,6 +58,19 @@ export function Inventory() {
       )}
       {needsSetup && !canEditCatalog && (
         <p className="notice">A staff member needs to add places and categories before stock can be recorded.</p>
+      )}
+      {!needsSetup && canEditCatalog && (
+        <div style={{ marginBottom: 14 }}>
+          <button className="btn alt sm" aria-expanded={showSetup} onClick={() => setShowSetup((s) => !s)}>
+            {showSetup ? 'Hide' : 'Add a place or category'}
+          </button>
+          {showSetup && (
+            <div className="grid g2" style={{ marginTop: 12, gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))' }}>
+              <AddLocation />
+              <AddCategory />
+            </div>
+          )}
+        </div>
       )}
 
       <div className="tools">

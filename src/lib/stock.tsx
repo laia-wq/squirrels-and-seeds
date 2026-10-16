@@ -134,8 +134,13 @@ export function ago(iso: string | null): string {
 
 const rank: Record<PositionStatus, number> = { recount_needed: 3, not_verified: 2, stale: 1, fresh: 0 };
 
+// An item's overall status is its least trustworthy position. A place that holds
+// nothing and was never counted (for example after a move was undone) is ignored,
+// so it does not make a counted shelf look unverified.
 export function worstStatus(positions: Position[]): PositionStatus {
-  return positions.reduce<PositionStatus>((w, p) => (rank[p.status] > rank[w] ? p.status : w), 'fresh');
+  const relevant = positions.filter((p) => !(p.balance === 0 && !p.counted_at));
+  if (relevant.length === 0) return positions.length > 0 ? 'not_verified' : 'fresh';
+  return relevant.reduce<PositionStatus>((w, p) => (rank[p.status] > rank[w] ? p.status : w), 'fresh');
 }
 
 export function getLastLocation(): string {
