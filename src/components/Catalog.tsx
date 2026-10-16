@@ -11,14 +11,19 @@ export function AddLocation() {
   const toast = useToast();
   const [name, setName] = useState('');
   const [giveOut, setGiveOut] = useState(true);
+  const [dropOff, setDropOff] = useState(false);
   const [busy, setBusy] = useState(false);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
-    const { error } = await supabase
-      .from('locations')
-      .insert({ organization_id: org.organizationId, name: name.trim(), holds_stock: true, distributable: giveOut });
+    const { error } = await supabase.from('locations').insert({
+      organization_id: org.organizationId,
+      name: name.trim(),
+      holds_stock: !dropOff,
+      is_collection_point: dropOff,
+      distributable: !dropOff && giveOut,
+    });
     setBusy(false);
     if (error) return toast('Could not add the location. ' + error.message);
     setName('');
@@ -32,9 +37,15 @@ export function AddLocation() {
       <label htmlFor="loc-name">Name (for example Storefront or Storage unit)</label>
       <input id="loc-name" required value={name} onChange={(e) => setName(e.target.value)} />
       <label className="sw">
-        <input type="checkbox" checked={giveOut} onChange={(e) => setGiveOut(e.target.checked)} />
-        Items here can be given out (untick for a “To sort” area)
+        <input type="checkbox" checked={dropOff} onChange={(e) => setDropOff(e.target.checked)} />
+        This is a drop-off point for drives. We do not keep stock here.
       </label>
+      {!dropOff && (
+        <label className="sw">
+          <input type="checkbox" checked={giveOut} onChange={(e) => setGiveOut(e.target.checked)} />
+          Items here can be given out (untick for a “To sort” area)
+        </label>
+      )}
       <button className="btn" style={{ marginTop: 14 }} disabled={busy || !name.trim()}>
         Add place
       </button>

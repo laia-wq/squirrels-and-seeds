@@ -3,6 +3,8 @@ import { supabase } from './supabase';
 import type { OrgContext } from './org';
 import type {
   Category,
+  Drive,
+  FollowUp,
   Item,
   ItemLevel,
   ItemState,
@@ -10,6 +12,8 @@ import type {
   LocationNote,
   Mode,
   Need,
+  Party,
+  Pledge,
   Position,
   PositionStatus,
 } from './types';
@@ -18,6 +22,9 @@ export type ViewKey = 'home' | 'inventory' | 'receive' | 'give' | 'move' | 'coun
 export interface NavParams {
   itemId?: string;
   locationId?: string;
+  driveId?: string;
+  partyId?: string;
+  tab?: 'needs' | 'drives';
 }
 
 export interface StockData {
@@ -29,6 +36,10 @@ export interface StockData {
   levels: ItemLevel[];
   notes: LocationNote[];
   needs: Need[];
+  parties: Party[];
+  drives: Drive[];
+  pledges: Pledge[];
+  followUps: FollowUp[];
 }
 
 interface StockCtx {
@@ -60,8 +71,8 @@ export function StockProvider(props: {
 
   const refresh = useCallback(async () => {
     try {
-      const [l, c, i, p, s, lv, n, nd] = await Promise.all([
-        supabase.from('locations').select('id,name,holds_stock,distributable,visibility').is('archived_at', null).order('name'),
+      const [l, c, i, p, s, lv, n, nd, pa, dr, pl, fu] = await Promise.all([
+        supabase.from('locations').select('id,name,holds_stock,is_collection_point,distributable,visibility').is('archived_at', null).order('name'),
         supabase.from('categories').select('id,name,default_mode,default_unit,recheck_days').is('archived_at', null).order('name'),
         supabase.from('items').select('id,category_id,name,attributes,unit,mode_override,is_kit,minimum').is('archived_at', null).order('name'),
         supabase.from('stock_positions').select('*'),
@@ -69,8 +80,12 @@ export function StockProvider(props: {
         supabase.from('item_levels').select('item_id,location_id,level,observed_at,source'),
         supabase.from('location_notes').select('item_id,location_id,note,observed_at'),
         supabase.from('needs').select('*').eq('status', 'open').order('created_at', { ascending: false }),
+        supabase.from('parties').select('id,name,type,tags,external_ref').order('name'),
+        supabase.from('drives').select('id,series_id,name,organizer_id,starts_on,ends_on,status,note').order('starts_on', { ascending: false, nullsFirst: true }),
+        supabase.from('pledges').select('id,drive_id,party_id,description,quantity,unit,quantity_approximate,expected_on,status').eq('status', 'promised'),
+        supabase.from('follow_ups').select('id,party_id,drive_id,due_on,body,status,origin').eq('status', 'open').order('due_on'),
       ]);
-      const failed = [l, c, i, p, s, lv, n, nd].find((r) => r.error);
+      const failed = [l, c, i, p, s, lv, n, nd, pa, dr, pl, fu].find((r) => r.error);
       if (failed?.error) throw failed.error;
       setData({
         locations: (l.data ?? []) as Location[],
@@ -81,6 +96,10 @@ export function StockProvider(props: {
         levels: (lv.data ?? []) as ItemLevel[],
         notes: (n.data ?? []) as LocationNote[],
         needs: (nd.data ?? []) as Need[],
+        parties: (pa.data ?? []) as Party[],
+        drives: (dr.data ?? []) as Drive[],
+        pledges: (pl.data ?? []) as Pledge[],
+        followUps: (fu.data ?? []) as FollowUp[],
       });
       setError('');
     } catch (e) {

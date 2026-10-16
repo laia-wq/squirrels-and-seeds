@@ -11,7 +11,8 @@ import { Receive } from '../screens/Receive';
 import { GiveOut } from '../screens/GiveOut';
 import { Move } from '../screens/Move';
 import { Count } from '../screens/Count';
-import { Needs } from '../screens/Needs';
+import { NeedsDrives } from '../screens/NeedsDrives';
+import { Supporters } from '../screens/Supporters';
 import { Settings } from '../screens/Settings';
 
 type NavKey = 'home' | 'inventory' | 'receive' | 'give' | 'needs' | 'supporters' | 'settings';
@@ -39,7 +40,8 @@ function Icon({ k }: { k: NavKey }) {
 function navFor(org: OrgContext): NavKey[] {
   const has = (c: string) => org.capabilities.includes(c as never);
   const keys: NavKey[] = ['home'];
-  if (has('stock')) keys.push('inventory', 'receive');
+  if (has('stock')) keys.push('inventory');
+  if (has('stock') || has('drives')) keys.push('receive');
   if (has('stock') && has('giveout')) keys.push('give');
   if (has('needs') || has('drives')) keys.push('needs');
   if (has('supporters') && org.role !== 'volunteer' && org.role !== 'station') keys.push('supporters');
@@ -54,10 +56,12 @@ export function Shell({ org }: { org: OrgContext }) {
   const keys = useMemo(() => navFor(org), [org]);
   const [view, setView] = useState<ViewKey>('home');
   const [params, setParams] = useState<NavParams>({});
+  const [more, setMore] = useState(false);
 
   const go = useCallback((v: ViewKey, p: NavParams = {}) => {
     setView(v);
     setParams(p);
+    setMore(false);
     window.scrollTo(0, 0);
   }, []);
 
@@ -106,13 +110,48 @@ export function Shell({ org }: { org: OrgContext }) {
         </main>
       </div>
       <nav className="bnav" aria-label="Primary mobile">
-        {keys.slice(0, 5).map((k) => (
+        {(keys.length > 5 ? keys.slice(0, 4) : keys).map((k) => (
           <button key={k} aria-current={active === k ? 'page' : undefined} onClick={() => go(k)}>
             <Icon k={k} />
             {k === 'needs' ? 'Needs' : label(k)}
           </button>
         ))}
+        {keys.length > 5 && (
+          <button
+            aria-expanded={more}
+            aria-current={keys.slice(4).includes(active) ? 'page' : undefined}
+            onClick={() => setMore((m) => !m)}
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+              <path d="M5 12h.01M12 12h.01M19 12h.01" />
+            </svg>
+            More
+          </button>
+        )}
       </nav>
+      {more && (
+        <div className="more-sheet card" role="dialog" aria-label="More">
+          {keys.slice(4).map((k) => (
+            <button
+              key={k}
+              className="row click"
+              onClick={() => {
+                setMore(false);
+                go(k);
+              }}
+            >
+              <Icon k={k} />
+              <span className="grow">{k === 'needs' ? 'Needs & drives' : label(k)}</span>
+            </button>
+          ))}
+          <button className="row click" onClick={toggleTheme}>
+            <span className="grow">{en.theme}</span>
+          </button>
+          <button className="row click" onClick={() => supabase.auth.signOut()}>
+            <span className="grow">{en.signOut}</span>
+          </button>
+        </div>
+      )}
     </ToastProvider>
   );
 }
@@ -132,7 +171,9 @@ function Screen({ view }: { view: ViewKey }): ReactNode {
     case 'count':
       return <Count />;
     case 'needs':
-      return <Needs />;
+      return <NeedsDrives />;
+    case 'supporters':
+      return <Supporters />;
     case 'settings':
       return <Settings />;
     default:

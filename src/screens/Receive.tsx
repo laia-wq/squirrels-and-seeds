@@ -3,6 +3,7 @@ import { fmtQty, getLastLocation, itemMode, parseQty, setLastLocation, useStock,
 import { friendlyError, rpc, type PostResult } from '../lib/post';
 import type { Item } from '../lib/types';
 import { AddLocation, NewItemForm } from '../components/Catalog';
+import { PartyPicker } from '../components/PartyPicker';
 import { ItemPicker, useToast } from '../components/ui';
 
 interface Row {
@@ -20,9 +21,18 @@ interface Bag {
 }
 
 export function Receive() {
-  const { org, data, refresh, go } = useStock();
+  const { org, data, refresh, go, params } = useStock();
   const toast = useToast();
   const stockLocations = data.locations.filter((l) => l.holds_stock);
+  const hasDrives = org.capabilities.includes('drives');
+  const [donorId, setDonorId] = useState('');
+  const [driveId, setDriveId] = useState(params.driveId ?? '');
+  const [pledgeId, setPledgeId] = useState('');
+  const [completes, setCompletes] = useState(false);
+  const openDrives = data.drives.filter((d) => d.status !== 'closed');
+  const pledgeChoices = data.pledges.filter(
+    (p) => (!driveId || p.drive_id === driveId) && (!donorId || p.party_id === donorId),
+  );
   const isExact = (id: string) => {
     const it = data.items.find((i) => i.id === id);
     return it ? itemMode(it, data.categories) === 'exact' : true;
@@ -41,7 +51,8 @@ export function Receive() {
   const requestId = useRef(crypto.randomUUID());
   const qtyRefs = useRef<Record<string, HTMLInputElement | null>>({});
 
-  if (stockLocations.length === 0) {
+  const hasStock = org.capabilities.includes('stock');
+  if (hasStock && stockLocations.length === 0) {
     return (
       <>
         <div className="head">
@@ -81,12 +92,23 @@ export function Receive() {
       })),
     ];
     try {
-      const res = await rpc<PostResult>('post_receive', { org: org.organizationId, request_id: requestId.current, lines });
+      const res = await rpc<PostResult>('post_receive', {
+        org: org.organizationId,
+        request_id: requestId.current,
+        lines,
+        party: donorId || null,
+        drive: driveId || null,
+        pledge: pledgeId || null,
+        complete_pledge: Boolean(pledgeId) && completes,
+      });
       const lastRow = validRows[validRows.length - 1];
       if (lastRow) setLastLocation(lastRow.locationId);
       requestId.current = crypto.randomUUID();
       setRows([]);
       setBags([]);
+      setDonorId('');
+      setPledgeId('');
+      setCompletes(false);
       await refresh();
       toast(res.duplicate ? 'That donation was already saved.' : 'Donation saved. Thank you!', {
         label: 'Undo',
@@ -120,7 +142,11 @@ export function Receive() {
 
       <div className="co">
         <div className="card">
-          {newName !== null ? (
+          {!hasStock ? (
+            <p className="sub" style={{ marginTop: 0 }}>
+              Describe what came in. Nothing is counted, so this is kept as a record of the donation.
+            </p>
+          ) : newName !== null ? (
             <NewItemForm
               initialName={newName}
               onCancel={() => setNewName(null)}
@@ -243,10 +269,12 @@ export function Receive() {
               setBags((cur) => [...cur, { key: crypto.randomUUID(), categoryId: '', description: '', qty: '1', unit: 'bags' }])
             }
           >
-            + A mixed bag I have not sorted
+            {hasStock ? '+ A mixed bag I have not sorted' : '+ Add what came in'}
           </button>
           <p className="sub">
-            Unsorted bags are written in the donation history only. They do not add to any item’s count.
+            {hasStock
+              ? 'Unsorted bags are written in the donation history only. They do not add to any item’s count.'
+              : 'Each line is kept in the donation history and counts toward drive progress when the unit matches.'}
           </p>
         </div>
 
@@ -273,6 +301,47 @@ export function Receive() {
                 </li>
               ))}
             </ul>
+          )}
+          <h3 style={{ marginTop: 16 }}>Where it came from</h3>
+          <PartyPicker label="Donor" value={donorId} onChange={setDonorId} optional help="Type a name, or leave blank for anonymous" />
+          {hasDrives && openDrives.length > 0 && (
+            <>
+              <label htmlFor="r-drive">Part of a drive?</label>
+              <select
+                id="r-drive"
+                value={driveId}
+                onChange={(e) => {
+                  setDriveId(e.target.value);
+                  setPledgeId('');
+                }}
+              >
+                <option value="">No drive</option>
+                {openDrives.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.name}
+                  </option>
+                ))}
+              </select>
+            </>
+          )}
+          {hasDrives && pledgeChoices.length > 0 && (
+            <>
+              <label htmlFor="r-pledge">Is this something that was promised?</label>
+              <select id="r-pledge" value={pledgeId} onChange={(e) => setPledgeId(e.target.value)}>
+                <option value="">Not a promise</option>
+                {pledgeChoices.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {data.parties.find((x) => x.id === p.party_id)?.name}: {p.description}
+                  </option>
+                ))}
+              </select>
+              {pledgeId && (
+                <label className="sw">
+                  <input type="checkbox" checked={completes} onChange={(e) => setCompletes(e.target.checked)} />
+                  This completes the promise
+                </label>
+              )}
+            </>
           )}
           {incomplete > 0 && <p className="warn">Fill in a quantity for every line, or remove the line.</p>}
           {error && (

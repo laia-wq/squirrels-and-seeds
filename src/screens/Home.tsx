@@ -16,7 +16,7 @@ const kindLabel: Record<Txn['kind'], string> = {
 };
 
 export function Home() {
-  const { org, data, go } = useStock();
+  const { org, data, go, refresh } = useStock();
   const [recent, setRecent] = useState<Txn[]>([]);
   const hasStock = org.capabilities.includes('stock');
   const hasGiveOut = hasStock && org.capabilities.includes('giveout');
@@ -41,6 +41,18 @@ export function Home() {
   const attention = tracked.filter((s) => s.state === 'check' || s.state === 'unknown');
   const fine = tracked.filter((s) => s.state === 'ok');
   const short = tracked.filter((s) => s.state === 'short');
+
+  const hasDrives = org.capabilities.includes('drives');
+  const isStaff = org.role === 'admin' || org.role === 'staff';
+  const soon = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
+  const dueFollowUps = isStaff ? data.followUps.filter((f) => f.due_on <= soon) : [];
+  const nextDrive = data.drives.filter((d) => d.status !== 'closed')[0];
+  const showFollowUps = (hasDrives || org.capabilities.includes('supporters')) && isStaff;
+
+  async function markDone(id: string) {
+    await supabase.from('follow_ups').update({ status: 'done', done_at: new Date().toISOString() }).eq('id', id);
+    await refresh();
+  }
 
   const noun = org.recipientNoun.trim();
   const heroTitle = noun ? `A ${noun} is waiting at the counter?` : 'Ready to give something out?';
@@ -98,6 +110,50 @@ export function Home() {
             <b>{data.locations.filter((l) => l.holds_stock).length}</b>
             <span>places holding stock</span>
           </div>
+        </div>
+      )}
+
+      {(hasDrives || showFollowUps) && (
+        <div className="grid g2" style={{ marginBottom: 16, gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))' }}>
+          {hasDrives && (
+            <div className="card">
+              <h2>Next drive</h2>
+              {nextDrive ? (
+                <button className="row click" onClick={() => go('needs', { tab: 'drives', driveId: nextDrive.id })}>
+                  <span className="grow">
+                    <b>{nextDrive.name}</b>
+                    <small>
+                      {nextDrive.starts_on ?? 'no date yet'}
+                      {data.pledges.filter((p) => p.drive_id === nextDrive.id).length
+                        ? ` · ${data.pledges.filter((p) => p.drive_id === nextDrive.id).length} promised`
+                        : ''}
+                    </small>
+                  </span>
+                </button>
+              ) : (
+                <p className="sub">No drive planned.</p>
+              )}
+            </div>
+          )}
+          {showFollowUps && (
+            <div className="card">
+              <h2>Follow-ups due</h2>
+              {dueFollowUps.length === 0 && <p className="sub">Nothing due this week.</p>}
+              <ul>
+                {dueFollowUps.slice(0, 5).map((f) => (
+                  <li key={f.id} className="row">
+                    <span className="grow">
+                      <b>{f.body}</b>
+                      <small>{f.due_on < new Date().toISOString().slice(0, 10) ? 'overdue · ' : ''}due {f.due_on}</small>
+                    </span>
+                    <button className="linkbtn" style={{ color: 'var(--forest)' }} onClick={() => void markDone(f.id)}>
+                      Done
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </div>
       )}
 

@@ -4,6 +4,7 @@ export interface Location {
   id: string;
   name: string;
   holds_stock: boolean;
+  is_collection_point: boolean;
   distributable: boolean;
   visibility: 'all' | 'restricted';
 }
@@ -92,6 +93,47 @@ export interface Need {
   status: 'open' | 'resolved' | 'dismissed';
   note: string | null;
   created_at: string;
+}
+
+export interface Party {
+  id: string;
+  name: string;
+  type: 'donor' | 'organizer' | 'partner';
+  tags: string[];
+  external_ref: string | null;
+}
+
+export interface Drive {
+  id: string;
+  series_id: string;
+  name: string;
+  organizer_id: string | null;
+  starts_on: string | null;
+  ends_on: string | null;
+  status: 'planned' | 'open' | 'closed';
+  note: string | null;
+}
+
+export interface Pledge {
+  id: string;
+  drive_id: string | null;
+  party_id: string;
+  description: string;
+  quantity: number | null;
+  unit: string | null;
+  quantity_approximate: boolean;
+  expected_on: string | null;
+  status: 'promised' | 'fulfilled' | 'cancelled';
+}
+
+export interface FollowUp {
+  id: string;
+  party_id: string | null;
+  drive_id: string | null;
+  due_on: string;
+  body: string;
+  status: 'open' | 'done' | 'dismissed';
+  origin: 'manual' | 'suggested';
 }
 
 export interface TxnLine {

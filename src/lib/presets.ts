@@ -18,8 +18,8 @@ export const goals: Goal[] = [
   { id: 'find', label: 'Find supplies across places', help: 'Where things are kept, and roughly how much.', capabilities: ['stock'], available: true },
   { id: 'needs', label: 'Manage changing supply needs', help: 'A list of what is running low or wanted.', capabilities: ['needs'], available: true },
   { id: 'record', label: 'Record donations without tracking stock', help: 'Keep a history of what came in, nothing more.', capabilities: ['stock'], available: true },
-  { id: 'drives', label: 'Organize donation drives', help: 'Pledges, collection points and progress.', capabilities: ['drives'], available: false },
-  { id: 'donors', label: 'Keep track of recurring donors and partners', help: 'Who helped before, and reminders.', capabilities: ['supporters'], available: false },
+  { id: 'drives', label: 'Organize donation drives', help: 'Pledges, drop-off points and progress.', capabilities: ['drives'], available: true },
+  { id: 'donors', label: 'Keep track of recurring donors and partners', help: 'Who helped before, and reminders.', capabilities: ['supporters'], available: true },
 ];
 
 export interface Template {
