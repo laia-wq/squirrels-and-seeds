@@ -1,0 +1,204 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import type { Item, PositionStatus } from '../lib/types';
+import { variantText } from '../lib/stock';
+
+// ---------------------------------------------------------------------------
+// Status pills. Meaning is always in the words and the symbol, never colour alone.
+// ---------------------------------------------------------------------------
+
+export function Pill({ tone, dashed, children }: { tone: 'ok' | 'low' | 'out'; dashed?: boolean; children: ReactNode }) {
+  return <span className={`pill p-${tone} ${dashed ? 'approx' : 'exact'}`}>{children}</span>;
+}
+
+export function StatusPill({ status }: { status: PositionStatus }) {
+  switch (status) {
+    case 'fresh':
+      return <Pill tone="ok">✓ Counted</Pill>;
+    case 'stale':
+      return (
+        <Pill tone="low" dashed>
+          ◷ Check again
+        </Pill>
+      );
+    case 'not_verified':
+      return (
+        <Pill tone="low" dashed>
+          ? Not counted yet
+        </Pill>
+      );
+    case 'recount_needed':
+      return <Pill tone="out">! Recount needed</Pill>;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Toasts with an optional action (used for Undo)
+// ---------------------------------------------------------------------------
+
+interface ToastItem {
+  id: number;
+  message: string;
+  actionLabel?: string;
+  onAction?: () => void;
+}
+type ToastFn = (message: string, action?: { label: string; run: () => void }) => void;
+const ToastCtx = createContext<ToastFn>(() => undefined);
+export const useToast = () => useContext(ToastCtx);
+
+export function ToastProvider({ children }: { children: ReactNode }) {
+  const [items, setItems] = useState<ToastItem[]>([]);
+  const next = useRef(1);
+  const toast = useCallback<ToastFn>((message, action) => {
+    const id = next.current++;
+    setItems((cur) => [...cur.slice(-2), { id, message, actionLabel: action?.label, onAction: action?.run }]);
+    window.setTimeout(() => setItems((cur) => cur.filter((t) => t.id !== id)), action ? 12000 : 4000);
+  }, []);
+  return (
+    <ToastCtx.Provider value={toast}>
+      {children}
+      <div className="toasts" role="status" aria-live="polite">
+        {items.map((t) => (
+          <div key={t.id} className="toast">
+            <span>{t.message}</span>
+            {t.actionLabel && (
+              <button
+                className="toast-action"
+                onClick={() => {
+                  t.onAction?.();
+                  setItems((cur) => cur.filter((x) => x.id !== t.id));
+                }}
+              >
+                {t.actionLabel}
+              </button>
+            )}
+          </div>
+        ))}
+      </div>
+    </ToastCtx.Provider>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Drawer and modal dialog
+// ---------------------------------------------------------------------------
+
+function useDialogBehaviour(onClose: () => void) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const previous = document.activeElement as HTMLElement | null;
+    ref.current?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      previous?.focus?.();
+    };
+  }, [onClose]);
+  return ref;
+}
+
+export function Drawer({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+  const ref = useDialogBehaviour(onClose);
+  return (
+    <>
+      <div className="scrim" onClick={onClose} />
+      <div className="drawer" role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} ref={ref}>
+        <button className="btn alt sm" onClick={onClose}>
+          Close
+        </button>
+        {children}
+      </div>
+    </>
+  );
+}
+
+export function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+  const ref = useDialogBehaviour(onClose);
+  return (
+    <>
+      <div className="scrim" onClick={onClose} />
+      <div className="modal card" role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} ref={ref}>
+        <h2>{title}</h2>
+        {children}
+      </div>
+    </>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Searchable item picker
+// ---------------------------------------------------------------------------
+
+export function ItemPicker(props: {
+  items: Item[];
+  label: string;
+  onPick: (item: Item) => void;
+  onAddNew?: (name: string) => void;
+}) {
+  const { items, label, onPick, onAddNew } = props;
+  const [q, setQ] = useState('');
+  const id = useMemo(() => `picker-${Math.random().toString(36).slice(2, 8)}`, []);
+  const matches = useMemo(() => {
+    const s = q.trim().toLowerCase();
+    const found = s ? items.filter((i) => `${i.name} ${variantText(i)}`.toLowerCase().includes(s)) : items;
+    return found.slice(0, 8);
+  }, [q, items]);
+
+  function pick(item: Item) {
+    onPick(item);
+    setQ('');
+  }
+
+  return (
+    <div className="picker">
+      <label htmlFor={id}>{label}</label>
+      <input
+        id={id}
+        value={q}
+        placeholder="Search by name, brand or size"
+        autoComplete="off"
+        onChange={(e) => setQ(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            if (matches[0]) pick(matches[0]);
+          }
+          if (e.key === 'Escape') setQ('');
+        }}
+      />
+      {q.trim() !== '' && (
+        <ul className="picker-list" aria-label="Matching items">
+          {matches.map((i) => (
+            <li key={i.id}>
+              <button type="button" className="row click" onClick={() => pick(i)}>
+                <span className="grow">
+                  <b>{i.name}</b>
+                  {variantText(i) && <small>{variantText(i)}</small>}
+                </span>
+              </button>
+            </li>
+          ))}
+          {matches.length === 0 && <li className="sub" style={{ padding: 10 }}>No match.</li>}
+          {onAddNew && (
+            <li>
+              <button
+                type="button"
+                className="row click"
+                onClick={() => {
+                  onAddNew(q.trim());
+                  setQ('');
+                }}
+              >
+                <span className="grow">
+                  <b>+ Add “{q.trim()}” as a new item</b>
+                </span>
+              </button>
+            </li>
+          )}
+        </ul>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,175 @@
+import { FormEvent, useState } from 'react';
+import { supabase } from '../lib/supabase';
+import { useStock } from '../lib/stock';
+import type { Item } from '../lib/types';
+import { useToast } from './ui';
+
+// Staff and admins add the places and categories stock lives in. Phase 1 supports
+// exact counting; other tracking modes arrive in Phase 2.
+
+export function AddLocation() {
+  const { org, refresh } = useStock();
+  const toast = useToast();
+  const [name, setName] = useState('');
+  const [giveOut, setGiveOut] = useState(true);
+  const [busy, setBusy] = useState(false);
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    const { error } = await supabase
+      .from('locations')
+      .insert({ organization_id: org.organizationId, name: name.trim(), holds_stock: true, distributable: giveOut });
+    setBusy(false);
+    if (error) return toast('Could not add the location. ' + error.message);
+    setName('');
+    await refresh();
+    toast('Location added.');
+  }
+
+  return (
+    <form onSubmit={submit} className="card">
+      <h3>Add a place where stock is kept</h3>
+      <label htmlFor="loc-name">Name (for example Storefront or Storage unit)</label>
+      <input id="loc-name" required value={name} onChange={(e) => setName(e.target.value)} />
+      <label className="sw">
+        <input type="checkbox" checked={giveOut} onChange={(e) => setGiveOut(e.target.checked)} />
+        Items here can be given out (untick for a “To sort” area)
+      </label>
+      <button className="btn" style={{ marginTop: 14 }} disabled={busy || !name.trim()}>
+        Add place
+      </button>
+    </form>
+  );
+}
+
+export function AddCategory() {
+  const { org, refresh } = useStock();
+  const toast = useToast();
+  const [name, setName] = useState('');
+  const [unit, setUnit] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    const { error } = await supabase.from('categories').insert({
+      organization_id: org.organizationId,
+      name: name.trim(),
+      default_mode: 'exact',
+      default_unit: unit.trim() || null,
+    });
+    setBusy(false);
+    if (error) return toast('Could not add the category. ' + error.message);
+    setName('');
+    setUnit('');
+    await refresh();
+    toast('Category added.');
+  }
+
+  return (
+    <form onSubmit={submit} className="card">
+      <h3>Add a category</h3>
+      <label htmlFor="cat-name">Name (for example Diapers or Formula)</label>
+      <input id="cat-name" required value={name} onChange={(e) => setName(e.target.value)} />
+      <label htmlFor="cat-unit">Usual unit (for example packages or cans)</label>
+      <input id="cat-unit" value={unit} onChange={(e) => setUnit(e.target.value)} />
+      <p className="sub">Items in this category are counted exactly. Other ways of tracking arrive in the next phase.</p>
+      <button className="btn" disabled={busy || !name.trim()}>
+        Add category
+      </button>
+    </form>
+  );
+}
+
+export function NewItemForm(props: { initialName: string; onCreated: (item: Item) => void; onCancel: () => void }) {
+  const { org, data, refresh, canEditCatalog } = useStock();
+  const toast = useToast();
+  const [name, setName] = useState(props.initialName);
+  const [categoryId, setCategoryId] = useState(data.categories[0]?.id ?? '');
+  const [unit, setUnit] = useState(data.categories[0]?.default_unit ?? '');
+  const [variant, setVariant] = useState('');
+  const [minimum, setMinimum] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  if (!canEditCatalog) {
+    return (
+      <div className="card">
+        <p>New items are added by staff. Ask a staff member to add “{props.initialName}”, then try again.</p>
+        <button className="btn alt" onClick={props.onCancel}>
+          OK
+        </button>
+      </div>
+    );
+  }
+  if (data.categories.length === 0) {
+    return (
+      <div className="card">
+        <p>Add a category first, then you can add items to it.</p>
+        <AddCategory />
+        <button className="btn alt" style={{ marginTop: 12 }} onClick={props.onCancel}>
+          Cancel
+        </button>
+      </div>
+    );
+  }
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    const min = minimum.trim() === '' ? null : Number(minimum);
+    const { data: created, error } = await supabase
+      .from('items')
+      .insert({
+        organization_id: org.organizationId,
+        category_id: categoryId,
+        name: name.trim(),
+        unit: unit.trim(),
+        attributes: variant.trim() ? { variant: variant.trim() } : {},
+        minimum: min !== null && Number.isFinite(min) && min >= 0 ? min : null,
+      })
+      .select('id,category_id,name,attributes,unit,mode_override,is_kit,minimum')
+      .single();
+    setBusy(false);
+    if (error || !created) return toast('Could not add the item. ' + (error?.message ?? ''));
+    await refresh();
+    props.onCreated(created as Item);
+  }
+
+  return (
+    <form onSubmit={submit} className="card">
+      <h3>Add a new item</h3>
+      <label htmlFor="ni-name">Name</label>
+      <input id="ni-name" required value={name} onChange={(e) => setName(e.target.value)} />
+      <label htmlFor="ni-variant">Brand, size or type (optional)</label>
+      <input id="ni-variant" value={variant} onChange={(e) => setVariant(e.target.value)} placeholder="Size 3" />
+      <label htmlFor="ni-cat">Category</label>
+      <select
+        id="ni-cat"
+        value={categoryId}
+        onChange={(e) => {
+          setCategoryId(e.target.value);
+          setUnit(data.categories.find((c) => c.id === e.target.value)?.default_unit ?? unit);
+        }}
+      >
+        {data.categories.map((c) => (
+          <option key={c.id} value={c.id}>
+            {c.name}
+          </option>
+        ))}
+      </select>
+      <label htmlFor="ni-unit">Counted in (unit)</label>
+      <input id="ni-unit" required value={unit} onChange={(e) => setUnit(e.target.value)} placeholder="packages" />
+      <label htmlFor="ni-min">Keep at least (optional)</label>
+      <input id="ni-min" inputMode="decimal" value={minimum} onChange={(e) => setMinimum(e.target.value)} />
+      <div style={{ display: 'flex', gap: 10, marginTop: 16 }}>
+        <button className="btn" disabled={busy || !name.trim() || !unit.trim()}>
+          Add item
+        </button>
+        <button type="button" className="btn alt" onClick={props.onCancel}>
+          Cancel
+        </button>
+      </div>
+    </form>
+  );
+}

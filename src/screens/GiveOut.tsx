@@ -1,0 +1,248 @@
+import { useMemo, useRef, useState } from 'react';
+import { fmtQty, itemMode, parseQty, useStock, variantText } from '../lib/stock';
+import { friendlyError, PostError, rpc, type PostResult } from '../lib/post';
+import { Modal, StatusPill, useToast } from '../components/ui';
+
+const keyOf = (itemId: string, locationId: string) => `${itemId}|${locationId}`;
+
+export function GiveOut() {
+  const { org, data, refresh } = useStock();
+  const toast = useToast();
+  const [q, setQ] = useState('');
+  const [cat, setCat] = useState('all');
+  const [cart, setCart] = useState<Record<string, string>>({});
+  const [reference, setReference] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [needReason, setNeedReason] = useState<string | null>(null);
+  const [reason, setReason] = useState('');
+  const requestId = useRef(crypto.randomUUID());
+
+  const giveLabel = org.giveOutLabel;
+  const distributable = new Set(data.locations.filter((l) => l.holds_stock && l.distributable).map((l) => l.id));
+  const tiles = useMemo(() => {
+    const s = q.trim().toLowerCase();
+    return data.positions
+      .filter((p) => distributable.has(p.location_id))
+      .map((p) => ({ p, item: data.items.find((i) => i.id === p.item_id) }))
+      .filter((t) => t.item && itemMode(t.item, data.categories) === 'exact')
+      .filter((t) => cat === 'all' || t.item!.category_id === cat)
+      .filter((t) => `${t.item!.name} ${variantText(t.item!)}`.toLowerCase().includes(s))
+      .sort((a, b) => Number(b.p.balance > 0) - Number(a.p.balance > 0) || a.item!.name.localeCompare(b.item!.name));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data, q, cat]);
+
+  const locName = (id: string) => data.locations.find((l) => l.id === id)?.name ?? '';
+  const cartLines = Object.entries(cart)
+    .map(([key, qty]) => {
+      const [itemId, locationId] = key.split('|');
+      const pos = data.positions.find((p) => p.item_id === itemId && p.location_id === locationId);
+      return { key, itemId, locationId, qty, n: parseQty(qty), pos, item: data.items.find((i) => i.id === itemId) };
+    })
+    .filter((l) => l.item);
+  const complete = cartLines.length > 0 && cartLines.every((l) => (l.n ?? 0) > 0);
+  const overLines = cartLines.filter((l) => (l.n ?? 0) > (l.pos?.balance ?? 0));
+
+  function add(itemId: string, locationId: string) {
+    const key = keyOf(itemId, locationId);
+    setCart((cur) => ({ ...cur, [key]: String((parseQty(cur[key] ?? '0') ?? 0) + 1) }));
+  }
+
+  async function submit(withReason?: string) {
+    setBusy(true);
+    setError('');
+    const lines = cartLines.map((l) => ({
+      item_id: l.itemId,
+      location_id: l.locationId,
+      quantity: l.n,
+      override_reason: withReason && (l.n ?? 0) > (l.pos?.balance ?? 0) ? withReason : null,
+    }));
+    try {
+      const res = await rpc<PostResult>('post_give', {
+        org: org.organizationId,
+        request_id: requestId.current,
+        lines,
+        reference: reference.trim() || null,
+      });
+      requestId.current = crypto.randomUUID();
+      setCart({});
+      setReference('');
+      setNeedReason(null);
+      setReason('');
+      await refresh();
+      toast(res.duplicate ? 'That was already saved.' : `Done. Stock is updated${res.overrides ? ' and marked for a recount' : ''}.`, {
+        label: 'Undo',
+        run: () => {
+          void rpc('reverse_transaction', {
+            org: org.organizationId,
+            request_id: crypto.randomUUID(),
+            txn: res.transaction_id,
+            reason: 'Undone right after saving',
+          })
+            .then(() => refresh())
+            .then(() => toast('Undone. Stock is back as it was.'))
+            .catch((e) => toast(friendlyError(e)));
+        },
+      });
+    } catch (e) {
+      if (e instanceof PostError && e.code === 'SS001') {
+        setNeedReason(e.message);
+      } else {
+        setError(friendlyError(e));
+        setNeedReason(null);
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <>
+      <div className="head">
+        <div>
+          <h1>{giveLabel}</h1>
+          <p className="sub">Tap to add. Tap again for more. Nothing changes until you finish.</p>
+        </div>
+      </div>
+      <div className="co">
+        <div>
+          <label className="sr-only" htmlFor="give-search">
+            Search items
+          </label>
+          <input id="give-search" placeholder="Search items" value={q} onChange={(e) => setQ(e.target.value)} style={{ marginBottom: 12 }} />
+          <div className="chips" style={{ marginBottom: 14 }} role="group" aria-label="Categories">
+            <button className="chip" aria-pressed={cat === 'all'} onClick={() => setCat('all')}>
+              All
+            </button>
+            {data.categories.map((c) => (
+              <button key={c.id} className="chip" aria-pressed={cat === c.id} onClick={() => setCat(c.id)}>
+                {c.name}
+              </button>
+            ))}
+          </div>
+          {tiles.length === 0 && (
+            <p className="notice">
+              Nothing to give out yet. Items appear here once they have been received or counted in a place that can be given out from.
+            </p>
+          )}
+          <ul className="tiles">
+            {tiles.map(({ p, item }) => {
+              const count = cart[keyOf(p.item_id, p.location_id)];
+              return (
+                <li key={keyOf(p.item_id, p.location_id)}>
+                  <button className="tile" style={{ width: '100%' }} onClick={() => add(p.item_id, p.location_id)}>
+                    {count && <span className="badge" aria-label={`${count} in the cart`}>{count}</span>}
+                    <b>{item!.name}</b>
+                    <small>{[variantText(item!), locName(p.location_id)].filter(Boolean).join(' · ')}</small>
+                    <span style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                      {p.balance > 0 ? <StatusPill status={p.status} /> : <span className="pill p-out exact">! Check the shelf</span>}
+                      <small>
+                        {fmtQty(p.balance)} {p.unit}
+                      </small>
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+
+        <div className="card sticky">
+          <h2>In the cart</h2>
+          {cartLines.length === 0 ? (
+            <p className="sub">Nothing yet. Pick items from the left.</p>
+          ) : (
+            <ul>
+              {cartLines.map((l) => (
+                <li key={l.key} className="row" style={{ flexWrap: 'wrap' }}>
+                  <div className="grow">
+                    <b>{l.item!.name}</b>
+                    <small>
+                      {[variantText(l.item!), locName(l.locationId)].filter(Boolean).join(' · ')}
+                    </small>
+                    {(l.n ?? 0) > (l.pos?.balance ?? 0) && (
+                      <span className="warn">Records show {fmtQty(l.pos?.balance ?? 0)}. You will be asked why.</span>
+                    )}
+                  </div>
+                  <div className="step">
+                    <button aria-label={`One fewer ${l.item!.name}`} onClick={() => setCart((c) => step(c, l.key, -1))}>
+                      −
+                    </button>
+                    <label className="sr-only" htmlFor={`gq-${l.key}`}>
+                      Quantity of {l.item!.name}
+                    </label>
+                    <input
+                      id={`gq-${l.key}`}
+                      style={{ width: 64, textAlign: 'center' }}
+                      inputMode="decimal"
+                      value={l.qty}
+                      onChange={(e) => setCart((c) => ({ ...c, [l.key]: e.target.value }))}
+                    />
+                    <button aria-label={`One more ${l.item!.name}`} onClick={() => setCart((c) => step(c, l.key, 1))}>
+                      +
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+          <label htmlFor="give-ref">Reference (optional, such as a case number)</label>
+          <input id="give-ref" value={reference} onChange={(e) => setReference(e.target.value)} />
+          <p className="sub">Please do not enter names or personal details.</p>
+          {error && (
+            <p className="notice error" role="alert">
+              {error}
+            </p>
+          )}
+          <button
+            className="btn seed"
+            style={{ width: '100%', marginTop: 12, minHeight: 54, fontSize: 17 }}
+            disabled={!complete || busy}
+            onClick={() => void submit()}
+          >
+            Finish
+          </button>
+        </div>
+      </div>
+
+      {needReason && (
+        <Modal title="More than the records show" onClose={() => setNeedReason(null)}>
+          <p>
+            {overLines.length === 1 ? 'One item is' : `${overLines.length} items are`} being given out beyond what is recorded. This
+            can happen when stock was received but not logged. Tell us why so the next person can recount.
+          </p>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (reason.trim() && !busy) void submit(reason.trim());
+            }}
+          >
+            <label htmlFor="override-reason">Reason</label>
+            <input
+              id="override-reason"
+              value={reason}
+              placeholder="More on the shelf than we recorded"
+              onChange={(e) => setReason(e.target.value)}
+            />
+            <div style={{ display: 'flex', gap: 10, marginTop: 16 }}>
+              <button className="btn" disabled={!reason.trim() || busy}>
+                Continue
+              </button>
+              <button type="button" className="btn alt" onClick={() => setNeedReason(null)}>
+                Go back
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
+    </>
+  );
+}
+
+function step(cart: Record<string, string>, key: string, d: number): Record<string, string> {
+  const next = (parseQty(cart[key] ?? '0') ?? 0) + d;
+  const copy = { ...cart };
+  if (next <= 0) delete copy[key];
+  else copy[key] = String(next);
+  return copy;
+}

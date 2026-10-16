@@ -1,0 +1,35 @@
+// All user-facing wording lives here so it can be adapted per organization
+// (see org_settings.give_out_label / recipient_noun) and translated later.
+export const en = {
+  appName: 'Squirrels & Seeds',
+  nav: {
+    home: 'Home',
+    inventory: 'Inventory',
+    receive: 'Receive',
+    needs: 'Needs & drives',
+    supporters: 'Supporters',
+    settings: 'Settings',
+  },
+  login: {
+    title: 'Welcome back',
+    lead: 'Enter your email and we will send you a sign-in link. No password needed.',
+    email: 'Email address',
+    send: 'Send sign-in link',
+    sent: 'Check your email for the sign-in link.',
+  },
+  onboarding: {
+    title: 'Set up your organization',
+    lead: 'What is your organization called? You can change this later.',
+    name: 'Organization name',
+    create: 'Create organization',
+  },
+  home: {
+    greeting: (name: string) => (name ? `Good day, ${name}.` : 'Good day.'),
+    lead: 'Here is what is happening today.',
+    comingSoon: 'This screen arrives in the next phase.',
+  },
+  signOut: 'Sign out',
+  theme: 'Switch light / dark',
+} as const;
+
+export type Strings = typeof en;

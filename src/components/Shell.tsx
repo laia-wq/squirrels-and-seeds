@@ -1,0 +1,141 @@
+import { useCallback, useMemo, useState, type ReactNode } from 'react';
+import type { OrgContext } from '../lib/org';
+import { supabase } from '../lib/supabase';
+import { StockProvider, type NavParams, type ViewKey } from '../lib/stock';
+import { en } from '../i18n/en';
+import { Logo } from './Logo';
+import { ToastProvider } from './ui';
+import { Home } from '../screens/Home';
+import { Inventory } from '../screens/Inventory';
+import { Receive } from '../screens/Receive';
+import { GiveOut } from '../screens/GiveOut';
+import { Move } from '../screens/Move';
+import { Count } from '../screens/Count';
+
+type NavKey = 'home' | 'inventory' | 'receive' | 'give' | 'needs' | 'supporters' | 'settings';
+
+const icons: Record<NavKey, string> = {
+  home: 'M3 11l9-8 9 8v9a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1z',
+  inventory: 'M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10',
+  receive: 'M12 3v12m0 0l-5-5m5 5l5-5M4 19h16',
+  give: 'M12 15V3m0 0L7 8m5-5l5 5M4 19h16',
+  needs: 'M5 20C5 10 10 4 20 4c0 10-6 16-14 16zM5 20l8-8',
+  supporters: 'M16 11a4 4 0 10-8 0 4 4 0 008 0zM4 21c0-4 4-6 8-6s8 2 8 6',
+  settings:
+    'M12 15a3 3 0 100-6 3 3 0 000 6zM19 12a7 7 0 00-.1-1.2l2-1.5-2-3.4-2.3 1a7 7 0 00-2-1.2L14.2 3h-4l-.4 2.7a7 7 0 00-2 1.2l-2.3-1-2 3.4 2 1.5A7 7 0 005 12c0 .4 0 .8.1 1.2l-2 1.5 2 3.4 2.3-1a7 7 0 002 1.2l.4 2.7h4l.4-2.7a7 7 0 002-1.2l2.3 1 2-3.4-2-1.5c.1-.4.1-.8.1-1.2z',
+};
+
+function Icon({ k }: { k: NavKey }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={icons[k]} />
+    </svg>
+  );
+}
+
+// Navigation shows only what the organization has switched on and the role may use.
+function navFor(org: OrgContext): NavKey[] {
+  const has = (c: string) => org.capabilities.includes(c as never);
+  const keys: NavKey[] = ['home'];
+  if (has('stock')) keys.push('inventory', 'receive', 'give');
+  if (has('needs') || has('drives')) keys.push('needs');
+  if (has('supporters') && org.role !== 'volunteer' && org.role !== 'station') keys.push('supporters');
+  if (org.role === 'admin') keys.push('settings');
+  return keys;
+}
+
+// Screens that are launched from another screen highlight their parent in the menu.
+const parentOf: Partial<Record<ViewKey, NavKey>> = { move: 'inventory', count: 'inventory' };
+
+export function Shell({ org }: { org: OrgContext }) {
+  const keys = useMemo(() => navFor(org), [org]);
+  const [view, setView] = useState<ViewKey>('home');
+  const [params, setParams] = useState<NavParams>({});
+
+  const go = useCallback((v: ViewKey, p: NavParams = {}) => {
+    setView(v);
+    setParams(p);
+    window.scrollTo(0, 0);
+  }, []);
+
+  function toggleTheme() {
+    const root = document.documentElement;
+    root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark';
+  }
+
+  const label = (k: NavKey) => (k === 'give' ? org.giveOutLabel : en.nav[k]);
+  const active: NavKey = (parentOf[view] ?? view) as NavKey;
+
+  return (
+    <ToastProvider>
+      <a className="skip-link" href="#main">
+        Skip to content
+      </a>
+      <div className="app">
+        <aside aria-label="Main">
+          <div className="brand">
+            <Logo onDark />
+            <span>
+              Squirrels
+              <br />&amp; Seeds
+            </span>
+          </div>
+          <nav aria-label="Primary" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            {keys.map((k) => (
+              <button key={k} className="nav" aria-current={active === k ? 'page' : undefined} onClick={() => go(k)}>
+                <Icon k={k} />
+                {label(k)}
+              </button>
+            ))}
+          </nav>
+          <div className="pouch">
+            <b style={{ color: '#EDEBE0' }}>{org.organizationName}</b>
+            <br />
+            <button onClick={toggleTheme}>{en.theme}</button>
+            <br />
+            <button onClick={() => supabase.auth.signOut()}>{en.signOut}</button>
+          </div>
+        </aside>
+        <main id="main" tabIndex={-1}>
+          <StockProvider org={org} params={params} go={go}>
+            <Screen view={view} />
+          </StockProvider>
+        </main>
+      </div>
+      <nav className="bnav" aria-label="Primary mobile">
+        {keys.slice(0, 5).map((k) => (
+          <button key={k} aria-current={active === k ? 'page' : undefined} onClick={() => go(k)}>
+            <Icon k={k} />
+            {label(k).split(' ')[0]}
+          </button>
+        ))}
+      </nav>
+    </ToastProvider>
+  );
+}
+
+function Screen({ view }: { view: ViewKey }): ReactNode {
+  switch (view) {
+    case 'home':
+      return <Home />;
+    case 'inventory':
+      return <Inventory />;
+    case 'receive':
+      return <Receive />;
+    case 'give':
+      return <GiveOut />;
+    case 'move':
+      return <Move />;
+    case 'count':
+      return <Count />;
+    default:
+      return (
+        <>
+          <div className="head">
+            <h1>{en.nav[view]}</h1>
+          </div>
+          <p className="notice">{en.home.comingSoon}</p>
+        </>
+      );
+  }
+}

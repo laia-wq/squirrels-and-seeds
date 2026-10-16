@@ -1,0 +1,53 @@
+import { supabase } from './supabase';
+
+export type Role = 'admin' | 'staff' | 'volunteer' | 'station';
+export type Capability = 'stock' | 'needs' | 'drives' | 'supporters' | 'value' | 'kits';
+
+export interface OrgContext {
+  organizationId: string;
+  organizationName: string;
+  role: Role;
+  displayName: string | null;
+  capabilities: Capability[];
+  giveOutLabel: string;
+  recipientNoun: string;
+}
+
+// Loads the signed-in user's organization. Returns null when they have none yet.
+export async function loadOrg(): Promise<OrgContext | null> {
+  const { data: member, error } = await supabase
+    .from('memberships')
+    .select('organization_id, role, display_name, organizations(name)')
+    .is('revoked_at', null)
+    .limit(1)
+    .maybeSingle();
+  if (error) throw error;
+  if (!member) return null;
+
+  const { data: settings, error: settingsError } = await supabase
+    .from('org_settings')
+    .select('enabled_capabilities, give_out_label, recipient_noun')
+    .eq('organization_id', member.organization_id)
+    .single();
+  if (settingsError) throw settingsError;
+
+  const org = member.organizations as unknown as { name: string } | null;
+  return {
+    organizationId: member.organization_id,
+    organizationName: org?.name ?? '',
+    role: member.role as Role,
+    displayName: member.display_name,
+    capabilities: settings.enabled_capabilities as Capability[],
+    giveOutLabel: settings.give_out_label,
+    recipientNoun: settings.recipient_noun,
+  };
+}
+
+export async function createOrganization(name: string, adminName?: string): Promise<string> {
+  const { data, error } = await supabase.rpc('create_organization', {
+    org_name: name,
+    admin_name: adminName ?? null,
+  });
+  if (error) throw error;
+  return data as string;
+}

@@ -1,0 +1,160 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { supabase } from './supabase';
+import type { OrgContext } from './org';
+import type { Category, Item, Location, Mode, Position, PositionStatus } from './types';
+
+export type ViewKey = 'home' | 'inventory' | 'receive' | 'give' | 'move' | 'count' | 'needs' | 'supporters' | 'settings';
+export interface NavParams {
+  itemId?: string;
+  locationId?: string;
+}
+
+export interface StockData {
+  locations: Location[];
+  categories: Category[];
+  items: Item[];
+  positions: Position[];
+}
+
+interface StockCtx {
+  org: OrgContext;
+  data: StockData;
+  refresh: () => Promise<void>;
+  go: (view: ViewKey, params?: NavParams) => void;
+  params: NavParams;
+  canEditCatalog: boolean;
+}
+
+const Ctx = createContext<StockCtx | null>(null);
+
+export function useStock(): StockCtx {
+  const c = useContext(Ctx);
+  if (!c) throw new Error('useStock must be used inside StockProvider');
+  return c;
+}
+
+export function StockProvider(props: {
+  org: OrgContext;
+  params: NavParams;
+  go: (view: ViewKey, params?: NavParams) => void;
+  children: ReactNode;
+}) {
+  const { org, params, go, children } = props;
+  const [data, setData] = useState<StockData | null>(null);
+  const [error, setError] = useState('');
+
+  const refresh = useCallback(async () => {
+    try {
+      const [l, c, i, p] = await Promise.all([
+        supabase.from('locations').select('id,name,holds_stock,distributable,visibility').is('archived_at', null).order('name'),
+        supabase.from('categories').select('id,name,default_mode,default_unit,recheck_days').is('archived_at', null).order('name'),
+        supabase.from('items').select('id,category_id,name,attributes,unit,mode_override,is_kit,minimum').is('archived_at', null).order('name'),
+        supabase.from('stock_positions').select('*'),
+      ]);
+      const failed = [l, c, i, p].find((r) => r.error);
+      if (failed?.error) throw failed.error;
+      setData({
+        locations: (l.data ?? []) as Location[],
+        categories: (c.data ?? []) as Category[],
+        items: (i.data ?? []) as Item[],
+        positions: (p.data ?? []) as Position[],
+      });
+      setError('');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not load stock.');
+    }
+  }, []);
+
+  useEffect(() => {
+    void refresh();
+    const timer = window.setInterval(() => void refresh(), 30000);
+    const onFocus = () => void refresh();
+    window.addEventListener('focus', onFocus);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus', onFocus);
+    };
+  }, [refresh]);
+
+  const value = useMemo<StockCtx | null>(
+    () =>
+      data
+        ? { org, data, refresh, go, params, canEditCatalog: org.role === 'admin' || org.role === 'staff' }
+        : null,
+    [org, data, refresh, go, params],
+  );
+
+  if (!value) {
+    return error ? (
+      <p className="notice error" role="alert">
+        {error}
+      </p>
+    ) : (
+      <p role="status" className="sub">
+        Loading…
+      </p>
+    );
+  }
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+}
+
+// ---------------------------------------------------------------------------
+// Small helpers shared by the screens
+// ---------------------------------------------------------------------------
+
+export function itemMode(item: Item, categories: Category[]): Mode {
+  return item.mode_override ?? categories.find((c) => c.id === item.category_id)?.default_mode ?? 'exact';
+}
+
+export function variantText(item: Item): string {
+  return Object.values(item.attributes ?? {})
+    .filter(Boolean)
+    .join(' · ');
+}
+
+export function fmtQty(n: number | null | undefined): string {
+  if (n === null || n === undefined) return '';
+  return Number.isInteger(n) ? String(n) : String(Math.round(n * 100) / 100);
+}
+
+export function ago(iso: string | null): string {
+  if (!iso) return 'never';
+  const minutes = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
+  if (minutes < 2) return 'just now';
+  if (minutes < 60) return `${minutes} minutes ago`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return hours === 1 ? '1 hour ago' : `${hours} hours ago`;
+  const days = Math.round(hours / 24);
+  if (days === 1) return 'yesterday';
+  if (days < 14) return `${days} days ago`;
+  const weeks = Math.round(days / 7);
+  if (weeks < 9) return `${weeks} weeks ago`;
+  return `${Math.round(days / 30)} months ago`;
+}
+
+const rank: Record<PositionStatus, number> = { recount_needed: 3, not_verified: 2, stale: 1, fresh: 0 };
+
+export function worstStatus(positions: Position[]): PositionStatus {
+  return positions.reduce<PositionStatus>((w, p) => (rank[p.status] > rank[w] ? p.status : w), 'fresh');
+}
+
+export function getLastLocation(): string {
+  try {
+    return localStorage.getItem('ss:lastLocation') ?? '';
+  } catch {
+    return '';
+  }
+}
+
+export function setLastLocation(id: string) {
+  try {
+    localStorage.setItem('ss:lastLocation', id);
+  } catch {
+    /* storage can be blocked; the default simply is not remembered */
+  }
+}
+
+export function parseQty(text: string): number | null {
+  const n = Number(text.replace(',', '.').trim());
+  return text.trim() !== '' && Number.isFinite(n) ? n : null;
+}
