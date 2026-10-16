@@ -31,6 +31,25 @@ export function StatusPill({ status }: { status: PositionStatus }) {
   }
 }
 
+// Levels are always dashed (≈): an observation is never presented as a count.
+export function LevelPill({ level, stale }: { level: string; stale?: boolean }) {
+  const label = level === 'unknown' ? 'Unknown' : level.charAt(0).toUpperCase() + level.slice(1);
+  if (level === 'unknown') {
+    return (
+      <Pill tone="low" dashed>
+        ? Unknown
+      </Pill>
+    );
+  }
+  const tone = level === 'out' ? 'out' : level === 'low' ? 'low' : 'ok';
+  return (
+    <Pill tone={tone} dashed>
+      {stale ? '◷' : '≈'} {label}
+      {stale ? ', check again' : ''}
+    </Pill>
+  );
+}
+
 // ---------------------------------------------------------------------------
 // Toasts with an optional action (used for Undo)
 // ---------------------------------------------------------------------------

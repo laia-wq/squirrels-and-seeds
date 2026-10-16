@@ -1,7 +1,18 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { supabase } from './supabase';
 import type { OrgContext } from './org';
-import type { Category, Item, Location, Mode, Position, PositionStatus } from './types';
+import type {
+  Category,
+  Item,
+  ItemLevel,
+  ItemState,
+  Location,
+  LocationNote,
+  Mode,
+  Need,
+  Position,
+  PositionStatus,
+} from './types';
 
 export type ViewKey = 'home' | 'inventory' | 'receive' | 'give' | 'move' | 'count' | 'needs' | 'supporters' | 'settings';
 export interface NavParams {
@@ -14,6 +25,10 @@ export interface StockData {
   categories: Category[];
   items: Item[];
   positions: Position[];
+  states: ItemState[];
+  levels: ItemLevel[];
+  notes: LocationNote[];
+  needs: Need[];
 }
 
 interface StockCtx {
@@ -45,19 +60,27 @@ export function StockProvider(props: {
 
   const refresh = useCallback(async () => {
     try {
-      const [l, c, i, p] = await Promise.all([
+      const [l, c, i, p, s, lv, n, nd] = await Promise.all([
         supabase.from('locations').select('id,name,holds_stock,distributable,visibility').is('archived_at', null).order('name'),
         supabase.from('categories').select('id,name,default_mode,default_unit,recheck_days').is('archived_at', null).order('name'),
         supabase.from('items').select('id,category_id,name,attributes,unit,mode_override,is_kit,minimum').is('archived_at', null).order('name'),
         supabase.from('stock_positions').select('*'),
+        supabase.from('item_state').select('*'),
+        supabase.from('item_levels').select('item_id,location_id,level,observed_at,source'),
+        supabase.from('location_notes').select('item_id,location_id,note,observed_at'),
+        supabase.from('needs').select('*').eq('status', 'open').order('created_at', { ascending: false }),
       ]);
-      const failed = [l, c, i, p].find((r) => r.error);
+      const failed = [l, c, i, p, s, lv, n, nd].find((r) => r.error);
       if (failed?.error) throw failed.error;
       setData({
         locations: (l.data ?? []) as Location[],
         categories: (c.data ?? []) as Category[],
         items: (i.data ?? []) as Item[],
         positions: (p.data ?? []) as Position[],
+        states: (s.data ?? []) as ItemState[],
+        levels: (lv.data ?? []) as ItemLevel[],
+        notes: (n.data ?? []) as LocationNote[],
+        needs: (nd.data ?? []) as Need[],
       });
       setError('');
     } catch (e) {
@@ -105,6 +128,21 @@ export function StockProvider(props: {
 export function itemMode(item: Item, categories: Category[]): Mode {
   return item.mode_override ?? categories.find((c) => c.id === item.category_id)?.default_mode ?? 'exact';
 }
+
+export const modeLabels: Record<Mode, string> = {
+  exact: 'Count it exactly',
+  approximate: 'Low, Okay or Plenty',
+  location_only: 'Just where it is',
+  not_tracked: 'Do not track',
+};
+
+export const levelLabels: Record<string, string> = {
+  unknown: 'Unknown',
+  out: 'Out',
+  low: 'Low',
+  okay: 'Okay',
+  plenty: 'Plenty',
+};
 
 export function variantText(item: Item): string {
   return Object.values(item.attributes ?? {})

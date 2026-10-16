@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { fmtQty, itemMode, parseQty, useStock, variantText } from '../lib/stock';
 import { friendlyError, PostError, rpc, type PostResult } from '../lib/post';
-import { Modal, StatusPill, useToast } from '../components/ui';
+import { LevelPill, Modal, StatusPill, useToast } from '../components/ui';
 
 const keyOf = (itemId: string, locationId: string) => `${itemId}|${locationId}`;
 
@@ -20,15 +20,24 @@ export function GiveOut() {
 
   const giveLabel = org.giveOutLabel;
   const distributable = new Set(data.locations.filter((l) => l.holds_stock && l.distributable).map((l) => l.id));
+  // Exact items appear once per place they are stored. Items tracked by level or by
+  // location appear once, and giving them out is recorded in the history only.
   const tiles = useMemo(() => {
     const s = q.trim().toLowerCase();
-    return data.positions
+    const exactTiles = data.positions
       .filter((p) => distributable.has(p.location_id))
-      .map((p) => ({ p, item: data.items.find((i) => i.id === p.item_id) }))
-      .filter((t) => t.item && itemMode(t.item, data.categories) === 'exact')
+      .map((p) => ({ item: data.items.find((i) => i.id === p.item_id), pos: p, locationId: p.location_id }))
+      .filter((t) => t.item && itemMode(t.item, data.categories) === 'exact');
+    const looseTiles = data.items
+      .filter((i) => ['approximate', 'location_only'].includes(itemMode(i, data.categories)))
+      .map((i) => ({ item: i as typeof i | undefined, pos: undefined as (typeof data.positions)[number] | undefined, locationId: '' }));
+    return [...exactTiles, ...looseTiles]
       .filter((t) => cat === 'all' || t.item!.category_id === cat)
       .filter((t) => `${t.item!.name} ${variantText(t.item!)}`.toLowerCase().includes(s))
-      .sort((a, b) => Number(b.p.balance > 0) - Number(a.p.balance > 0) || a.item!.name.localeCompare(b.item!.name));
+      .sort(
+        (a, b) =>
+          Number((b.pos?.balance ?? 1) > 0) - Number((a.pos?.balance ?? 1) > 0) || a.item!.name.localeCompare(b.item!.name),
+      );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data, q, cat]);
 
@@ -37,11 +46,12 @@ export function GiveOut() {
     .map(([key, qty]) => {
       const [itemId, locationId] = key.split('|');
       const pos = data.positions.find((p) => p.item_id === itemId && p.location_id === locationId);
-      return { key, itemId, locationId, qty, n: parseQty(qty), pos, item: data.items.find((i) => i.id === itemId) };
+      const item = data.items.find((i) => i.id === itemId);
+      return { key, itemId, locationId, qty, n: parseQty(qty), pos, item, exact: item ? itemMode(item, data.categories) === 'exact' : false };
     })
     .filter((l) => l.item);
   const complete = cartLines.length > 0 && cartLines.every((l) => (l.n ?? 0) > 0);
-  const overLines = cartLines.filter((l) => (l.n ?? 0) > (l.pos?.balance ?? 0));
+  const overLines = cartLines.filter((l) => l.exact && (l.n ?? 0) > (l.pos?.balance ?? 0));
 
   function add(itemId: string, locationId: string) {
     const key = keyOf(itemId, locationId);
@@ -53,9 +63,9 @@ export function GiveOut() {
     setError('');
     const lines = cartLines.map((l) => ({
       item_id: l.itemId,
-      location_id: l.locationId,
+      location_id: l.locationId || null,
       quantity: l.n,
-      override_reason: withReason && (l.n ?? 0) > (l.pos?.balance ?? 0) ? withReason : null,
+      override_reason: withReason && l.exact && (l.n ?? 0) > (l.pos?.balance ?? 0) ? withReason : null,
     }));
     try {
       const res = await rpc<PostResult>('post_give', {
@@ -126,19 +136,34 @@ export function GiveOut() {
             </p>
           )}
           <ul className="tiles">
-            {tiles.map(({ p, item }) => {
-              const count = cart[keyOf(p.item_id, p.location_id)];
+            {tiles.map(({ item, pos, locationId }) => {
+              const key = keyOf(item!.id, locationId);
+              const count = cart[key];
+              const level = data.levels
+                .filter((l) => l.item_id === item!.id)
+                .sort((a, b) => b.observed_at.localeCompare(a.observed_at))[0];
               return (
-                <li key={keyOf(p.item_id, p.location_id)}>
-                  <button className="tile" style={{ width: '100%' }} onClick={() => add(p.item_id, p.location_id)}>
+                <li key={key}>
+                  <button className="tile" style={{ width: '100%' }} onClick={() => add(item!.id, locationId)}>
                     {count && <span className="badge" aria-label={`${count} in the cart`}>{count}</span>}
                     <b>{item!.name}</b>
-                    <small>{[variantText(item!), locName(p.location_id)].filter(Boolean).join(' · ')}</small>
+                    <small>{[variantText(item!), locationId ? locName(locationId) : ''].filter(Boolean).join(' · ')}</small>
                     <span style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
-                      {p.balance > 0 ? <StatusPill status={p.status} /> : <span className="pill p-out exact">! Check the shelf</span>}
-                      <small>
-                        {fmtQty(p.balance)} {p.unit}
-                      </small>
+                      {pos ? (
+                        <>
+                          {pos.balance > 0 ? <StatusPill status={pos.status} /> : <span className="pill p-out exact">! Check the shelf</span>}
+                          <small>
+                            {fmtQty(pos.balance)} {pos.unit}
+                          </small>
+                        </>
+                      ) : level ? (
+                        <>
+                          <LevelPill level={level.level} />
+                          <small>not counted</small>
+                        </>
+                      ) : (
+                        <small>not counted</small>
+                      )}
                     </span>
                   </button>
                 </li>
@@ -160,7 +185,8 @@ export function GiveOut() {
                     <small>
                       {[variantText(l.item!), locName(l.locationId)].filter(Boolean).join(' · ')}
                     </small>
-                    {(l.n ?? 0) > (l.pos?.balance ?? 0) && (
+                    {!l.exact && <small>Not counted, so this goes in the history only.</small>}
+                    {l.exact && (l.n ?? 0) > (l.pos?.balance ?? 0) && (
                       <span className="warn">Records show {fmtQty(l.pos?.balance ?? 0)}. You will be asked why.</span>
                     )}
                   </div>

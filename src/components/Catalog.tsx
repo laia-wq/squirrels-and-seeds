@@ -1,11 +1,10 @@
 import { FormEvent, useState } from 'react';
 import { supabase } from '../lib/supabase';
-import { useStock } from '../lib/stock';
-import type { Item } from '../lib/types';
+import { modeLabels, useStock } from '../lib/stock';
+import type { Item, Mode } from '../lib/types';
 import { useToast } from './ui';
 
-// Staff and admins add the places and categories stock lives in. Phase 1 supports
-// exact counting; other tracking modes arrive in Phase 2.
+// Staff and admins add the places and categories stock lives in.
 
 export function AddLocation() {
   const { org, refresh } = useStock();
@@ -48,6 +47,7 @@ export function AddCategory() {
   const toast = useToast();
   const [name, setName] = useState('');
   const [unit, setUnit] = useState('');
+  const [mode, setMode] = useState<Mode>('exact');
   const [busy, setBusy] = useState(false);
 
   async function submit(e: FormEvent) {
@@ -56,7 +56,7 @@ export function AddCategory() {
     const { error } = await supabase.from('categories').insert({
       organization_id: org.organizationId,
       name: name.trim(),
-      default_mode: 'exact',
+      default_mode: mode,
       default_unit: unit.trim() || null,
     });
     setBusy(false);
@@ -74,7 +74,15 @@ export function AddCategory() {
       <input id="cat-name" required value={name} onChange={(e) => setName(e.target.value)} />
       <label htmlFor="cat-unit">Usual unit (for example packages or cans)</label>
       <input id="cat-unit" value={unit} onChange={(e) => setUnit(e.target.value)} />
-      <p className="sub">Items in this category are counted exactly. Other ways of tracking arrive in the next phase.</p>
+      <label htmlFor="cat-mode">How should items here be tracked?</label>
+      <select id="cat-mode" value={mode} onChange={(e) => setMode(e.target.value as Mode)}>
+        {(Object.keys(modeLabels) as Mode[]).map((m) => (
+          <option key={m} value={m}>
+            {modeLabels[m]}
+          </option>
+        ))}
+      </select>
+      <p className="sub">You can change this for the whole category or for a single item later.</p>
       <button className="btn" disabled={busy || !name.trim()}>
         Add category
       </button>

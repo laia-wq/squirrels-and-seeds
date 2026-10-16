@@ -23,7 +23,10 @@ export function Receive() {
   const { org, data, refresh, go } = useStock();
   const toast = useToast();
   const stockLocations = data.locations.filter((l) => l.holds_stock);
-  const exactItems = data.items.filter((i) => itemMode(i, data.categories) === 'exact');
+  const isExact = (id: string) => {
+    const it = data.items.find((i) => i.id === id);
+    return it ? itemMode(it, data.categories) === 'exact' : true;
+  };
 
   const defaultLoc = () => {
     const last = getLastLocation();
@@ -54,12 +57,12 @@ export function Receive() {
 
   function addItem(item: Item) {
     const key = crypto.randomUUID();
-    setRows((cur) => [...cur, { key, itemId: item.id, qty: '', locationId: defaultLoc() }]);
+    setRows((cur) => [...cur, { key, itemId: item.id, qty: '', locationId: isExact(item.id) ? defaultLoc() : '' }]);
     window.setTimeout(() => qtyRefs.current[key]?.focus(), 30);
   }
 
   const itemById = (id: string) => data.items.find((i) => i.id === id);
-  const validRows = rows.filter((r) => (parseQty(r.qty) ?? 0) > 0 && r.locationId);
+  const validRows = rows.filter((r) => (parseQty(r.qty) ?? 0) > 0 && (r.locationId || !isExact(r.itemId)));
   const validBags = bags.filter((b) => b.description.trim() && (parseQty(b.qty) ?? 0) > 0 && b.unit.trim());
   const incomplete = rows.length - validRows.length + (bags.length - validBags.length);
   const canSave = validRows.length + validBags.length > 0 && incomplete === 0 && !busy;
@@ -68,7 +71,7 @@ export function Receive() {
     setBusy(true);
     setError('');
     const lines = [
-      ...validRows.map((r) => ({ item_id: r.itemId, quantity: parseQty(r.qty), location_id: r.locationId })),
+      ...validRows.map((r) => ({ item_id: r.itemId, quantity: parseQty(r.qty), location_id: r.locationId || null })),
       ...validBags.map((b) => ({
         category_id: b.categoryId || null,
         description: b.description.trim(),
@@ -127,7 +130,7 @@ export function Receive() {
               }}
             />
           ) : (
-            <ItemPicker label="Add an item" items={exactItems} onPick={addItem} onAddNew={(n) => setNewName(n)} />
+            <ItemPicker label="Add an item" items={data.items} onPick={addItem} onAddNew={(n) => setNewName(n)} />
           )}
 
           {rows.map((r) => {
@@ -161,12 +164,18 @@ export function Receive() {
                       value={r.locationId}
                       onChange={(e) => setRows((cur) => cur.map((x) => (x.key === r.key ? { ...x, locationId: e.target.value } : x)))}
                     >
+                      {!isExact(r.itemId) && <option value="">No particular place</option>}
                       {stockLocations.map((l) => (
                         <option key={l.id} value={l.id}>
                           {l.name}
                         </option>
                       ))}
                     </select>
+                    {!isExact(r.itemId) && (
+                      <small style={{ color: 'var(--mute)', display: 'block', marginTop: 4 }}>
+                        This item is not counted, so this is kept in the history only. Its level does not change.
+                      </small>
+                    )}
                   </div>
                   <button className="linkbtn" onClick={() => setRows((cur) => cur.filter((x) => x.key !== r.key))}>
                     Remove

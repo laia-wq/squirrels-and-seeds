@@ -43,6 +43,57 @@ export interface Position {
   status: PositionStatus;
 }
 
+export type Level = 'unknown' | 'out' | 'low' | 'okay' | 'plenty';
+export type ItemStateName = 'short' | 'check' | 'ok' | 'unknown' | 'untracked';
+
+export interface ItemState {
+  organization_id: string;
+  item_id: string;
+  category_id: string;
+  name: string;
+  unit: string;
+  mode: Mode;
+  minimum: number | null;
+  target: number | null;
+  recheck_days: number;
+  exact_total: number | null;
+  lowest_level: Exclude<Level, 'unknown'> | null;
+  last_observed_at: string | null;
+  state: ItemStateName;
+  shortfall: number | null;
+}
+
+export interface ItemLevel {
+  item_id: string;
+  location_id: string;
+  level: Level;
+  observed_at: string;
+  source: string | null;
+}
+
+export interface LocationNote {
+  item_id: string;
+  location_id: string;
+  note: string;
+  observed_at: string;
+}
+
+export interface Need {
+  id: string;
+  item_id: string | null;
+  category_id: string | null;
+  location_id: string | null;
+  title: string | null;
+  urgency: 'low' | 'normal' | 'urgent';
+  quantity: number | null;
+  unit: string | null;
+  origin: 'manual' | 'suggested';
+  shareable: boolean;
+  status: 'open' | 'resolved' | 'dismissed';
+  note: string | null;
+  created_at: string;
+}
+
 export interface TxnLine {
   item_id: string | null;
   description: string | null;

@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
-import { ago, fmtQty, itemMode, useStock, variantText, worstStatus } from '../lib/stock';
+import { ago, fmtQty, useStock, variantText } from '../lib/stock';
 import type { Txn } from '../lib/types';
 import { en } from '../i18n/en';
 import { Logo } from '../components/Logo';
-import { StatusPill } from '../components/ui';
+import { Pill } from '../components/ui';
 
 const kindLabel: Record<Txn['kind'], string> = {
   receive: 'In',
@@ -18,6 +18,8 @@ const kindLabel: Record<Txn['kind'], string> = {
 export function Home() {
   const { org, data, go } = useStock();
   const [recent, setRecent] = useState<Txn[]>([]);
+  const hasStock = org.capabilities.includes('stock');
+  const hasNeeds = org.capabilities.includes('needs');
 
   useEffect(() => {
     let cancelled = false;
@@ -32,24 +34,16 @@ export function Home() {
     return () => {
       cancelled = true;
     };
-  }, [data.positions]);
+  }, [data.positions, data.levels]);
 
-  const exact = data.items.filter((i) => itemMode(i, data.categories) === 'exact');
-  const attention = exact
-    .map((item) => ({ item, positions: data.positions.filter((p) => p.item_id === item.id) }))
-    .filter((r) => r.positions.length > 0 && worstStatus(r.positions) !== 'fresh');
-  const counted = exact.filter((i) => {
-    const ps = data.positions.filter((p) => p.item_id === i.id);
-    return ps.length > 0 && worstStatus(ps) === 'fresh';
-  }).length;
-  const low = exact.filter((i) => {
-    if (i.minimum === null) return false;
-    const ps = data.positions.filter((p) => p.item_id === i.id);
-    return ps.length > 0 && ps.reduce((s, p) => s + p.balance, 0) <= i.minimum;
-  });
+  const tracked = data.states.filter((s) => s.state !== 'untracked');
+  const attention = tracked.filter((s) => s.state === 'check' || s.state === 'unknown');
+  const fine = tracked.filter((s) => s.state === 'ok');
+  const short = tracked.filter((s) => s.state === 'short');
 
   const noun = org.recipientNoun.trim();
   const heroTitle = noun ? `A ${noun} is waiting at the counter?` : 'Ready to give something out?';
+  const itemOf = (id: string) => data.items.find((i) => i.id === id);
 
   return (
     <>
@@ -64,61 +58,83 @@ export function Home() {
         </div>
       </div>
 
-      <div className="hero">
-        <h2 style={{ fontSize: 26 }}>{heroTitle}</h2>
-        <p>Give items out in a few taps. Stock updates the moment you finish.</p>
-        <div className="actions">
-          <button className="btn seed" onClick={() => go('give')}>
-            {org.giveOutLabel}
-          </button>
-          <button className="btn" style={{ background: '#EDEBE0', color: '#1F3B2D' }} onClick={() => go('receive')}>
-            Receive a donation
-          </button>
+      {hasStock && (
+        <div className="hero">
+          <h2 style={{ fontSize: 26 }}>{heroTitle}</h2>
+          <p>
+            {org.giveOutLabel} in a few taps. Counted items update the moment you finish.
+          </p>
+          <div className="actions">
+            <button className="btn seed" onClick={() => go('give')}>
+              {org.giveOutLabel}
+            </button>
+            <button className="btn" style={{ background: '#EDEBE0', color: '#1F3B2D' }} onClick={() => go('receive')}>
+              Receive a donation
+            </button>
+          </div>
         </div>
-      </div>
+      )}
 
-      <div className="grid g4" style={{ marginBottom: 16 }}>
-        <div className="card stat">
-          <b>{counted}</b>
-          <span>items counted recently</span>
+      {hasStock && (
+        <div className="grid g4" style={{ marginBottom: 16 }}>
+          <div className="card stat">
+            <b>{fine.length}</b>
+            <span>items looking fine</span>
+          </div>
+          <div className="card stat">
+            <b style={{ color: attention.length ? 'var(--berry)' : 'inherit' }}>{attention.length}</b>
+            <span>items to check</span>
+          </div>
+          <div className="card stat">
+            <b style={{ color: short.length ? 'var(--berry)' : 'inherit' }}>{short.length}</b>
+            <span>running low</span>
+          </div>
+          <div className="card stat">
+            <b>{data.locations.filter((l) => l.holds_stock).length}</b>
+            <span>places holding stock</span>
+          </div>
         </div>
-        <div className="card stat">
-          <b style={{ color: attention.length ? 'var(--berry)' : 'inherit' }}>{attention.length}</b>
-          <span>items to check</span>
-        </div>
-        <div className="card stat">
-          <b style={{ color: low.length ? 'var(--berry)' : 'inherit' }}>{low.length}</b>
-          <span>running low</span>
-        </div>
-        <div className="card stat">
-          <b>{data.locations.filter((l) => l.holds_stock).length}</b>
-          <span>places holding stock</span>
-        </div>
-      </div>
+      )}
 
       <div className="grid g2">
         <div className="card">
-          <h2>Items to check</h2>
-          {attention.length === 0 ? (
-            <p className="sub">Everything has been counted recently.</p>
+          <h2>Running low</h2>
+          {short.length === 0 ? (
+            <p className="sub">Nothing is short right now.</p>
           ) : (
             <ul>
-              {attention.slice(0, 6).map(({ item, positions }) => (
-                <li key={item.id}>
-                  <button className="row click" onClick={() => go('inventory', { itemId: item.id })}>
+              {short.slice(0, 6).map((s) => (
+                <li key={s.item_id}>
+                  <button className="row click" onClick={() => go('inventory', { itemId: s.item_id })}>
                     <div className="grow">
-                      <b>{item.name}</b>
-                      {variantText(item) && <small>{variantText(item)}</small>}
+                      <b>{s.name}</b>
+                      {itemOf(s.item_id) && variantText(itemOf(s.item_id)!) && <small>{variantText(itemOf(s.item_id)!)}</small>}
                     </div>
-                    <StatusPill status={worstStatus(positions)} />
+                    <Pill tone="low" dashed={s.mode !== 'exact'}>
+                      {s.mode === 'exact' ? `${fmtQty(s.exact_total)} ${s.unit}` : `≈ ${s.lowest_level ?? 'low'}`}
+                    </Pill>
                   </button>
                 </li>
               ))}
             </ul>
           )}
-          <button className="btn alt sm" style={{ marginTop: 10 }} onClick={() => go('count')}>
-            Start a stock check
-          </button>
+          {attention.length > 0 && (
+            <p className="sub" style={{ marginTop: 10 }}>
+              {attention.length} more {attention.length === 1 ? 'item needs' : 'items need'} a look before we can say.
+            </p>
+          )}
+          <div style={{ display: 'flex', gap: 10, marginTop: 10, flexWrap: 'wrap' }}>
+            {hasStock && (
+              <button className="btn alt sm" onClick={() => go('count')}>
+                Start a stock check
+              </button>
+            )}
+            {hasNeeds && (
+              <button className="btn alt sm" onClick={() => go('needs')}>
+                See needs ({data.needs.length} posted)
+              </button>
+            )}
+          </div>
         </div>
         <div className="card">
           <h2>Recent activity</h2>

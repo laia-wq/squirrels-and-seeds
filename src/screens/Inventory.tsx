@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase';
-import { ago, fmtQty, itemMode, useStock, variantText, worstStatus } from '../lib/stock';
+import { ago, fmtQty, itemMode, levelLabels, modeLabels, useStock, variantText, worstStatus } from '../lib/stock';
 import { friendlyError, rpc } from '../lib/post';
-import type { Item, Location, Txn } from '../lib/types';
+import type { Item, Level, Location, Mode, Txn } from '../lib/types';
 import { AddCategory, AddLocation } from '../components/Catalog';
-import { Drawer, StatusPill, useToast } from '../components/ui';
+import { Drawer, LevelPill, Pill, StatusPill, useToast } from '../components/ui';
 
 export function Inventory() {
   const { data, go, canEditCatalog, params } = useStock();
@@ -14,35 +14,52 @@ export function Inventory() {
   const [selected, setSelected] = useState<string | null>(params.itemId ?? null);
   const [showSetup, setShowSetup] = useState(false);
 
-  const exactItems = useMemo(() => data.items.filter((i) => itemMode(i, data.categories) === 'exact'), [data]);
   const rows = useMemo(() => {
     const s = q.trim().toLowerCase();
-    return exactItems
+    return data.items
       .filter((i) => cat === 'all' || i.category_id === cat)
-      .filter((i) => `${i.name} ${variantText(i)}`.toLowerCase().includes(s))
-      .map((i) => ({
-        item: i,
-        positions: data.positions.filter((p) => p.item_id === i.id && (loc === 'all' || p.location_id === loc)),
-      }))
-      .filter((r) => loc === 'all' || r.positions.length > 0);
-  }, [exactItems, data.positions, q, cat, loc]);
+      .map((item) => {
+        const mode = itemMode(item, data.categories);
+        return {
+          item,
+          mode,
+          positions: data.positions.filter((p) => p.item_id === item.id && (loc === 'all' || p.location_id === loc)),
+          levels: data.levels.filter((l) => l.item_id === item.id && (loc === 'all' || l.location_id === loc)),
+          notes: data.notes.filter((n) => n.item_id === item.id && (loc === 'all' || n.location_id === loc)),
+          state: data.states.find((x) => x.item_id === item.id),
+        };
+      })
+      .filter((r) => {
+        const hay = `${r.item.name} ${variantText(r.item)} ${r.notes.map((n) => n.note).join(' ')}`.toLowerCase();
+        if (!hay.includes(s)) return false;
+        if (loc === 'all') return true;
+        return r.positions.length > 0 || r.levels.length > 0 || r.notes.length > 0;
+      });
+  }, [data, q, cat, loc]);
 
   const needsSetup = data.locations.length === 0 || data.categories.length === 0;
+  const hasExact = data.items.some((i) => itemMode(i, data.categories) === 'exact');
 
   return (
     <>
       <div className="head">
         <div>
           <h1>Inventory</h1>
-          <p className="sub">✓ counted, ? not counted yet. Tap an item to see where it is and its history.</p>
+          <p className="sub">
+            ✓ counted, ≈ an estimate, ? not checked yet. Tap an item to see where it is and its history.
+          </p>
         </div>
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-          <button className="btn alt" onClick={() => go('count')}>
-            Stock check
-          </button>
-          <button className="btn alt" onClick={() => go('move')}>
-            Move stock
-          </button>
+          {hasExact && (
+            <>
+              <button className="btn alt" onClick={() => go('count')}>
+                Stock check
+              </button>
+              <button className="btn alt" onClick={() => go('move')}>
+                Move stock
+              </button>
+            </>
+          )}
           <button className="btn" onClick={() => go('receive')}>
             Receive
           </button>
@@ -78,7 +95,7 @@ export function Inventory() {
           <label className="sr-only" htmlFor="inv-search">
             Search inventory
           </label>
-          <input id="inv-search" placeholder="Search diapers, formula, jackets…" value={q} onChange={(e) => setQ(e.target.value)} />
+          <input id="inv-search" placeholder="Where is it? Search items and notes" value={q} onChange={(e) => setQ(e.target.value)} />
         </div>
         <div style={{ minWidth: 160 }}>
           <label className="sr-only" htmlFor="inv-loc">
@@ -108,13 +125,16 @@ export function Inventory() {
       <div className="card" style={{ padding: '8px 14px' }}>
         {rows.length === 0 && (
           <p className="sub" style={{ padding: 16 }}>
-            {exactItems.length === 0 ? 'No items yet. Receive something to add the first one.' : 'Nothing matches. Try a shorter search.'}
+            {data.items.length === 0 ? 'No items yet. Receive something to add the first one.' : 'Nothing matches. Try a shorter search.'}
           </p>
         )}
         <ul>
-          {rows.map(({ item, positions }) => {
+          {rows.map(({ item, mode, positions, levels, notes, state }) => {
             const total = positions.reduce((sum, p) => sum + p.balance, 0);
-            const low = item.minimum !== null && positions.length > 0 && total <= item.minimum;
+            const stale = state?.state === 'check';
+            const lowestLevel = levels.length
+              ? (['out', 'low', 'okay', 'plenty', 'unknown'] as Level[]).find((lv) => levels.some((l) => l.level === lv))
+              : undefined;
             return (
               <li key={item.id}>
                 <button className="row click" onClick={() => setSelected(item.id)}>
@@ -123,18 +143,30 @@ export function Inventory() {
                     {variantText(item) && <span style={{ color: 'var(--mute)' }}> · {variantText(item)}</span>}
                     <small>
                       {categoryName(data.categories, item)} ·{' '}
-                      {positions.length === 0
-                        ? 'not stored anywhere yet'
-                        : positions.length === 1
-                          ? locationName(data.locations, positions[0].location_id)
-                          : `${positions.length} places`}
+                      {mode === 'location_only' && notes.length > 0
+                        ? `${notes[0].note}${notes.length > 1 ? ` (+${notes.length - 1} more)` : ''} · noted ${ago(notes[0].observed_at)}`
+                        : mode === 'exact'
+                          ? positions.length === 0
+                            ? 'not stored anywhere yet'
+                            : positions.length === 1
+                              ? locationName(data.locations, positions[0].location_id)
+                              : `${positions.length} places`
+                          : mode === 'approximate' && levels.length > 0
+                            ? `checked ${ago(levels.map((l) => l.observed_at).sort().reverse()[0] ?? null)}`
+                            : mode === 'not_tracked'
+                              ? 'not tracked'
+                              : 'nothing recorded yet'}
                     </small>
                   </div>
-                  {low && <span className="pill p-low exact">Low</span>}
-                  {positions.length > 0 && <StatusPill status={worstStatus(positions)} />}
+                  {mode === 'exact' && item.minimum !== null && positions.length > 0 && total <= item.minimum && (
+                    <Pill tone="low">Low</Pill>
+                  )}
+                  {mode === 'exact' && positions.length > 0 && <StatusPill status={worstStatus(positions)} />}
+                  {mode === 'approximate' && lowestLevel && <LevelPill level={lowestLevel} stale={stale} />}
+                  {mode === 'approximate' && !lowestLevel && <LevelPill level="unknown" />}
                   <div className="qty">
-                    {positions.length > 0 ? fmtQty(total) : '–'}
-                    <small>{item.unit}</small>
+                    {mode === 'exact' && positions.length > 0 ? fmtQty(total) : '–'}
+                    <small>{mode === 'exact' ? item.unit : 'not counted'}</small>
                   </div>
                 </button>
               </li>
@@ -156,7 +188,7 @@ function locationName(locations: Location[], id: string | null) {
 }
 
 function ItemDrawer({ itemId, onClose }: { itemId: string; onClose: () => void }) {
-  const { data, go, refresh, org } = useStock();
+  const { data, go, refresh, org, canEditCatalog } = useStock();
   const toast = useToast();
   const item = data.items.find((i) => i.id === itemId);
   const [history, setHistory] = useState<Txn[] | null>(null);
@@ -178,7 +210,10 @@ function ItemDrawer({ itemId, onClose }: { itemId: string; onClose: () => void }
   }, [itemId, data.positions]);
 
   if (!item) return null;
+  const mode = itemMode(item, data.categories);
   const positions = data.positions.filter((p) => p.item_id === itemId);
+  const state = data.states.find((s) => s.item_id === itemId);
+  const stockLocs = data.locations.filter((l) => l.holds_stock);
   const reversed = new Set((history ?? []).map((t) => t.reverses_id).filter(Boolean) as string[]);
 
   async function undo(txn: Txn) {
@@ -196,43 +231,109 @@ function ItemDrawer({ itemId, onClose }: { itemId: string; onClose: () => void }
     }
   }
 
+  async function observe(locationId: string, kind: 'level' | 'where', value: string) {
+    try {
+      await rpc('post_observation', {
+        org: org.organizationId,
+        request_id: crypto.randomUUID(),
+        observations: [
+          {
+            item_id: itemId,
+            location_id: locationId,
+            kind,
+            ...(kind === 'level' ? { level: value } : { note: value }),
+          },
+        ],
+      });
+      await refresh();
+      toast(kind === 'level' ? 'Level saved.' : 'Note saved.');
+    } catch (e) {
+      toast(friendlyError(e));
+    }
+  }
+
   return (
     <Drawer title={item.name} onClose={onClose}>
       <h2 style={{ fontSize: 26, margin: '18px 0 4px' }}>{item.name}</h2>
       <p className="sub" style={{ margin: '0 0 12px' }}>
-        {[variantText(item), categoryName(data.categories, item)].filter(Boolean).join(' · ')} · counted in {item.unit}
+        {[variantText(item), categoryName(data.categories, item)].filter(Boolean).join(' · ')}
+        {mode === 'exact' ? ` · counted in ${item.unit}` : ` · ${modeLabels[mode].toLowerCase()}`}
       </p>
 
-      <h3>Where it is</h3>
-      <div className="card" style={{ margin: '10px 0 18px', padding: '6px 14px' }}>
-        {positions.length === 0 && <p className="sub">Not stored anywhere yet.</p>}
-        {positions.map((p) => (
-          <div key={p.location_id} className="row">
-            <div className="grow">
-              <b>{locationName(data.locations, p.location_id)}</b>
-              <small>
-                {p.counted_at ? `Counted ${ago(p.counted_at)}` : 'Never counted'}
-                {p.status === 'recount_needed' && ' · give-outs went past the recorded amount'}
-              </small>
-            </div>
-            <StatusPill status={p.status} />
-            <div className="qty">
-              {fmtQty(p.balance)}
-              <small>{p.unit}</small>
+      {mode === 'exact' && (
+        <>
+          <h3>Where it is</h3>
+          <div className="card" style={{ margin: '10px 0 18px', padding: '6px 14px' }}>
+            {positions.length === 0 && <p className="sub">Not stored anywhere yet.</p>}
+            {positions.map((p) => (
+              <div key={p.location_id} className="row">
+                <div className="grow">
+                  <b>{locationName(data.locations, p.location_id)}</b>
+                  <small>
+                    {p.counted_at ? `Counted ${ago(p.counted_at)}` : 'Never counted'}
+                    {p.status === 'recount_needed' && ' · give-outs went past the recorded amount'}
+                  </small>
+                </div>
+                <StatusPill status={p.status} />
+                <div className="qty">
+                  {fmtQty(p.balance)}
+                  <small>{p.unit}</small>
+                </div>
+              </div>
+            ))}
+            <div style={{ display: 'flex', gap: 10, padding: '12px 0 6px', flexWrap: 'wrap' }}>
+              <button className="btn alt sm" onClick={() => go('count', { itemId })}>
+                Count it
+              </button>
+              <button className="btn alt sm" onClick={() => go('move', { itemId })}>
+                Move it
+              </button>
             </div>
           </div>
-        ))}
-        <div style={{ display: 'flex', gap: 10, padding: '12px 0 6px', flexWrap: 'wrap' }}>
-          <button className="btn alt sm" onClick={() => go('count', { itemId })}>
-            Count it
-          </button>
-          <button className="btn alt sm" onClick={() => go('move', { itemId })}>
-            Move it
-          </button>
-        </div>
-      </div>
+        </>
+      )}
 
-      <h3>History</h3>
+      {mode === 'approximate' && (
+        <>
+          <h3>How much is there?</h3>
+          <p className="sub" style={{ marginTop: 4 }}>
+            A quick look is enough. These are estimates, so they are never turned into a number.
+          </p>
+          {stockLocs.length === 0 && <p className="sub">Add a place first.</p>}
+          {stockLocs.map((l) => {
+            const lv = data.levels.find((x) => x.item_id === itemId && x.location_id === l.id);
+            const staleLevel = lv ? Date.now() - new Date(lv.observed_at).getTime() > (state?.recheck_days ?? 30) * 86400000 : false;
+            return (
+              <div key={l.id} className="card" style={{ margin: '10px 0', padding: 14 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  <b>{l.name}</b>
+                  {lv ? <LevelPill level={lv.level} stale={staleLevel} /> : <LevelPill level="unknown" />}
+                </div>
+                <small style={{ color: 'var(--mute)' }}>{lv ? `Checked ${ago(lv.observed_at)}` : 'Not checked yet'}</small>
+                <div className="chips" style={{ marginTop: 10 }} role="group" aria-label={`Level at ${l.name}`}>
+                  {(['out', 'low', 'okay', 'plenty', 'unknown'] as Level[]).map((lv2) => (
+                    <button key={lv2} className="chip" aria-pressed={lv?.level === lv2 && !staleLevel} onClick={() => void observe(l.id, 'level', lv2)}>
+                      {levelLabels[lv2]}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            );
+          })}
+        </>
+      )}
+
+      {(mode === 'location_only' || mode === 'approximate') && (
+        <NoteEditor itemId={itemId} locations={stockLocs} onSave={(locId, text) => observe(locId, 'where', text)} />
+      )}
+
+      {mode === 'not_tracked' && <p className="notice">Donations of this item are recorded in the history only.</p>}
+
+      {canEditCatalog && <ModeEditor item={item} mode={mode} />}
+
+      {canEditCatalog && state?.state === 'short' && <PostNeed item={item} />}
+
+      <h3 style={{ marginTop: 18 }}>History</h3>
       {history === null && <p className="sub">Loading…</p>}
       {history?.length === 0 && <p className="sub">Nothing recorded yet.</p>}
       {history?.map((t) => (
@@ -257,6 +358,108 @@ function ItemDrawer({ itemId, onClose }: { itemId: string; onClose: () => void }
   );
 }
 
+function NoteEditor(props: { itemId: string; locations: Location[]; onSave: (locationId: string, text: string) => Promise<void> }) {
+  const { data } = useStock();
+  const [loc, setLoc] = useState(props.locations[0]?.id ?? '');
+  const [text, setText] = useState('');
+  const notes = data.notes.filter((n) => n.item_id === props.itemId);
+  if (props.locations.length === 0) return null;
+  return (
+    <>
+      <h3 style={{ marginTop: 18 }}>Where to find it</h3>
+      {notes.length === 0 && <p className="sub">No location note yet.</p>}
+      {notes.map((n) => (
+        <p key={n.location_id} style={{ margin: '6px 0' }}>
+          <b>{props.locations.find((l) => l.id === n.location_id)?.name}:</b> {n.note}{' '}
+          <small style={{ color: 'var(--mute)' }}>noted {ago(n.observed_at)}</small>
+        </p>
+      ))}
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (loc && text.trim()) void props.onSave(loc, text.trim()).then(() => setText(''));
+        }}
+      >
+        <label htmlFor="note-loc">Place</label>
+        <select id="note-loc" value={loc} onChange={(e) => setLoc(e.target.value)}>
+          {props.locations.map((l) => (
+            <option key={l.id} value={l.id}>
+              {l.name}
+            </option>
+          ))}
+        </select>
+        <label htmlFor="note-text">Where exactly? (for example Closet B, shelf 2)</label>
+        <input id="note-text" value={text} onChange={(e) => setText(e.target.value)} />
+        <button className="btn alt sm" style={{ marginTop: 10 }} disabled={!text.trim()}>
+          Save note
+        </button>
+      </form>
+    </>
+  );
+}
+
+function ModeEditor({ item, mode }: { item: Item; mode: Mode }) {
+  const { data, refresh } = useStock();
+  const toast = useToast();
+  const cat = data.categories.find((c) => c.id === item.category_id);
+  const [value, setValue] = useState<Mode>(mode);
+
+  async function save() {
+    const override = value === cat?.default_mode ? null : value;
+    const { error } = await supabase.from('items').update({ mode_override: override }).eq('id', item.id);
+    if (error) return toast('Could not change it. ' + error.message);
+    await refresh();
+    toast(value === 'exact' ? 'Saved. Do a stock check to start counting it.' : 'Saved. Earlier history is kept.');
+  }
+
+  return (
+    <>
+      <h3 style={{ marginTop: 18 }}>How is this tracked?</h3>
+      <label htmlFor="mode-sel" className="sr-only">
+        Tracking mode
+      </label>
+      <select id="mode-sel" value={value} onChange={(e) => setValue(e.target.value as Mode)}>
+        {(Object.keys(modeLabels) as Mode[]).map((m) => (
+          <option key={m} value={m}>
+            {modeLabels[m]}
+            {m === cat?.default_mode ? ' (category default)' : ''}
+          </option>
+        ))}
+      </select>
+      {value !== mode && (
+        <button className="btn alt sm" style={{ marginTop: 10 }} onClick={() => void save()}>
+          Change
+        </button>
+      )}
+    </>
+  );
+}
+
+function PostNeed({ item }: { item: Item }) {
+  const { org, data, refresh } = useStock();
+  const toast = useToast();
+  const already = data.needs.some((n) => n.item_id === item.id);
+  if (already) return <p className="notice">This item is on the Needs list.</p>;
+  return (
+    <button
+      className="btn alt sm"
+      style={{ marginTop: 14 }}
+      onClick={() =>
+        void supabase
+          .from('needs')
+          .insert({ organization_id: org.organizationId, item_id: item.id, origin: 'suggested', urgency: 'normal' })
+          .then(async ({ error }) => {
+            if (error) return toast('Could not add it. ' + error.message);
+            await refresh();
+            toast('Added to Needs.');
+          })
+      }
+    >
+      Add to Needs
+    </button>
+  );
+}
+
 function describe(t: Txn, itemId: string, locations: Location[]): string {
   const l = t.transaction_lines.find((x) => x.item_id === itemId);
   const qty = l?.quantity ?? 0;
@@ -265,7 +468,7 @@ function describe(t: Txn, itemId: string, locations: Location[]): string {
     case 'receive':
       return `Received ${fmtQty(qty)} ${unit}${l?.effect === 'history' ? ' (history only)' : ''}`;
     case 'give':
-      return `Gave out ${fmtQty(qty)} ${unit}`;
+      return `Gave out ${fmtQty(qty)} ${unit}${l?.effect === 'history' ? ' (history only)' : ''}`;
     case 'move':
       return `Moved ${fmtQty(qty)} ${unit}: ${locationName(locations, l?.from_location_id ?? null)} to ${locationName(locations, l?.to_location_id ?? null)}`;
     case 'count':

@@ -11,6 +11,8 @@ import { Receive } from '../screens/Receive';
 import { GiveOut } from '../screens/GiveOut';
 import { Move } from '../screens/Move';
 import { Count } from '../screens/Count';
+import { Needs } from '../screens/Needs';
+import { Settings } from '../screens/Settings';
 
 type NavKey = 'home' | 'inventory' | 'receive' | 'give' | 'needs' | 'supporters' | 'settings';
 
@@ -128,6 +130,10 @@ function Screen({ view }: { view: ViewKey }): ReactNode {
       return <Move />;
     case 'count':
       return <Count />;
+    case 'needs':
+      return <Needs />;
+    case 'settings':
+      return <Settings />;
     default:
       return (
         <>
