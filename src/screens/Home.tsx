@@ -19,6 +19,7 @@ export function Home() {
   const { org, data, go } = useStock();
   const [recent, setRecent] = useState<Txn[]>([]);
   const hasStock = org.capabilities.includes('stock');
+  const hasGiveOut = hasStock && org.capabilities.includes('giveout');
   const hasNeeds = org.capabilities.includes('needs');
 
   useEffect(() => {
@@ -60,14 +61,18 @@ export function Home() {
 
       {hasStock && (
         <div className="hero">
-          <h2 style={{ fontSize: 26 }}>{heroTitle}</h2>
+          <h2 style={{ fontSize: 26 }}>{hasGiveOut ? heroTitle : 'Something just arrived?'}</h2>
           <p>
-            {org.giveOutLabel} in a few taps. Counted items update the moment you finish.
+            {hasGiveOut
+              ? `${org.giveOutLabel} in a few taps. Counted items update the moment you finish.`
+              : 'Record what came in. Everything after the items is optional.'}
           </p>
           <div className="actions">
-            <button className="btn seed" onClick={() => go('give')}>
-              {org.giveOutLabel}
-            </button>
+            {hasGiveOut && (
+              <button className="btn seed" onClick={() => go('give')}>
+                {org.giveOutLabel}
+              </button>
+            )}
             <button className="btn" style={{ background: '#EDEBE0', color: '#1F3B2D' }} onClick={() => go('receive')}>
               Receive a donation
             </button>

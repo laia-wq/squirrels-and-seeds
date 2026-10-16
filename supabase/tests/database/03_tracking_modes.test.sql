@@ -228,6 +228,8 @@ select is((select default_mode from public.categories where organization_id = 'b
   'exact', 'an existing category is left untouched');
 select is((select count(*)::int from public.locations where organization_id = 'b0000000-0000-0000-0000-00000000000a' and name = 'Should be ignored'), 0,
   'a first location is only created when the organization has none');
+select lives_ok($$ select public.apply_setup('b0000000-0000-0000-0000-00000000000a', '{"capabilities":["stock","giveout","needs"]}') $$,
+  'giving out is a separate capability');
 select throws_ok($$ select public.apply_setup('b0000000-0000-0000-0000-00000000000a', '{"capabilities":["stock","time_travel"]}') $$,
   '23514', null, 'an unknown capability is rejected');
 reset role;

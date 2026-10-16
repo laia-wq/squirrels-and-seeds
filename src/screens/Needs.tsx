@@ -1,6 +1,6 @@
 import { FormEvent, useState } from 'react';
 import { supabase } from '../lib/supabase';
-import { ago, fmtQty, levelLabels, useStock, variantText } from '../lib/stock';
+import { ago, fmtQty, useStock, variantText } from '../lib/stock';
 import type { ItemState, Need } from '../lib/types';
 import { LevelPill, Pill, useToast } from '../components/ui';
 
@@ -154,10 +154,7 @@ export function Needs() {
 function ShortDetail({ s }: { s: ItemState }) {
   if (s.mode === 'approximate' && s.lowest_level) {
     return (
-      <>
-        <LevelPill level={s.lowest_level} />
-        <small>{levelLabels[s.lowest_level]}</small>
-      </>
+      <LevelPill level={s.lowest_level} />
     );
   }
   return (

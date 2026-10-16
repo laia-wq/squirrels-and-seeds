@@ -71,10 +71,14 @@ function OrgSettings() {
       <h2>Your organization</h2>
       <fieldset style={{ border: 0, padding: 0, margin: '8px 0 0' }}>
         <legend style={{ fontWeight: 600, fontSize: 13 }}>What is switched on</legend>
-        {(['stock', 'needs'] as Capability[]).map((c) => (
+        {(['stock', 'giveout', 'needs'] as Capability[]).map((c) => (
           <label key={c} className="sw">
             <input type="checkbox" checked={caps.includes(c)} onChange={() => toggle(c)} />
-            {c === 'stock' ? 'Supplies: receiving, giving out and counting' : 'Needs: what would help most'}
+            {c === 'stock'
+              ? 'Supplies: receiving and keeping track'
+              : c === 'giveout'
+                ? 'Giving supplies out'
+                : 'Needs: what would help most'}
           </label>
         ))}
         <p className="sub">Switching something off only hides it. Nothing is deleted.</p>

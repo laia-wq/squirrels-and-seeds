@@ -14,7 +14,7 @@ export interface Goal {
 
 export const goals: Goal[] = [
   { id: 'count', label: 'Track what supplies we have', help: 'Exact counts for the things you want to be sure of.', capabilities: ['stock'], available: true },
-  { id: 'give', label: 'Give supplies out', help: 'A quick screen for handing items out.', capabilities: ['stock'], available: true },
+  { id: 'give', label: 'Give supplies out', help: 'A quick screen for handing items out.', capabilities: ['stock', 'giveout'], available: true },
   { id: 'find', label: 'Find supplies across places', help: 'Where things are kept, and roughly how much.', capabilities: ['stock'], available: true },
   { id: 'needs', label: 'Manage changing supply needs', help: 'A list of what is running low or wanted.', capabilities: ['needs'], available: true },
   { id: 'record', label: 'Record donations without tracking stock', help: 'Keep a history of what came in, nothing more.', capabilities: ['stock'], available: true },

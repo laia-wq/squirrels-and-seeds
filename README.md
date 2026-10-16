@@ -1,14 +1,16 @@
-# Squirrels & Seeds
+﻿# Squirrels & Seeds
 
 One configurable platform for small nonprofits: exact stock from an append-only ledger,
 approximate and location-only tracking, needs, drives and supporters.
 Architecture proposal: see the "Squirrels & Seeds: Final Architecture Proposal" doc.
 
-## Status: Phase 0 (foundation)
+## Status: Phases 0 to 2
 
-- `supabase/migrations/20261015000001_foundation.sql`: tenancy, roles, reference data, ledger tables, row-level security, audit log.
-- `supabase/tests/database/01_foundation.test.sql`: pgTAP tests for isolation, roles, ledger immutability and invariants.
-- `src/`: React + Vite + TypeScript shell using the prototype's design tokens, magic-link login, and organization setup.
+- Phase 0: tenancy, roles, row-level security, audit log, ledger tables.
+- Phase 1: receive, give out, move, stock check and undo through database functions; stock positions with freshness.
+- Phase 2: level (Low, Okay, Plenty) and location-only tracking, derived Needs plus posted needs, goal-based onboarding, Settings, CSV import and export.
+- 184 database tests (pgTAP) cover isolation, roles, ledger immutability, overrides, undo, tracking-mode rules and CSV import.
+- Not built yet: drives, pledges, supporters (Phase 3); kits, value estimates, pickups (Phase 4); inviting staff and volunteers; station (shared tablet) accounts.
 
 ## Local setup
 
