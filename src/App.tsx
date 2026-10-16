@@ -53,7 +53,16 @@ export function App() {
 
   if (!session) {
     return stationSetup ? (
-      <StationSetup initialCode={stationCodeFromUrl()} onDone={() => setStationSetup(false)} onCancel={() => setStationSetup(false)} />
+      <StationSetup
+        initialCode={stationCodeFromUrl()}
+        onDone={() => {
+          // The tablet signs in anonymously first, which starts a load of its own. Load again
+          // once the code has been redeemed so the new membership is picked up.
+          setStationSetup(false);
+          void refresh();
+        }}
+        onCancel={() => setStationSetup(false)}
+      />
     ) : (
       <Login onStation={() => setStationSetup(true)} />
     );

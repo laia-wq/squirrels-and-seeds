@@ -191,6 +191,12 @@ export function ago(iso: string | null): string {
   return `${Math.round(days / 30)} months ago`;
 }
 
+export function until(iso: string): string {
+  const days = Math.round((new Date(iso).getTime() - Date.now()) / 86400000);
+  if (days <= 0) return 'today';
+  return days === 1 ? 'tomorrow' : `in ${days} days`;
+}
+
 const rank: Record<PositionStatus, number> = { recount_needed: 3, not_verified: 2, stale: 1, fresh: 0 };
 
 // An item's overall status is its least trustworthy position. A place that holds

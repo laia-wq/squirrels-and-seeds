@@ -11,8 +11,9 @@ Architecture proposal: see the "Squirrels & Seeds: Final Architecture Proposal" 
 - Phase 2: level (Low, Okay, Plenty) and location-only tracking, derived Needs plus posted needs, goal-based onboarding, Settings, CSV import and export.
 - pgTAP tests cover isolation, roles, ledger immutability, overrides, undo, tracking-mode rules, CSV import and drive progress.
 - Phase 3: drives with targets, promises (pledges) and drop-off points; receipts linked to a drive, donor and pledge; progress that never mixes units; supporters with giving history and staff-only contact details; follow-ups; copy a drive for next year.
-- 247 database tests in total.
-- Not built yet: kits, value estimates, pickup screens (Phase 4); inviting staff and volunteers; station (shared tablet) accounts; email reminders.
+- Team access: invite people by email with a role and allowed places (they are added automatically when they sign in with that email); shared-tablet stations with one-time setup codes that an admin can switch off; a guard so an organization always has an admin; a Who is helping today? label on tablet entries.
+- 310 database tests in total.
+- Not built yet: kits, value estimates, pickup screens (Phase 4); sending invitation and reminder emails (invitations are copied and sent by hand); being a member of several organizations at once.
 
 ## Local setup
 
@@ -32,3 +33,11 @@ Apply migrations with `npx supabase link` then `npx supabase db push`.
 - Posting functions (receive, give out, move, count, undo) arrive in Phase 1; clients cannot write events directly yet.
 - Deleting an organization is blocked by the append-only triggers; a documented erase procedure is needed before a pilot.
 - Station (shared tablet) accounts exist as a role, but the admin flow that creates them is not built yet.
+
+## Team access
+
+- **Invite someone:** Team, then Invite. Copy the message to them. They open the app, ask for a sign-in link with that email, and are added with the role you chose. Unused invitations expire after 14 days.
+- **Shared tablet:** Team, then add a tablet, then open the link or enter the code on the tablet (sign-in screen, "Use a setup code"). The code works once and expires after 24 hours. Switch the tablet off in Team at any time.
+- **Production checklist:** enable *Anonymous sign-ins* in the Supabase dashboard (Authentication, Sign In / Providers); set the site URL and redirect URLs to your real address; configure SMTP so sign-in emails are delivered; use a paid plan and a Canadian region.
+- **Local testing:** `.\scripts\dev-login.ps1 -Email someone@example.test -Port 5173` prints a URL that opens the app signed in as that test user (local stack only).
+- **Known limits:** setup codes are not rate-limited yet (they are 48-bit, single-use and expire); the helper name is a label, not proof of identity.

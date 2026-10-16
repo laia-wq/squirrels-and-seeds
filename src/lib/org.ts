@@ -15,9 +15,14 @@ export interface OrgContext {
 
 // Loads the signed-in user's organization. Returns null when they have none yet.
 export async function loadOrg(): Promise<OrgContext | null> {
+  const { data: sessionData } = await supabase.auth.getSession();
+  const userId = sessionData.session?.user.id;
+  if (!userId) return null;
+  // Members can read the whole team list, so ask for this person's own row explicitly.
   const { data: member, error } = await supabase
     .from('memberships')
     .select('organization_id, role, display_name, organizations(name)')
+    .eq('user_id', userId)
     .is('revoked_at', null)
     .order('created_at', { ascending: true })
     .limit(1)

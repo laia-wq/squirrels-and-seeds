@@ -1,7 +1,7 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { friendlyError, rpc } from '../lib/post';
-import { ago, useStock } from '../lib/stock';
+import { ago, until, useStock } from '../lib/stock';
 import { Modal, Pill, useToast } from '../components/ui';
 
 interface Member {
@@ -194,7 +194,7 @@ export function Team() {
                   <span className="grow">
                     <b>{i.display_name || i.email}</b>
                     <small>
-                      {i.email} · {i.role} · expires {ago(i.expires_at).replace(' ago', '')}
+                      {i.email} · {i.role} · expires {until(i.expires_at)}
                     </small>
                   </span>
                   <button
