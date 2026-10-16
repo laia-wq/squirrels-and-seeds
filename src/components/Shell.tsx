@@ -14,8 +14,10 @@ import { Count } from '../screens/Count';
 import { NeedsDrives } from '../screens/NeedsDrives';
 import { Supporters } from '../screens/Supporters';
 import { Settings } from '../screens/Settings';
+import { Team } from '../screens/Team';
+import { HelperBar } from './HelperBar';
 
-type NavKey = 'home' | 'inventory' | 'receive' | 'give' | 'needs' | 'supporters' | 'settings';
+type NavKey = 'home' | 'inventory' | 'receive' | 'give' | 'needs' | 'supporters' | 'team' | 'settings';
 
 const icons: Record<NavKey, string> = {
   home: 'M3 11l9-8 9 8v9a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1z',
@@ -24,6 +26,7 @@ const icons: Record<NavKey, string> = {
   give: 'M12 15V3m0 0L7 8m5-5l5 5M4 19h16',
   needs: 'M5 20C5 10 10 4 20 4c0 10-6 16-14 16zM5 20l8-8',
   supporters: 'M16 11a4 4 0 10-8 0 4 4 0 008 0zM4 21c0-4 4-6 8-6s8 2 8 6',
+  team: 'M9 11a3 3 0 100-6 3 3 0 000 6zM3 20c0-3 3-5 6-5s6 2 6 5M17 11a2.5 2.5 0 100-5M18 15c2 .4 3 2 3 4',
   settings:
     'M12 15a3 3 0 100-6 3 3 0 000 6zM19 12a7 7 0 00-.1-1.2l2-1.5-2-3.4-2.3 1a7 7 0 00-2-1.2L14.2 3h-4l-.4 2.7a7 7 0 00-2 1.2l-2.3-1-2 3.4 2 1.5A7 7 0 005 12c0 .4 0 .8.1 1.2l-2 1.5 2 3.4 2.3-1a7 7 0 002 1.2l.4 2.7h4l.4-2.7a7 7 0 002-1.2l2.3 1 2-3.4-2-1.5c.1-.4.1-.8.1-1.2z',
 };
@@ -45,7 +48,7 @@ function navFor(org: OrgContext): NavKey[] {
   if (has('stock') && has('giveout')) keys.push('give');
   if (has('needs') || has('drives')) keys.push('needs');
   if (has('supporters') && org.role !== 'volunteer' && org.role !== 'station') keys.push('supporters');
-  if (org.role === 'admin') keys.push('settings');
+  if (org.role === 'admin') keys.push('team', 'settings');
   return keys;
 }
 
@@ -104,6 +107,7 @@ export function Shell({ org, onReload }: { org: OrgContext; onReload: () => Prom
           </div>
         </aside>
         <main id="main" tabIndex={-1}>
+          {org.role === 'station' && <HelperBar />}
           <StockProvider org={org} params={params} go={go} reloadOrg={onReload}>
             <Screen view={view} />
           </StockProvider>
@@ -174,6 +178,8 @@ function Screen({ view }: { view: ViewKey }): ReactNode {
       return <NeedsDrives />;
     case 'supporters':
       return <Supporters />;
+    case 'team':
+      return <Team />;
     case 'settings':
       return <Settings />;
     default:

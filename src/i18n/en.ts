@@ -8,6 +8,7 @@ export const en = {
     receive: 'Receive',
     needs: 'Needs & drives',
     supporters: 'Supporters',
+    team: 'Team',
     settings: 'Settings',
   },
   login: {

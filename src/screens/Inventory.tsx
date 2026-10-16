@@ -197,7 +197,7 @@ function ItemDrawer({ itemId, onClose }: { itemId: string; onClose: () => void }
     const { data: rows } = await supabase
       .from('transactions')
       .select(
-        'id, kind, created_at, created_by, reference, note, reverses_id, transaction_lines!inner(item_id, description, quantity, unit, effect, from_location_id, to_location_id, override_reason, expected_quantity)',
+        'id, kind, created_at, created_by, helper_name, reference, note, reverses_id, transaction_lines!inner(item_id, description, quantity, unit, effect, from_location_id, to_location_id, override_reason, expected_quantity)',
       )
       .eq('transaction_lines.item_id', itemId)
       .order('created_at', { ascending: false })
@@ -342,6 +342,7 @@ function ItemDrawer({ itemId, onClose }: { itemId: string; onClose: () => void }
             <b>{describe(t, itemId, data.locations)}</b>
             <small>
               {ago(t.created_at)}
+              {t.helper_name ? ` · by ${t.helper_name}` : ''}
               {t.reference ? ` · ref ${t.reference}` : ''}
               {t.transaction_lines.some((l) => l.override_reason) ? ` · override: ${t.transaction_lines.find((l) => l.override_reason)?.override_reason}` : ''}
               {reversed.has(t.id) ? ' · undone' : ''}

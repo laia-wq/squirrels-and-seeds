@@ -19,6 +19,7 @@ export async function loadOrg(): Promise<OrgContext | null> {
     .from('memberships')
     .select('organization_id, role, display_name, organizations(name)')
     .is('revoked_at', null)
+    .order('created_at', { ascending: true })
     .limit(1)
     .maybeSingle();
   if (error) throw error;

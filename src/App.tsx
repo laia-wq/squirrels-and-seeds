@@ -5,12 +5,16 @@ import { loadOrg, type OrgContext } from './lib/org';
 import { Login } from './components/Login';
 import { Onboarding } from './components/Onboarding';
 import { Shell } from './components/Shell';
+import { StationSetup } from './components/StationSetup';
 
 type OrgState = { status: 'loading' } | { status: 'none' } | { status: 'ready'; org: OrgContext } | { status: 'error'; message: string };
+
+const stationCodeFromUrl = () => new URLSearchParams(window.location.search).get('station') ?? '';
 
 export function App() {
   const [session, setSession] = useState<Session | null | undefined>(undefined);
   const [orgState, setOrgState] = useState<OrgState>({ status: 'loading' });
+  const [stationSetup, setStationSetup] = useState(Boolean(stationCodeFromUrl()));
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => setSession(data.session));
@@ -21,6 +25,8 @@ export function App() {
   const refresh = useCallback(async () => {
     setOrgState({ status: 'loading' });
     try {
+      // Anyone invited by email is added to their organization the moment they sign in.
+      await supabase.rpc('accept_invitations');
       const org = await loadOrg();
       setOrgState(org ? { status: 'ready', org } : { status: 'none' });
     } catch (err) {
@@ -44,7 +50,18 @@ export function App() {
   }, [userId, refresh]);
 
   if (session === undefined) return <div className="center" role="status">Loading…</div>;
-  if (!session) return <Login />;
+
+  if (!session) {
+    return stationSetup ? (
+      <StationSetup initialCode={stationCodeFromUrl()} onDone={() => setStationSetup(false)} onCancel={() => setStationSetup(false)} />
+    ) : (
+      <Login onStation={() => setStationSetup(true)} />
+    );
+  }
+
+  // A shared tablet with no organization yet (or one that was switched off) gets the code screen,
+  // never the "create an organization" screen.
+  const isTablet = Boolean(session.user.is_anonymous);
 
   switch (orgState.status) {
     case 'loading':
@@ -56,7 +73,15 @@ export function App() {
         </div>
       );
     case 'none':
-      return <Onboarding onCreated={refresh} />;
+      return isTablet ? (
+        <StationSetup
+          initialCode={stationCodeFromUrl()}
+          onDone={() => void refresh()}
+          onCancel={() => void supabase.auth.signOut()}
+        />
+      ) : (
+        <Onboarding onCreated={refresh} />
+      );
     case 'ready':
       return <Shell org={orgState.org} onReload={reloadQuietly} />;
   }

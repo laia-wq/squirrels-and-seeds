@@ -156,5 +156,6 @@ export interface Txn {
   reference: string | null;
   note: string | null;
   reverses_id: string | null;
+  helper_name?: string | null;
   transaction_lines: TxnLine[];
 }

@@ -18,7 +18,7 @@ import type {
   PositionStatus,
 } from './types';
 
-export type ViewKey = 'home' | 'inventory' | 'receive' | 'give' | 'move' | 'count' | 'needs' | 'supporters' | 'settings';
+export type ViewKey = 'home' | 'inventory' | 'receive' | 'give' | 'move' | 'count' | 'needs' | 'supporters' | 'team' | 'settings';
 export interface NavParams {
   itemId?: string;
   locationId?: string;

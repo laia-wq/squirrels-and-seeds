@@ -3,7 +3,7 @@ import { supabase, isConfigured } from '../lib/supabase';
 import { en } from '../i18n/en';
 import { Logo } from './Logo';
 
-export function Login() {
+export function Login({ onStation }: { onStation: () => void }) {
   const [email, setEmail] = useState('');
   const [status, setStatus] = useState<'idle' | 'sending' | 'sent' | 'error'>('idle');
   const [message, setMessage] = useState('');
@@ -48,6 +48,12 @@ export function Login() {
             {en.login.send}
           </button>
         </form>
+        <p className="sub" style={{ marginTop: 18 }}>
+          Setting up a shared tablet?{' '}
+          <button type="button" className="linkbtn" style={{ color: 'var(--forest)' }} onClick={onStation}>
+            Use a setup code
+          </button>
+        </p>
         {status === 'sent' && (
           <p className="notice" role="status">
             {en.login.sent}
