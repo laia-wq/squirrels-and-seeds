@@ -62,7 +62,7 @@ ul { list-style: none; padding: 0; margin: 0; }
 .line .wide { grid-column: 1 / -1; }
 .linkbtn { color: var(--berry); font-weight: 600; text-decoration: underline; min-height: 40px; padding: 0 6px; }
 .sw { display: flex; gap: 10px; align-items: center; padding: 14px; border-radius: 14px; background: var(--sagel); cursor: pointer; font-weight: 600; margin: 12px 0 0; }
-.sw input { width: 22px; min-height: 0; accent-color: var(--forest); }
+.sw input { width: 24px; height: 24px; min-height: 0; flex: none; accent-color: var(--forest); }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .hist { display: flex; gap: 10px; align-items: flex-start; padding: 10px 0; border-bottom: 1px solid var(--line); }
 .hist:last-child { border: 0; }

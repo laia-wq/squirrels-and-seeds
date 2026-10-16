@@ -52,19 +52,8 @@ export function Receive() {
   const qtyRefs = useRef<Record<string, HTMLInputElement | null>>({});
 
   const hasStock = org.capabilities.includes('stock');
-  if (hasStock && stockLocations.length === 0) {
-    return (
-      <>
-        <div className="head">
-          <h1>Receive a donation</h1>
-        </div>
-        <p className="notice">Add a place to keep stock first.</p>
-        <div style={{ marginTop: 16 }}>
-          <AddLocation />
-        </div>
-      </>
-    );
-  }
+  // Counted items need a place to be stored; mixed bags and uncounted items do not.
+  const needsPlace = hasStock && stockLocations.length === 0;
 
   function addItem(item: Item) {
     const key = crypto.randomUUID();
@@ -139,6 +128,15 @@ export function Receive() {
           <p className="sub">Add what came in. Everything after the items is optional.</p>
         </div>
       </div>
+
+      {needsPlace && (
+        <div className="grid" style={{ marginBottom: 16 }}>
+          <p className="notice">
+            Counted items need a place to be kept. Add one now, or just describe a mixed bag below, which needs no place.
+          </p>
+          <AddLocation />
+        </div>
+      )}
 
       <div className="co">
         <div className="card">

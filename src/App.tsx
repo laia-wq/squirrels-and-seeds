@@ -28,6 +28,16 @@ export function App() {
     }
   }, []);
 
+  // After settings change, pick up the new wording and menu without a loading flash.
+  const reloadQuietly = useCallback(async () => {
+    try {
+      const org = await loadOrg();
+      if (org) setOrgState({ status: 'ready', org });
+    } catch {
+      /* keep showing the current organization if the refresh fails */
+    }
+  }, []);
+
   const userId = session?.user.id;
   useEffect(() => {
     if (userId) void refresh();
@@ -48,6 +58,6 @@ export function App() {
     case 'none':
       return <Onboarding onCreated={refresh} />;
     case 'ready':
-      return <Shell org={orgState.org} />;
+      return <Shell org={orgState.org} onReload={reloadQuietly} />;
   }
 }

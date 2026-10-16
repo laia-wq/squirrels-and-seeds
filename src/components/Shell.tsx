@@ -52,7 +52,7 @@ function navFor(org: OrgContext): NavKey[] {
 // Screens that are launched from another screen highlight their parent in the menu.
 const parentOf: Partial<Record<ViewKey, NavKey>> = { move: 'inventory', count: 'inventory' };
 
-export function Shell({ org }: { org: OrgContext }) {
+export function Shell({ org, onReload }: { org: OrgContext; onReload: () => Promise<void> }) {
   const keys = useMemo(() => navFor(org), [org]);
   const [view, setView] = useState<ViewKey>('home');
   const [params, setParams] = useState<NavParams>({});
@@ -104,7 +104,7 @@ export function Shell({ org }: { org: OrgContext }) {
           </div>
         </aside>
         <main id="main" tabIndex={-1}>
-          <StockProvider org={org} params={params} go={go}>
+          <StockProvider org={org} params={params} go={go} reloadOrg={onReload}>
             <Screen view={view} />
           </StockProvider>
         </main>

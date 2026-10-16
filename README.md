@@ -9,8 +9,10 @@ Architecture proposal: see the "Squirrels & Seeds: Final Architecture Proposal" 
 - Phase 0: tenancy, roles, row-level security, audit log, ledger tables.
 - Phase 1: receive, give out, move, stock check and undo through database functions; stock positions with freshness.
 - Phase 2: level (Low, Okay, Plenty) and location-only tracking, derived Needs plus posted needs, goal-based onboarding, Settings, CSV import and export.
-- 184 database tests (pgTAP) cover isolation, roles, ledger immutability, overrides, undo, tracking-mode rules and CSV import.
-- Not built yet: drives, pledges, supporters (Phase 3); kits, value estimates, pickups (Phase 4); inviting staff and volunteers; station (shared tablet) accounts.
+- pgTAP tests cover isolation, roles, ledger immutability, overrides, undo, tracking-mode rules, CSV import and drive progress.
+- Phase 3: drives with targets, promises (pledges) and drop-off points; receipts linked to a drive, donor and pledge; progress that never mixes units; supporters with giving history and staff-only contact details; follow-ups; copy a drive for next year.
+- 247 database tests in total.
+- Not built yet: kits, value estimates, pickup screens (Phase 4); inviting staff and volunteers; station (shared tablet) accounts; email reminders.
 
 ## Local setup
 

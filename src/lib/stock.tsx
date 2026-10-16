@@ -49,6 +49,7 @@ interface StockCtx {
   go: (view: ViewKey, params?: NavParams) => void;
   params: NavParams;
   canEditCatalog: boolean;
+  reloadOrg: () => Promise<void>;
 }
 
 const Ctx = createContext<StockCtx | null>(null);
@@ -63,9 +64,10 @@ export function StockProvider(props: {
   org: OrgContext;
   params: NavParams;
   go: (view: ViewKey, params?: NavParams) => void;
+  reloadOrg: () => Promise<void>;
   children: ReactNode;
 }) {
-  const { org, params, go, children } = props;
+  const { org, params, go, reloadOrg, children } = props;
   const [data, setData] = useState<StockData | null>(null);
   const [error, setError] = useState('');
 
@@ -121,9 +123,9 @@ export function StockProvider(props: {
   const value = useMemo<StockCtx | null>(
     () =>
       data
-        ? { org, data, refresh, go, params, canEditCatalog: org.role === 'admin' || org.role === 'staff' }
+        ? { org, data, refresh, go, params, canEditCatalog: org.role === 'admin' || org.role === 'staff', reloadOrg }
         : null,
-    [org, data, refresh, go, params],
+    [org, data, refresh, go, params, reloadOrg],
   );
 
   if (!value) {

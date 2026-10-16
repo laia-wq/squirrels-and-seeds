@@ -32,7 +32,7 @@ export function Settings() {
 }
 
 function OrgSettings() {
-  const { org, refresh } = useStock();
+  const { org, refresh, reloadOrg } = useStock();
   const toast = useToast();
   const [label, setLabel] = useState(org.giveOutLabel);
   const [noun, setNoun] = useState(org.recipientNoun);
@@ -57,8 +57,9 @@ function OrgSettings() {
           checkout_policy: policy,
         },
       });
-      toast('Settings saved. Reload the page to see new wording everywhere.');
+      await reloadOrg();
       await refresh();
+      toast('Settings saved.');
     } catch (err) {
       toast(friendlyError(err));
     } finally {
