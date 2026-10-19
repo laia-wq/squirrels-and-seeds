@@ -73,7 +73,7 @@ h1, h2, h3 {
 h1 { font-size: clamp(26px, 4vw, 38px); line-height: 1.1; }
 h2 { font-size: 20px; }
 h3 { font-size: 16px; }
-button, input, select { font: inherit; color: inherit; }
+button, input, select, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; border: 0; background: none; }
 :focus-visible { outline: 3px solid var(--seed); outline-offset: 2px; }
 
@@ -93,6 +93,10 @@ aside {
   display: flex; gap: 10px; align-items: center; padding: 4px 10px 22px;
   font-family: Fraunces, serif; font-weight: 700; font-size: 19px; line-height: 1.05;
 }
+table.plain { width: 100%; border-collapse: collapse; margin: 12px 0; }
+table.plain th, table.plain td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); font-weight: 500; }
+table.plain thead th { font-weight: 700; color: var(--mute); font-size: 13px; }
+table.plain tbody th { font-weight: 700; }
 .tag { display: inline-block; font-size: 12px; font-weight: 700; padding: 1px 8px; border-radius: 99px; background: var(--sagel); color: var(--forest); margin-left: 6px; }
 .brand-text { display: flex; flex-direction: column; min-width: 0; gap: 3px; }
 .brand-org { font-size: 20px; line-height: 1.1; overflow-wrap: anywhere; }
@@ -133,7 +137,7 @@ main:focus { outline: none; }
 .btn.seed { background: var(--seed); color: #2a1d05; }
 .btn[disabled] { opacity: 0.55; cursor: not-allowed; }
 label { font-weight: 600; font-size: 13px; display: block; margin: 12px 0 6px; }
-input, select {
+input, select, textarea {
   background: var(--card); border: 1.5px solid var(--line); border-radius: 12px;
   padding: 11px 14px; min-height: 46px; width: 100%;
 }

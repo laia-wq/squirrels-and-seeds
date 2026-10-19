@@ -3,6 +3,7 @@ import { supabase } from '../lib/supabase';
 import { ago, fmtQty, useStock, variantText } from '../lib/stock';
 import type { ItemState, Need } from '../lib/types';
 import { LevelPill, Pill, useToast } from '../components/ui';
+import { ShareNeeds } from '../components/ShareNeeds';
 
 // Needs come from two places that are never merged into one number:
 //   * derived: items whose fresh count or level says they are short
@@ -139,7 +140,7 @@ export function Needs() {
                       </button>
                     </>
                   ) : (
-                    <Pill tone={n.urgency === 'urgent' ? 'out' : 'low'}>{n.urgency === 'urgent' ? '! Urgent' : n.urgency}</Pill>
+                    <Pill tone={n.urgency === 'urgent' ? 'out' : 'low'}>{n.urgency === 'urgent' ? 'Urgent' : n.urgency}</Pill>
                   )}
                 </li>
               );
@@ -147,6 +148,11 @@ export function Needs() {
           </ul>
         </div>
       </div>
+      {canEditCatalog && (
+        <div style={{ marginTop: 16 }}>
+          <ShareNeeds />
+        </div>
+      )}
     </>
   );
 }
@@ -250,7 +256,7 @@ function NeedForm({ onDone }: { onDone: () => void }) {
       )}
       <label className="sw">
         <input type="checkbox" checked={shareable} onChange={(e) => setShareable(e.target.checked)} />
-        This can be shared outside the organization (item and urgency only, never stock or places)
+        OK to share publicly (only the item and urgency are shared, never stock or places)
       </label>
       <button className="btn" style={{ marginTop: 14 }} disabled={!valid || busy}>
         Post need

@@ -345,6 +345,8 @@ function ItemDrawer({ itemId, onClose }: { itemId: string; onClose: () => void }
 
       {mode === 'not_tracked' && <p className="notice">Donations of this item are recorded in the history only.</p>}
 
+      {canEditCatalog && <MinimumEditor item={item} onSaved={onClose} />}
+
       {canEditCatalog && <ModeEditor item={item} mode={mode} onSaved={onClose} />}
 
       {canEditCatalog && state?.state === 'short' && <PostNeed item={item} />}
@@ -460,6 +462,40 @@ function ModeEditor({ item, mode, onSaved }: { item: Item; mode: Mode; onSaved: 
       {value !== mode && (
         <button className="btn alt sm" style={{ marginTop: 10 }} onClick={() => void save()}>
           Change
+        </button>
+      )}
+    </>
+  );
+}
+
+// A simple goal: "keep at least this many". Below it the item shows up as running low.
+function MinimumEditor({ item, onSaved }: { item: Item; onSaved: () => void }) {
+  const { refresh } = useStock();
+  const toast = useToast();
+  const [value, setValue] = useState(item.minimum === null ? '' : String(item.minimum));
+  const n = value.trim() === '' ? null : Number(value.replace(',', '.'));
+  const valid = n === null || (Number.isFinite(n) && n >= 0);
+
+  async function save() {
+    const { error } = await supabase.from('items').update({ minimum: n }).eq('id', item.id);
+    if (error) return toast('Could not save. ' + error.message);
+    await refresh();
+    toast(n === null ? 'Goal removed.' : 'Goal saved.');
+    onSaved();
+  }
+
+  return (
+    <>
+      <h3 style={{ marginTop: 18 }}>Goal</h3>
+      <p className="sub" style={{ marginTop: 4 }}>
+        Keep at least this many {item.unit}. When a fresh count falls to this number, the item shows as running low. Leave blank for
+        no goal.
+      </p>
+      <label htmlFor="min-goal">Keep at least ({item.unit})</label>
+      <input id="min-goal" inputMode="decimal" value={value} aria-invalid={!valid} onChange={(e) => setValue(e.target.value)} />
+      {value !== (item.minimum === null ? '' : String(item.minimum)) && (
+        <button className="btn alt sm" style={{ marginTop: 10 }} disabled={!valid} onClick={() => void save()}>
+          Save goal
         </button>
       )}
     </>
