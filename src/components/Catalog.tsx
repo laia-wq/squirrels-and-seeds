@@ -6,7 +6,7 @@ import { useToast } from './ui';
 
 // Staff and admins add the places and categories stock lives in.
 
-export function AddLocation() {
+export function AddLocation(props: { firstPlace?: boolean }) {
   const { org, refresh } = useStock();
   const toast = useToast();
   const [name, setName] = useState('');
@@ -33,13 +33,22 @@ export function AddLocation() {
 
   return (
     <form onSubmit={submit} className="card">
-      <h2>Add a place where stock is kept</h2>
-      <label htmlFor="loc-name">Name (for example Storefront or Storage unit)</label>
+      <h2>{props.firstPlace ? 'Add your first storage place' : 'Add a place'}</h2>
+      <label htmlFor="loc-name">Name (for example Storefront, Storage unit or Church lobby)</label>
       <input id="loc-name" required value={name} onChange={(e) => setName(e.target.value)} />
-      <label className="sw">
-        <input type="checkbox" checked={dropOff} onChange={(e) => setDropOff(e.target.checked)} />
-        This is a drop-off point for drives. We do not keep stock here.
-      </label>
+      {!props.firstPlace && (
+        <fieldset className="choice">
+          <legend>What is this place for?</legend>
+          <label className="sw">
+            <input type="radio" name="loc-kind" checked={!dropOff} onChange={() => setDropOff(false)} />
+            Storage: we keep supplies here
+          </label>
+          <label className="sw">
+            <input type="radio" name="loc-kind" checked={dropOff} onChange={() => setDropOff(true)} />
+            Drop-off only: people leave donations here for a drive, and we collect them later
+          </label>
+        </fieldset>
+      )}
       {!dropOff && (
         <label className="sw">
           <input type="checkbox" checked={giveOut} onChange={(e) => setGiveOut(e.target.checked)} />
@@ -178,7 +187,15 @@ export function NewItemForm(props: { initialName: string; onCreated: (item: Item
         ))}
       </select>
       <label htmlFor="ni-unit">Counted in (unit)</label>
-      <input id="ni-unit" required value={unit} onChange={(e) => setUnit(e.target.value)} placeholder="packages" />
+      <input id="ni-unit" required list="unit-presets" value={unit} onChange={(e) => setUnit(e.target.value)} placeholder="packages, lb, kg…" />
+      <datalist id="unit-presets">
+        {['pieces', 'packages', 'boxes', 'cans', 'bottles', 'bags', 'lb', 'kg'].map((u) => (
+          <option key={u} value={u} />
+        ))}
+      </datalist>
+      <p className="sub" style={{ margin: '4px 0 0' }}>
+        Sold or donated by weight? Choose lb or kg and count it as a weight.
+      </p>
       <label htmlFor="ni-min">Keep at least (optional)</label>
       <input id="ni-min" inputMode="decimal" value={minimum} onChange={(e) => setMinimum(e.target.value)} />
       <div style={{ display: 'flex', gap: 10, marginTop: 16 }}>

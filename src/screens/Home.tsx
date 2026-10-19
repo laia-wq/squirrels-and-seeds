@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
-import { ago, fmtQty, useStock, variantText } from '../lib/stock';
+import { ago, fmtQty, hasManyPlaces, levelLabels, useStock, variantText } from '../lib/stock';
 import type { Txn } from '../lib/types';
 import { en } from '../i18n/en';
 import { Logo } from '../components/Logo';
@@ -64,7 +64,7 @@ export function Home() {
         <div>
           <div className="mbrand">
             <Logo size={34} />
-            <span>{en.appName}</span>
+            <span>{org.organizationName}</span>
           </div>
           <h1>{en.home.greeting(org.displayName ?? '')}</h1>
           <p className="sub">{en.home.lead}</p>
@@ -100,16 +100,23 @@ export function Home() {
           </div>
           <div className="card stat">
             <b style={{ color: attention.length ? 'var(--berry)' : 'inherit' }}>{attention.length}</b>
-            <span>items to check</span>
+            <span>not counted or checked lately</span>
           </div>
           <div className="card stat">
             <b style={{ color: short.length ? 'var(--berry)' : 'inherit' }}>{short.length}</b>
             <span>running low</span>
           </div>
-          <div className="card stat">
-            <b>{data.locations.filter((l) => l.holds_stock).length}</b>
-            <span>places holding stock</span>
-          </div>
+          {hasManyPlaces(data.locations) ? (
+            <div className="card stat">
+              <b>{data.locations.filter((l) => l.holds_stock).length}</b>
+              <span>storage places</span>
+            </div>
+          ) : (
+            <div className="card stat">
+              <b>{data.items.length}</b>
+              <span>items listed</span>
+            </div>
+          )}
         </div>
       )}
 
@@ -172,7 +179,9 @@ export function Home() {
                       {itemOf(s.item_id) && variantText(itemOf(s.item_id)!) && <small>{variantText(itemOf(s.item_id)!)}</small>}
                     </div>
                     <Pill tone="low" dashed={s.mode !== 'exact'}>
-                      {s.mode === 'exact' ? `${fmtQty(s.exact_total)} ${s.unit}` : `≈ ${s.lowest_level ?? 'low'}`}
+                      {[s.exact_total !== null ? `${fmtQty(s.exact_total)} ${s.unit}` : '', s.lowest_level ? levelLabels[s.lowest_level] : '']
+                        .filter(Boolean)
+                        .join(' · ') || 'Low'}
                     </Pill>
                   </button>
                 </li>
@@ -181,7 +190,11 @@ export function Home() {
           )}
           {attention.length > 0 && (
             <p className="sub" style={{ marginTop: 10 }}>
-              {attention.length} more {attention.length === 1 ? 'item needs' : 'items need'} a look before we can say.
+              {attention.length} {attention.length === 1 ? 'item has' : 'items have'} not been counted or checked recently, so we
+              cannot say if {attention.length === 1 ? 'it is' : 'they are'} running low.{' '}
+              <button className="linkbtn" style={{ color: 'var(--forest)' }} onClick={() => go('count')}>
+                Start a stock check
+              </button>
             </p>
           )}
           <div style={{ display: 'flex', gap: 10, marginTop: 10, flexWrap: 'wrap' }}>

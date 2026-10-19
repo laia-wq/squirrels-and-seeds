@@ -1,6 +1,6 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
-import { fmtQty, useStock } from '../lib/stock';
+import { ago, fmtQty, useStock } from '../lib/stock';
 import { PartyPicker } from '../components/PartyPicker';
 import { Drawer, useToast } from '../components/ui';
 
@@ -17,6 +17,7 @@ interface Contact {
   notes: string | null;
 }
 
+const typeLabel = { donor: 'Donor', organizer: 'Organizer', partner: 'Partner' } as const;
 const today = () => new Date().toISOString().slice(0, 10);
 const fmtDate = (d: string) => new Date(d + 'T12:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 
@@ -62,16 +63,27 @@ export function Supporters() {
       <div className="card" style={{ padding: '8px 14px' }}>
         {list.length === 0 && <p className="sub" style={{ padding: 16 }}>No supporters yet. They are added when you receive a donation or plan a drive.</p>}
         <ul>
-          {list.map((p) => (
-            <li key={p.id}>
-              <button className="row click" onClick={() => setSelected(p.id)}>
-                <span className="grow">
-                  <b>{p.name}</b>
-                  <small>{p.type}</small>
-                </span>
-              </button>
-            </li>
-          ))}
+          {list.map((p) => {
+            const s = data.partySummaries.find((x) => x.party_id === p.id);
+            const facts = [
+              s?.last_gift_at ? `Last gave ${ago(s.last_gift_at)}` : 'No gifts recorded',
+              s && s.gifts > 0 ? `${s.gifts} ${s.gifts === 1 ? 'gift' : 'gifts'}` : '',
+              s && s.drives_organized > 0 ? `organized ${s.drives_organized} ${s.drives_organized === 1 ? 'drive' : 'drives'}` : '',
+              s && s.open_promises > 0 ? `${s.open_promises} ${s.open_promises === 1 ? 'promise' : 'promises'} waiting` : '',
+              s?.next_follow_up ? `follow up ${s.next_follow_up < today() ? 'overdue' : 'by ' + fmtDate(s.next_follow_up)}` : '',
+              canEditCatalog ? (s?.has_contact ? 'contact saved' : 'no contact yet') : '',
+            ].filter(Boolean);
+            return (
+              <li key={p.id}>
+                <button className="row click" onClick={() => setSelected(p.id)}>
+                  <span className="grow">
+                    <b>{p.name}</b> <span className="tag">{typeLabel[p.type]}</span>
+                    <small>{facts.join(' · ')}</small>
+                  </span>
+                </button>
+              </li>
+            );
+          })}
         </ul>
       </div>
       {selected && <SupporterDrawer partyId={selected} onClose={() => setSelected(null)} />}
@@ -121,6 +133,10 @@ function SupporterDrawer({ partyId, onClose }: { partyId: string; onClose: () =>
       notes: contact.notes?.trim() || null,
     });
     toast(error ? 'Could not save. ' + error.message : 'Contact details saved.');
+    if (!error) {
+      await refresh();
+      onClose();
+    }
   }
 
   async function addFollowUp(e: FormEvent) {
@@ -136,6 +152,8 @@ function SupporterDrawer({ partyId, onClose }: { partyId: string; onClose: () =>
     setFollowBody('');
     setFollowDue('');
     await refresh();
+    toast('Reminder added.');
+    onClose();
   }
 
   async function finish(id: string) {

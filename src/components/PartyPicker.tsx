@@ -4,8 +4,10 @@ import { useStock } from '../lib/stock';
 import type { Party } from '../lib/types';
 import { useToast } from './ui';
 
-// Pick an existing donor or organizer, or add one by name. An exact-name match is reused
-// by the database, so typing a name that already exists never creates a duplicate.
+// Pick an existing donor or organizer, or add one. A name is optional: an email or phone
+// number alone is enough to remember someone. An exact-name or same-email match is reused
+// by the database, so adding someone twice never creates a duplicate. Contact details are
+// only ever readable by staff and admins.
 export function PartyPicker(props: {
   label: string;
   value: string;
@@ -13,10 +15,14 @@ export function PartyPicker(props: {
   type?: Party['type'];
   optional?: boolean;
   help?: string;
+  noContact?: boolean;
 }) {
   const { org, data, refresh } = useStock();
   const toast = useToast();
   const [q, setQ] = useState('');
+  const [email, setEmail] = useState('');
+  const [phone, setPhone] = useState('');
+  const [contact, setContact] = useState(false);
   const [busy, setBusy] = useState(false);
   const id = useMemo(() => `party-${Math.random().toString(36).slice(2, 8)}`, []);
   const selected = data.parties.find((p) => p.id === props.value);
@@ -26,19 +32,25 @@ export function PartyPicker(props: {
     return s ? data.parties.filter((p) => p.name.toLowerCase().includes(s)).slice(0, 6) : [];
   }, [q, data.parties]);
   const exact = data.parties.some((p) => p.name.toLowerCase() === q.trim().toLowerCase());
+  const hasDetails = q.trim() !== '' || email.trim() !== '' || phone.trim() !== '';
 
   async function create() {
     setBusy(true);
     try {
-      const res = await rpc<{ party_id: string; created: boolean }>('find_or_create_party', {
+      const res = await rpc<{ party_id: string; created: boolean }>('save_donor', {
         org: org.organizationId,
-        party_name: q.trim(),
-        party_type: props.type ?? 'donor',
+        donor_name: q.trim() || null,
+        donor_email: email.trim() || null,
+        donor_phone: phone.trim() || null,
+        party_kind: props.type ?? 'donor',
       });
       await refresh();
       props.onChange(res.party_id);
       setQ('');
-      if (!res.created) toast('That name already existed, so we used it.');
+      setEmail('');
+      setPhone('');
+      setContact(false);
+      if (!res.created) toast('We already had them, so we used that record.');
     } catch (e) {
       toast(friendlyError(e));
     } finally {
@@ -94,7 +106,7 @@ export function PartyPicker(props: {
               </button>
             </li>
           ))}
-          {!exact && (
+          {!exact && !contact && (
             <li>
               <button type="button" className="row click" disabled={busy} onClick={() => void create()}>
                 <span className="grow">
@@ -104,6 +116,27 @@ export function PartyPicker(props: {
             </li>
           )}
         </ul>
+      )}
+      {!props.noContact && (
+        <>
+          <button type="button" className="linkbtn" style={{ marginTop: 8 }} aria-expanded={contact} onClick={() => setContact((c) => !c)}>
+            {contact ? 'Hide contact details' : 'Add an email or phone (a name is not needed)'}
+          </button>
+          {contact && (
+            <div className="contact-box">
+              <label htmlFor={`${id}-email`}>Email (optional)</label>
+              <input id={`${id}-email`} type="email" autoComplete="off" value={email} onChange={(e) => setEmail(e.target.value)} />
+              <label htmlFor={`${id}-phone`}>Phone (optional)</label>
+              <input id={`${id}-phone`} type="tel" autoComplete="off" value={phone} onChange={(e) => setPhone(e.target.value)} />
+              <p className="sub" style={{ margin: '6px 0' }}>
+                Only staff can see contact details. Use them only for thanking and following up, as the donor expects.
+              </p>
+              <button type="button" className="btn alt sm" disabled={busy || !hasDetails} onClick={() => void create()}>
+                Save this donor
+              </button>
+            </div>
+          )}
+        </>
       )}
     </div>
   );

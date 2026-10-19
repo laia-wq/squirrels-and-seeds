@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase';
-import { ago, fmtQty, itemMode, levelLabels, modeLabels, useStock, variantText, worstStatus } from '../lib/stock';
+import { ago, fmtQty, hasManyPlaces, itemMode, levelLabels, modeLabels, useStock, variantText, worstStatus } from '../lib/stock';
 import { friendlyError, rpc } from '../lib/post';
 import type { Item, Level, Location, Mode, Txn } from '../lib/types';
 import { AddCategory, AddLocation } from '../components/Catalog';
@@ -39,6 +39,7 @@ export function Inventory() {
 
   const needsSetup = data.locations.length === 0 || data.categories.length === 0;
   const hasExact = data.items.some((i) => itemMode(i, data.categories) === 'exact');
+  const manyPlaces = hasManyPlaces(data.locations);
 
   return (
     <>
@@ -46,7 +47,7 @@ export function Inventory() {
         <div>
           <h1>Inventory</h1>
           <p className="sub">
-            ✓ counted, ≈ an estimate, ? not checked yet. Tap an item to see where it is and its history.
+            A solid outline is a real count. A dashed outline is an estimate or something not checked yet. Tap an item for details.
           </p>
         </div>
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
@@ -55,9 +56,11 @@ export function Inventory() {
               <button className="btn alt" onClick={() => go('count')}>
                 Stock check
               </button>
-              <button className="btn alt" onClick={() => go('move')}>
-                Move stock
-              </button>
+              {manyPlaces && (
+                <button className="btn alt" onClick={() => go('move')}>
+                  Move stock
+                </button>
+              )}
             </>
           )}
           <button className="btn" onClick={() => go('receive')}>
@@ -69,7 +72,7 @@ export function Inventory() {
       {needsSetup && canEditCatalog && (
         <div className="grid" style={{ marginBottom: 16 }}>
           <p className="notice">Let’s set up the basics: at least one place for stock and one category.</p>
-          {data.locations.length === 0 && <AddLocation />}
+          {data.locations.length === 0 && <AddLocation firstPlace />}
           {data.categories.length === 0 && <AddCategory />}
         </div>
       )}
@@ -97,19 +100,21 @@ export function Inventory() {
           </label>
           <input id="inv-search" placeholder="Where is it? Search items and notes" value={q} onChange={(e) => setQ(e.target.value)} />
         </div>
-        <div style={{ minWidth: 160 }}>
-          <label className="sr-only" htmlFor="inv-loc">
-            Filter by place
-          </label>
-          <select id="inv-loc" value={loc} onChange={(e) => setLoc(e.target.value)}>
-            <option value="all">All places</option>
-            {data.locations.map((l) => (
-              <option key={l.id} value={l.id}>
-                {l.name}
-              </option>
-            ))}
-          </select>
-        </div>
+        {manyPlaces && (
+          <div style={{ minWidth: 160 }}>
+            <label className="sr-only" htmlFor="inv-loc">
+              Filter by place
+            </label>
+            <select id="inv-loc" value={loc} onChange={(e) => setLoc(e.target.value)}>
+              <option value="all">All places</option>
+              {data.locations.map((l) => (
+                <option key={l.id} value={l.id}>
+                  {l.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
       </div>
       <div className="chips" style={{ marginBottom: 14 }} role="group" aria-label="Categories">
         <button className="chip" aria-pressed={cat === 'all'} onClick={() => setCat('all')}>
@@ -142,31 +147,31 @@ export function Inventory() {
                     <b>{item.name}</b>
                     {variantText(item) && <span style={{ color: 'var(--mute)' }}> · {variantText(item)}</span>}
                     <small>
-                      {categoryName(data.categories, item)} ·{' '}
-                      {mode === 'location_only' && notes.length > 0
-                        ? `${notes[0].note}${notes.length > 1 ? ` (+${notes.length - 1} more)` : ''} · noted ${ago(notes[0].observed_at)}`
-                        : mode === 'exact'
-                          ? positions.length === 0
-                            ? 'not stored anywhere yet'
-                            : positions.length === 1
-                              ? locationName(data.locations, positions[0].location_id)
-                              : `${positions.length} places`
-                          : mode === 'approximate' && levels.length > 0
-                            ? `checked ${ago(levels.map((l) => l.observed_at).sort().reverse()[0] ?? null)}`
-                            : mode === 'not_tracked'
-                              ? 'not tracked'
-                              : 'nothing recorded yet'}
+                      {[
+                        categoryName(data.categories, item),
+                        positions.length === 1 && manyPlaces ? locationName(data.locations, positions[0].location_id) : '',
+                        positions.length > 1 ? `${positions.length} places` : '',
+                        notes.length > 0 ? `${notes[0].note}${notes.length > 1 ? ` (+${notes.length - 1} more)` : ''}` : '',
+                        positions.length === 0 && levels.length === 0 && notes.length === 0
+                          ? mode === 'not_tracked'
+                            ? 'not tracked'
+                            : 'nothing recorded yet'
+                          : '',
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
                     </small>
                   </div>
-                  {mode === 'exact' && item.minimum !== null && positions.length > 0 && total <= item.minimum && (
-                    <Pill tone="low">Low</Pill>
+                  {item.minimum !== null && positions.length > 0 && total <= item.minimum && <Pill tone="low">Low</Pill>}
+                  {positions.length > 0 && <StatusPill status={worstStatus(positions)} />}
+                  {lowestLevel ? (
+                    <LevelPill level={lowestLevel} stale={stale && positions.length === 0} />
+                  ) : (
+                    mode === 'approximate' && positions.length === 0 && <LevelPill level="unknown" />
                   )}
-                  {mode === 'exact' && positions.length > 0 && <StatusPill status={worstStatus(positions)} />}
-                  {mode === 'approximate' && lowestLevel && <LevelPill level={lowestLevel} stale={stale} />}
-                  {mode === 'approximate' && !lowestLevel && <LevelPill level="unknown" />}
                   <div className="qty">
-                    {mode === 'exact' && positions.length > 0 ? fmtQty(total) : '–'}
-                    <small>{mode === 'exact' ? item.unit : 'not counted'}</small>
+                    {positions.length > 0 ? fmtQty(total) : '–'}
+                    <small>{positions.length > 0 || mode === 'exact' ? item.unit : 'not counted'}</small>
                   </div>
                 </button>
               </li>
@@ -190,6 +195,7 @@ function locationName(locations: Location[], id: string | null) {
 function ItemDrawer({ itemId, onClose }: { itemId: string; onClose: () => void }) {
   const { data, go, refresh, org, canEditCatalog } = useStock();
   const toast = useToast();
+  const manyPlaces = hasManyPlaces(data.locations);
   const item = data.items.find((i) => i.id === itemId);
   const [history, setHistory] = useState<Txn[] | null>(null);
 
@@ -247,6 +253,7 @@ function ItemDrawer({ itemId, onClose }: { itemId: string; onClose: () => void }
       });
       await refresh();
       toast(kind === 'level' ? 'Level saved.' : 'Note saved.');
+      onClose();
     } catch (e) {
       toast(friendlyError(e));
     }
@@ -257,18 +264,18 @@ function ItemDrawer({ itemId, onClose }: { itemId: string; onClose: () => void }
       <h2 style={{ fontSize: 26, margin: '18px 0 4px' }}>{item.name}</h2>
       <p className="sub" style={{ margin: '0 0 12px' }}>
         {[variantText(item), categoryName(data.categories, item)].filter(Boolean).join(' · ')}
-        {mode === 'exact' ? ` · counted in ${item.unit}` : ` · ${modeLabels[mode].toLowerCase()}`}
+        {` · counted in ${item.unit}`}
       </p>
 
-      {mode === 'exact' && (
+      {(mode === 'exact' || positions.length > 0) && (
         <>
-          <h3>Where it is</h3>
+          <h3>How many</h3>
           <div className="card" style={{ margin: '10px 0 18px', padding: '6px 14px' }}>
-            {positions.length === 0 && <p className="sub">Not stored anywhere yet.</p>}
+            {positions.length === 0 && <p className="sub">Not counted yet.</p>}
             {positions.map((p) => (
               <div key={p.location_id} className="row">
                 <div className="grow">
-                  <b>{locationName(data.locations, p.location_id)}</b>
+                  <b>{manyPlaces ? locationName(data.locations, p.location_id) : 'In stock'}</b>
                   <small>
                     {p.counted_at ? `Counted ${ago(p.counted_at)}` : 'Never counted'}
                     {p.status === 'recount_needed' && ' · give-outs went past the recorded amount'}
@@ -285,51 +292,60 @@ function ItemDrawer({ itemId, onClose }: { itemId: string; onClose: () => void }
               <button className="btn alt sm" onClick={() => go('count', { itemId })}>
                 Count it
               </button>
-              <button className="btn alt sm" onClick={() => go('move', { itemId })}>
-                Move it
-              </button>
+              {manyPlaces && (
+                <button className="btn alt sm" onClick={() => go('move', { itemId })}>
+                  Move it
+                </button>
+              )}
             </div>
           </div>
         </>
       )}
 
-      {mode === 'approximate' && (
-        <>
-          <h3>How much is there?</h3>
-          <p className="sub" style={{ marginTop: 4 }}>
-            A quick look is enough. These are estimates, so they are never turned into a number.
-          </p>
-          {stockLocs.length === 0 && <p className="sub">Add a place first.</p>}
-          {stockLocs.map((l) => {
-            const lv = data.levels.find((x) => x.item_id === itemId && x.location_id === l.id);
-            const staleLevel = lv ? Date.now() - new Date(lv.observed_at).getTime() > (state?.recheck_days ?? 30) * 86400000 : false;
-            return (
-              <div key={l.id} className="card" style={{ margin: '10px 0', padding: 14 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                  <b>{l.name}</b>
-                  {lv ? <LevelPill level={lv.level} stale={staleLevel} /> : <LevelPill level="unknown" />}
-                </div>
-                <small style={{ color: 'var(--mute)' }}>{lv ? `Checked ${ago(lv.observed_at)}` : 'Not checked yet'}</small>
-                <div className="chips" style={{ marginTop: 10 }} role="group" aria-label={`Level at ${l.name}`}>
-                  {(['out', 'low', 'okay', 'plenty', 'unknown'] as Level[]).map((lv2) => (
-                    <button key={lv2} className="chip" aria-pressed={lv?.level === lv2 && !staleLevel} onClick={() => void observe(l.id, 'level', lv2)}>
-                      {levelLabels[lv2]}
-                    </button>
-                  ))}
-                </div>
+      <>
+        <h3>How full is it?</h3>
+        <p className="sub" style={{ marginTop: 4 }}>
+          A quick look is enough. This is a judgement, kept separate from the count above, so choosing one never changes a number.
+        </p>
+        {stockLocs.length === 0 && <p className="sub">Add a place first.</p>}
+        {stockLocs.map((l) => {
+          const lv = data.levels.find((x) => x.item_id === itemId && x.location_id === l.id);
+          const staleLevel = lv ? Date.now() - new Date(lv.observed_at).getTime() > (state?.recheck_days ?? 30) * 86400000 : false;
+          return (
+            <div key={l.id} className="card" style={{ margin: '10px 0', padding: 14 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <b>{manyPlaces ? l.name : 'Right now'}</b>
+                {lv ? <LevelPill level={lv.level} stale={staleLevel} /> : <LevelPill level="unknown" />}
               </div>
-            );
-          })}
-        </>
-      )}
+              <small style={{ color: 'var(--mute)' }}>{lv ? `Checked ${ago(lv.observed_at)}` : 'Not checked yet'}</small>
+              <div className="chips" style={{ marginTop: 10 }} role="group" aria-label={manyPlaces ? `Level at ${l.name}` : 'Level'}>
+                {(['out', 'low', 'okay', 'plenty', 'unknown'] as Level[]).map((lv2) => (
+                  <button key={lv2} className="chip" aria-pressed={lv?.level === lv2 && !staleLevel} onClick={() => void observe(l.id, 'level', lv2)}>
+                    {levelLabels[lv2]}
+                  </button>
+                ))}
+              </div>
+              {Object.keys(org.levelHints).length > 0 && (
+                <ul className="hints">
+                  {(['out', 'low', 'okay', 'plenty'] as Level[])
+                    .filter((k) => org.levelHints[k])
+                    .map((k) => (
+                      <li key={k}>
+                        <b>{levelLabels[k]}:</b> {org.levelHints[k]}
+                      </li>
+                    ))}
+                </ul>
+              )}
+            </div>
+          );
+        })}
+      </>
 
-      {(mode === 'location_only' || mode === 'approximate') && (
-        <NoteEditor itemId={itemId} locations={stockLocs} onSave={(locId, text) => observe(locId, 'where', text)} />
-      )}
+      <NoteEditor itemId={itemId} locations={stockLocs} manyPlaces={manyPlaces} onSave={(locId, text) => observe(locId, 'where', text)} />
 
       {mode === 'not_tracked' && <p className="notice">Donations of this item are recorded in the history only.</p>}
 
-      {canEditCatalog && <ModeEditor item={item} mode={mode} />}
+      {canEditCatalog && <ModeEditor item={item} mode={mode} onSaved={onClose} />}
 
       {canEditCatalog && state?.state === 'short' && <PostNeed item={item} />}
 
@@ -359,7 +375,12 @@ function ItemDrawer({ itemId, onClose }: { itemId: string; onClose: () => void }
   );
 }
 
-function NoteEditor(props: { itemId: string; locations: Location[]; onSave: (locationId: string, text: string) => Promise<void> }) {
+function NoteEditor(props: {
+  itemId: string;
+  locations: Location[];
+  manyPlaces: boolean;
+  onSave: (locationId: string, text: string) => Promise<void>;
+}) {
   const { data } = useStock();
   const [loc, setLoc] = useState(props.locations[0]?.id ?? '');
   const [text, setText] = useState('');
@@ -371,7 +392,8 @@ function NoteEditor(props: { itemId: string; locations: Location[]; onSave: (loc
       {notes.length === 0 && <p className="sub">No location note yet.</p>}
       {notes.map((n) => (
         <p key={n.location_id} style={{ margin: '6px 0' }}>
-          <b>{props.locations.find((l) => l.id === n.location_id)?.name}:</b> {n.note}{' '}
+          {props.manyPlaces && <b>{props.locations.find((l) => l.id === n.location_id)?.name}: </b>}
+          {n.note}{' '}
           <small style={{ color: 'var(--mute)' }}>noted {ago(n.observed_at)}</small>
         </p>
       ))}
@@ -381,14 +403,18 @@ function NoteEditor(props: { itemId: string; locations: Location[]; onSave: (loc
           if (loc && text.trim()) void props.onSave(loc, text.trim()).then(() => setText(''));
         }}
       >
-        <label htmlFor="note-loc">Place</label>
-        <select id="note-loc" value={loc} onChange={(e) => setLoc(e.target.value)}>
-          {props.locations.map((l) => (
-            <option key={l.id} value={l.id}>
-              {l.name}
-            </option>
-          ))}
-        </select>
+        {props.manyPlaces && (
+          <>
+            <label htmlFor="note-loc">Place</label>
+            <select id="note-loc" value={loc} onChange={(e) => setLoc(e.target.value)}>
+              {props.locations.map((l) => (
+                <option key={l.id} value={l.id}>
+                  {l.name}
+                </option>
+              ))}
+            </select>
+          </>
+        )}
         <label htmlFor="note-text">Where exactly? (for example Closet B, shelf 2)</label>
         <input id="note-text" value={text} onChange={(e) => setText(e.target.value)} />
         <button className="btn alt sm" style={{ marginTop: 10 }} disabled={!text.trim()}>
@@ -399,7 +425,7 @@ function NoteEditor(props: { itemId: string; locations: Location[]; onSave: (loc
   );
 }
 
-function ModeEditor({ item, mode }: { item: Item; mode: Mode }) {
+function ModeEditor({ item, mode, onSaved }: { item: Item; mode: Mode; onSaved: () => void }) {
   const { data, refresh } = useStock();
   const toast = useToast();
   const cat = data.categories.find((c) => c.id === item.category_id);
@@ -410,12 +436,16 @@ function ModeEditor({ item, mode }: { item: Item; mode: Mode }) {
     const { error } = await supabase.from('items').update({ mode_override: override }).eq('id', item.id);
     if (error) return toast('Could not change it. ' + error.message);
     await refresh();
-    toast(value === 'exact' ? 'Saved. Do a stock check to start counting it.' : 'Saved. Earlier history is kept.');
+    toast(value === 'exact' ? 'Saved. Do a stock check to start counting it.' : 'Saved. Counts and history are kept.');
+    onSaved();
   }
 
   return (
     <>
-      <h3 style={{ marginTop: 18 }}>How is this tracked?</h3>
+      <h3 style={{ marginTop: 18 }}>Main way to keep track</h3>
+      <p className="sub" style={{ marginTop: 4 }}>
+        This only chooses what is asked for first. Counts and levels you have already recorded are never hidden.
+      </p>
       <label htmlFor="mode-sel" className="sr-only">
         Tracking mode
       </label>

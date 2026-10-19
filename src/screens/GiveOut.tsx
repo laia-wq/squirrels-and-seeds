@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
-import { fmtQty, itemMode, parseQty, useStock, variantText } from '../lib/stock';
+import { fmtQty, hasManyPlaces, itemMode, parseQty, useStock, variantText } from '../lib/stock';
 import { friendlyError, PostError, rpc, type PostResult } from '../lib/post';
 import { LevelPill, Modal, StatusPill, useToast } from '../components/ui';
 
@@ -41,7 +41,9 @@ export function GiveOut() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data, q, cat]);
 
-  const locName = (id: string) => data.locations.find((l) => l.id === id)?.name ?? '';
+  const manyPlaces = hasManyPlaces(data.locations);
+  // With a single storage place its name is noise, so it is left out.
+  const locName = (id: string) => (manyPlaces ? (data.locations.find((l) => l.id === id)?.name ?? '') : '');
   const cartLines = Object.entries(cart)
     .map(([key, qty]) => {
       const [itemId, locationId] = key.split('|');
@@ -148,13 +150,13 @@ export function GiveOut() {
                     {count && <span className="badge" aria-label={`${count} in the cart`}>{count}</span>}
                     <b>{item!.name}</b>
                     <small>{[variantText(item!), locationId ? locName(locationId) : ''].filter(Boolean).join(' · ')}</small>
-                    <span style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                    <span className="tile-foot">
                       {pos ? (
                         <>
-                          {pos.balance > 0 ? <StatusPill status={pos.status} /> : <span className="pill p-out exact">! Check the shelf</span>}
-                          <small>
+                          {pos.balance > 0 ? <StatusPill status={pos.status} /> : <span className="pill p-out exact">Check the shelf</span>}
+                          <b className="tile-qty">
                             {fmtQty(pos.balance)} {pos.unit}
-                          </small>
+                          </b>
                         </>
                       ) : level ? (
                         <>

@@ -13,6 +13,7 @@ import type {
   Mode,
   Need,
   Party,
+  PartySummary,
   Pledge,
   Position,
   PositionStatus,
@@ -40,6 +41,7 @@ export interface StockData {
   drives: Drive[];
   pledges: Pledge[];
   followUps: FollowUp[];
+  partySummaries: PartySummary[];
 }
 
 interface StockCtx {
@@ -73,7 +75,7 @@ export function StockProvider(props: {
 
   const refresh = useCallback(async () => {
     try {
-      const [l, c, i, p, s, lv, n, nd, pa, dr, pl, fu] = await Promise.all([
+      const [l, c, i, p, s, lv, n, nd, pa, dr, pl, fu, ps] = await Promise.all([
         supabase.from('locations').select('id,name,holds_stock,is_collection_point,distributable,visibility').is('archived_at', null).order('name'),
         supabase.from('categories').select('id,name,default_mode,default_unit,recheck_days').is('archived_at', null).order('name'),
         supabase.from('items').select('id,category_id,name,attributes,unit,mode_override,is_kit,minimum').is('archived_at', null).order('name'),
@@ -86,8 +88,9 @@ export function StockProvider(props: {
         supabase.from('drives').select('id,series_id,name,organizer_id,starts_on,ends_on,status,note').order('starts_on', { ascending: false, nullsFirst: true }),
         supabase.from('pledges').select('id,drive_id,party_id,description,quantity,unit,quantity_approximate,expected_on,status').eq('status', 'promised'),
         supabase.from('follow_ups').select('id,party_id,drive_id,due_on,body,status,origin').eq('status', 'open').order('due_on'),
+        supabase.from('party_summary').select('party_id,last_gift_at,gifts,drives_organized,open_promises,next_follow_up,has_contact'),
       ]);
-      const failed = [l, c, i, p, s, lv, n, nd, pa, dr, pl, fu].find((r) => r.error);
+      const failed = [l, c, i, p, s, lv, n, nd, pa, dr, pl, fu, ps].find((r) => r.error);
       if (failed?.error) throw failed.error;
       setData({
         locations: (l.data ?? []) as Location[],
@@ -102,6 +105,7 @@ export function StockProvider(props: {
         drives: (dr.data ?? []) as Drive[],
         pledges: (pl.data ?? []) as Pledge[],
         followUps: (fu.data ?? []) as FollowUp[],
+        partySummaries: (ps.data ?? []) as PartySummary[],
       });
       setError('');
     } catch (e) {
@@ -164,6 +168,13 @@ export const levelLabels: Record<string, string> = {
   okay: 'Okay',
   plenty: 'Plenty',
 };
+
+// Several storage places only matter when there is more than one. With a single place,
+// the screens hide every "which place?" question and use it automatically.
+export function storagePlaces(locations: Location[]): Location[] {
+  return locations.filter((l) => l.holds_stock);
+}
+export const hasManyPlaces = (locations: Location[]) => storagePlaces(locations).length > 1;
 
 export function variantText(item: Item): string {
   return Object.values(item.attributes ?? {})

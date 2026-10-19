@@ -1,30 +1,35 @@
 import { useRef, useState } from 'react';
-import { fmtQty, getLastLocation, itemMode, parseQty, setLastLocation, useStock, variantText } from '../lib/stock';
+import { fmtQty, getLastLocation, hasManyPlaces, itemMode, parseQty, setLastLocation, storagePlaces, useStock, variantText } from '../lib/stock';
 import { friendlyError, rpc, type PostResult } from '../lib/post';
 import type { Item } from '../lib/types';
 import { AddLocation, NewItemForm } from '../components/Catalog';
 import { PartyPicker } from '../components/PartyPicker';
 import { ItemPicker, useToast } from '../components/ui';
 
-interface Row {
+// One list of lines. A line is either a listed item or a mixed bag that has not been
+// sorted. Each line may name its own donor, so people dropping off at the same time can
+// be entered in one go; lines without their own donor use the donation's donor.
+interface Line {
   key: string;
+  kind: 'item' | 'bag';
   itemId: string;
   qty: string;
   locationId: string;
-}
-interface Bag {
-  key: string;
-  categoryId: string;
+  addToCount: boolean;
   description: string;
-  qty: string;
   unit: string;
+  categoryId: string;
+  ownDonor: boolean;
+  donorId: string;
 }
 
 export function Receive() {
   const { org, data, refresh, go, params } = useStock();
   const toast = useToast();
-  const stockLocations = data.locations.filter((l) => l.holds_stock);
+  const stockLocations = storagePlaces(data.locations);
+  const manyPlaces = hasManyPlaces(data.locations);
   const hasDrives = org.capabilities.includes('drives');
+  const hasStock = org.capabilities.includes('stock');
   const [donorId, setDonorId] = useState('');
   const [driveId, setDriveId] = useState(params.driveId ?? '');
   const [pledgeId, setPledgeId] = useState('');
@@ -33,99 +38,187 @@ export function Receive() {
   const pledgeChoices = data.pledges.filter(
     (p) => (!driveId || p.drive_id === driveId) && (!donorId || p.party_id === donorId),
   );
-  const isExact = (id: string) => {
-    const it = data.items.find((i) => i.id === id);
-    return it ? itemMode(it, data.categories) === 'exact' : true;
-  };
 
   const defaultLoc = () => {
     const last = getLastLocation();
     return stockLocations.find((l) => l.id === last)?.id ?? stockLocations[0]?.id ?? '';
   };
+  const isExact = (id: string) => {
+    const it = data.items.find((i) => i.id === id);
+    return it ? itemMode(it, data.categories) === 'exact' : true;
+  };
+  const itemById = (id: string) => data.items.find((i) => i.id === id);
 
-  const [rows, setRows] = useState<Row[]>([]);
-  const [bags, setBags] = useState<Bag[]>([]);
+  const [lines, setLines] = useState<Line[]>([]);
+  const [adding, setAdding] = useState<'item' | 'bag'>(hasStock ? 'item' : 'bag');
   const [newName, setNewName] = useState<string | null>(null);
+  const [bagText, setBagText] = useState('');
+  const [bagQty, setBagQty] = useState('');
+  const [bagUnit, setBagUnit] = useState('bags');
+  const [bagCat, setBagCat] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const requestId = useRef(crypto.randomUUID());
+  // One request id per donor group, so a retry after a partial failure is never doubled.
+  const requestIds = useRef<Record<string, string>>({});
   const qtyRefs = useRef<Record<string, HTMLInputElement | null>>({});
 
-  const hasStock = org.capabilities.includes('stock');
-  // Counted items need a place to be stored; mixed bags and uncounted items do not.
   const needsPlace = hasStock && stockLocations.length === 0;
+
+  function patch(key: string, change: Partial<Line>) {
+    setLines((cur) => cur.map((x) => (x.key === key ? { ...x, ...change } : x)));
+  }
 
   function addItem(item: Item) {
     const key = crypto.randomUUID();
-    setRows((cur) => [...cur, { key, itemId: item.id, qty: '', locationId: isExact(item.id) ? defaultLoc() : '' }]);
+    const exact = isExact(item.id);
+    setLines((cur) => [
+      ...cur,
+      {
+        key,
+        kind: 'item',
+        itemId: item.id,
+        qty: '',
+        locationId: defaultLoc(),
+        addToCount: !exact,
+        description: '',
+        unit: item.unit,
+        categoryId: '',
+        ownDonor: false,
+        donorId: '',
+      },
+    ]);
     window.setTimeout(() => qtyRefs.current[key]?.focus(), 30);
   }
 
-  const itemById = (id: string) => data.items.find((i) => i.id === id);
-  const validRows = rows.filter((r) => (parseQty(r.qty) ?? 0) > 0 && (r.locationId || !isExact(r.itemId)));
-  const validBags = bags.filter((b) => b.description.trim() && (parseQty(b.qty) ?? 0) > 0 && b.unit.trim());
-  const incomplete = rows.length - validRows.length + (bags.length - validBags.length);
-  const canSave = validRows.length + validBags.length > 0 && incomplete === 0 && !busy;
+  function addBag() {
+    if (!bagText.trim()) return;
+    setLines((cur) => [
+      ...cur,
+      {
+        key: crypto.randomUUID(),
+        kind: 'bag',
+        itemId: '',
+        qty: bagQty,
+        locationId: '',
+        addToCount: false,
+        description: bagText.trim(),
+        unit: bagUnit.trim(),
+        categoryId: bagCat,
+        ownDonor: false,
+        donorId: '',
+      },
+    ]);
+    setBagText('');
+    setBagQty('');
+  }
+
+  // A line is ready when counted items have a number and a place, and any number given is positive.
+  function problem(l: Line): string {
+    const n = parseQty(l.qty);
+    if (l.qty.trim() !== '' && (n === null || n <= 0)) return 'Enter a number above zero, or leave it blank.';
+    if (l.kind === 'item') {
+      if (isExact(l.itemId) && n === null) return 'Enter how many came in.';
+      if (isExact(l.itemId) && !l.locationId) return 'Choose where it is stored.';
+    } else if (n !== null && !l.unit.trim()) {
+      return 'Say what it is counted in.';
+    }
+    return '';
+  }
+  const incomplete = lines.filter((l) => problem(l) !== '').length;
+  const canSave = lines.length > 0 && incomplete === 0 && !busy;
 
   async function save() {
     setBusy(true);
     setError('');
-    const lines = [
-      ...validRows.map((r) => ({ item_id: r.itemId, quantity: parseQty(r.qty), location_id: r.locationId || null })),
-      ...validBags.map((b) => ({
-        category_id: b.categoryId || null,
-        description: b.description.trim(),
-        quantity: parseQty(b.qty),
-        unit: b.unit.trim(),
-        unsorted: true,
-      })),
-    ];
+    // Group the lines by who gave them.
+    const groups = new Map<string, Line[]>();
+    for (const l of lines) {
+      const who = l.ownDonor ? l.donorId : donorId;
+      groups.set(who, [...(groups.get(who) ?? []), l]);
+    }
+    const saved: PostResult[] = [];
+    const savedKeys = new Set<string>();
     try {
-      const res = await rpc<PostResult>('post_receive', {
-        org: org.organizationId,
-        request_id: requestId.current,
-        lines,
-        party: donorId || null,
-        drive: driveId || null,
-        pledge: pledgeId || null,
-        complete_pledge: Boolean(pledgeId) && completes,
-      });
-      const lastRow = validRows[validRows.length - 1];
-      if (lastRow) setLastLocation(lastRow.locationId);
-      requestId.current = crypto.randomUUID();
-      setRows([]);
-      setBags([]);
+      for (const [who, group] of groups) {
+        const gid = who || 'anonymous';
+        requestIds.current[gid] ??= crypto.randomUUID();
+        const res = await rpc<PostResult>('post_receive', {
+          org: org.organizationId,
+          request_id: requestIds.current[gid],
+          lines: group.map((l) => {
+            const n = parseQty(l.qty);
+            if (l.kind === 'bag') {
+              return {
+                category_id: l.categoryId || null,
+                description: l.description,
+                quantity: n,
+                unit: n === null ? null : l.unit.trim(),
+                unsorted: true,
+              };
+            }
+            return {
+              item_id: l.itemId,
+              quantity: n,
+              location_id: l.locationId || null,
+              count: !isExact(l.itemId) && l.addToCount && n !== null && Boolean(l.locationId),
+            };
+          }),
+          party: who || null,
+          drive: driveId || null,
+          pledge: pledgeId || null,
+          complete_pledge: Boolean(pledgeId) && completes,
+        });
+        saved.push(res);
+        group.forEach((l) => savedKeys.add(l.key));
+        delete requestIds.current[gid];
+      }
+      const lastItem = [...lines].reverse().find((l) => l.kind === 'item' && l.locationId);
+      if (lastItem) setLastLocation(lastItem.locationId);
+      setLines([]);
       setDonorId('');
       setPledgeId('');
       setCompletes(false);
       await refresh();
-      toast(res.duplicate ? 'That donation was already saved.' : 'Donation saved. Thank you!', {
+      toast(saved.every((s) => s.duplicate) ? 'That donation was already saved.' : 'Donation saved. Thank you!', {
         label: 'Undo',
         run: () => {
-          void rpc('reverse_transaction', {
-            org: org.organizationId,
-            request_id: crypto.randomUUID(),
-            txn: res.transaction_id,
-            reason: 'Undone right after saving',
-          })
+          void Promise.all(
+            saved.map((s) =>
+              rpc('reverse_transaction', {
+                org: org.organizationId,
+                request_id: crypto.randomUUID(),
+                txn: s.transaction_id,
+                reason: 'Undone right after saving',
+              }),
+            ),
+          )
             .then(() => refresh())
             .then(() => toast('Donation undone.'))
             .catch((e) => toast(friendlyError(e)));
         },
       });
     } catch (e) {
-      setError(friendlyError(e));
+      // Keep only what did not save, so nothing is entered twice.
+      setLines((cur) => cur.filter((l) => !savedKeys.has(l.key)));
+      if (savedKeys.size > 0) {
+        await refresh();
+        setError(`Part of this donation was saved (${savedKeys.size} ${savedKeys.size === 1 ? 'line' : 'lines'}). ${friendlyError(e)}`);
+      } else {
+        setError(friendlyError(e));
+      }
     } finally {
       setBusy(false);
     }
   }
+
+  const donorName = (id: string) => data.parties.find((p) => p.id === id)?.name;
 
   return (
     <>
       <div className="head">
         <div>
           <h1>Receive a donation</h1>
-          <p className="sub">Add what came in. Everything after the items is optional.</p>
+          <p className="sub">Add what came in, line by line. Everything except the items is optional.</p>
         </div>
       </div>
 
@@ -134,174 +227,188 @@ export function Receive() {
           <p className="notice">
             Counted items need a place to be kept. Add one now, or just describe a mixed bag below, which needs no place.
           </p>
-          <AddLocation />
+          <AddLocation firstPlace />
         </div>
       )}
 
       <div className="co">
-        <div className="card">
-          {!hasStock ? (
-            <p className="sub" style={{ marginTop: 0 }}>
-              Describe what came in. Nothing is counted, so this is kept as a record of the donation.
-            </p>
-          ) : newName !== null ? (
-            <NewItemForm
-              initialName={newName}
-              onCancel={() => setNewName(null)}
-              onCreated={(item) => {
-                setNewName(null);
-                addItem(item);
-              }}
-            />
-          ) : (
-            <ItemPicker label="Add an item" items={data.items} onPick={addItem} onAddNew={(n) => setNewName(n)} />
-          )}
-
-          {rows.map((r) => {
-            const item = itemById(r.itemId);
-            if (!item) return null;
-            const qty = parseQty(r.qty);
-            return (
-              <div className="line" key={r.key}>
-                <div>
-                  <b>{item.name}</b>
-                  {variantText(item) && <small style={{ color: 'var(--mute)', display: 'block' }}>{variantText(item)}</small>}
-                </div>
-                <div>
-                  <label htmlFor={`q-${r.key}`}>How many ({item.unit})</label>
-                  <input
-                    id={`q-${r.key}`}
-                    ref={(el) => {
-                      qtyRefs.current[r.key] = el;
-                    }}
-                    inputMode="decimal"
-                    value={r.qty}
-                    aria-invalid={r.qty !== '' && (qty === null || qty <= 0)}
-                    onChange={(e) => setRows((cur) => cur.map((x) => (x.key === r.key ? { ...x, qty: e.target.value } : x)))}
-                  />
-                </div>
-                <div className="wide" style={{ display: 'flex', gap: 10, alignItems: 'end' }}>
-                  <div style={{ flex: 1 }}>
-                    <label htmlFor={`l-${r.key}`}>Stored at</label>
-                    <select
-                      id={`l-${r.key}`}
-                      value={r.locationId}
-                      onChange={(e) => setRows((cur) => cur.map((x) => (x.key === r.key ? { ...x, locationId: e.target.value } : x)))}
-                    >
-                      {!isExact(r.itemId) && <option value="">No particular place</option>}
-                      {stockLocations.map((l) => (
-                        <option key={l.id} value={l.id}>
-                          {l.name}
+        <div>
+          <section className="addpanel" aria-labelledby="add-h">
+            <h2 id="add-h">Add to this donation</h2>
+            {hasStock && (
+              <div className="seg" role="group" aria-label="What are you adding?">
+                <button type="button" aria-pressed={adding === 'item'} onClick={() => setAdding('item')}>
+                  An item on our list
+                </button>
+                <button type="button" aria-pressed={adding === 'bag'} onClick={() => setAdding('bag')}>
+                  A mixed bag or box
+                </button>
+              </div>
+            )}
+            {adding === 'item' && hasStock ? (
+              newName !== null ? (
+                <NewItemForm
+                  initialName={newName}
+                  onCancel={() => setNewName(null)}
+                  onCreated={(item) => {
+                    setNewName(null);
+                    addItem(item);
+                  }}
+                />
+              ) : (
+                <ItemPicker label="Search for the item" items={data.items} onPick={addItem} onAddNew={(n) => setNewName(n)} />
+              )
+            ) : (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  addBag();
+                }}
+              >
+                <label htmlFor="bag-text">What is it?</label>
+                <input id="bag-text" value={bagText} placeholder="Mixed baby clothes" onChange={(e) => setBagText(e.target.value)} />
+                <div className="bagrow">
+                  <div>
+                    <label htmlFor="bag-qty">How many (optional)</label>
+                    <input id="bag-qty" inputMode="decimal" value={bagQty} onChange={(e) => setBagQty(e.target.value)} />
+                  </div>
+                  <div>
+                    <label htmlFor="bag-unit">Counted in</label>
+                    <input id="bag-unit" list="bag-units" value={bagUnit} onChange={(e) => setBagUnit(e.target.value)} />
+                    <datalist id="bag-units">
+                      {['bags', 'boxes', 'pieces', 'lb', 'kg'].map((u) => (
+                        <option key={u} value={u} />
+                      ))}
+                    </datalist>
+                  </div>
+                  <div>
+                    <label htmlFor="bag-cat">Category (optional)</label>
+                    <select id="bag-cat" value={bagCat} onChange={(e) => setBagCat(e.target.value)}>
+                      <option value="">Not sure</option>
+                      {data.categories.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name}
                         </option>
                       ))}
                     </select>
-                    {!isExact(r.itemId) && (
-                      <small style={{ color: 'var(--mute)', display: 'block', marginTop: 4 }}>
-                        This item is not counted, so this is kept in the history only. Its level does not change.
-                      </small>
-                    )}
                   </div>
-                  <button className="linkbtn" onClick={() => setRows((cur) => cur.filter((x) => x.key !== r.key))}>
-                    Remove
-                  </button>
                 </div>
-              </div>
-            );
-          })}
-
-          {bags.map((b) => (
-            <div className="line" key={b.key}>
-              <div>
-                <label htmlFor={`bd-${b.key}`}>Mixed bag or box: what is it?</label>
-                <input
-                  id={`bd-${b.key}`}
-                  value={b.description}
-                  placeholder="Mixed baby clothes"
-                  onChange={(e) => setBags((cur) => cur.map((x) => (x.key === b.key ? { ...x, description: e.target.value } : x)))}
-                />
-              </div>
-              <div>
-                <label htmlFor={`bq-${b.key}`}>How many</label>
-                <input
-                  id={`bq-${b.key}`}
-                  inputMode="decimal"
-                  value={b.qty}
-                  onChange={(e) => setBags((cur) => cur.map((x) => (x.key === b.key ? { ...x, qty: e.target.value } : x)))}
-                />
-              </div>
-              <div className="wide" style={{ display: 'flex', gap: 10, alignItems: 'end' }}>
-                <div style={{ flex: 1 }}>
-                  <label htmlFor={`bu-${b.key}`}>Counted in</label>
-                  <input
-                    id={`bu-${b.key}`}
-                    value={b.unit}
-                    onChange={(e) => setBags((cur) => cur.map((x) => (x.key === b.key ? { ...x, unit: e.target.value } : x)))}
-                  />
-                </div>
-                <div style={{ flex: 1 }}>
-                  <label htmlFor={`bc-${b.key}`}>Category (optional)</label>
-                  <select
-                    id={`bc-${b.key}`}
-                    value={b.categoryId}
-                    onChange={(e) => setBags((cur) => cur.map((x) => (x.key === b.key ? { ...x, categoryId: e.target.value } : x)))}
-                  >
-                    <option value="">Not sure</option>
-                    {data.categories.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <button className="linkbtn" onClick={() => setBags((cur) => cur.filter((x) => x.key !== b.key))}>
-                  Remove
+                <button className="btn sm" style={{ marginTop: 12 }} disabled={!bagText.trim()}>
+                  Add to donation
                 </button>
-              </div>
-            </div>
-          ))}
+                <p className="sub" style={{ marginBottom: 0 }}>
+                  An unsorted bag goes in the donation history only. Once it is sorted, add the items from it as separate lines.
+                </p>
+              </form>
+            )}
+          </section>
 
-          <button
-            className="btn alt sm"
-            style={{ marginTop: 14 }}
-            onClick={() =>
-              setBags((cur) => [...cur, { key: crypto.randomUUID(), categoryId: '', description: '', qty: '1', unit: 'bags' }])
-            }
-          >
-            {hasStock ? '+ A mixed bag I have not sorted' : '+ Add what came in'}
-          </button>
-          <p className="sub">
-            {hasStock
-              ? 'Unsorted bags are written in the donation history only. They do not add to any item’s count.'
-              : 'Each line is kept in the donation history and counts toward drive progress when the unit matches.'}
-          </p>
+          <section className="card" aria-labelledby="lines-h" style={{ marginTop: 14 }}>
+            <h2 id="lines-h">In this donation ({lines.length})</h2>
+            {lines.length === 0 && <p className="sub">Nothing added yet. Use the box above.</p>}
+            <ul>
+              {lines.map((l) => {
+                const item = itemById(l.itemId);
+                const exact = l.kind === 'item' && isExact(l.itemId);
+                const p = problem(l);
+                const n = parseQty(l.qty);
+                return (
+                  <li key={l.key} className="line">
+                    <div>
+                      <b>{l.kind === 'item' ? item?.name : l.description}</b>
+                      {l.kind === 'item' && item && variantText(item) && (
+                        <small style={{ color: 'var(--mute)', display: 'block' }}>{variantText(item)}</small>
+                      )}
+                      {l.kind === 'bag' && <small style={{ color: 'var(--mute)', display: 'block' }}>Mixed bag, not sorted</small>}
+                    </div>
+                    <div>
+                      <label htmlFor={`q-${l.key}`}>
+                        {exact ? `How many (${item?.unit})` : `How many (${l.kind === 'item' ? item?.unit : l.unit || 'optional'}), optional`}
+                      </label>
+                      <input
+                        id={`q-${l.key}`}
+                        ref={(el) => {
+                          qtyRefs.current[l.key] = el;
+                        }}
+                        inputMode="decimal"
+                        value={l.qty}
+                        aria-invalid={p !== ''}
+                        onChange={(e) => patch(l.key, { qty: e.target.value })}
+                      />
+                    </div>
+                    <div className="wide">
+                      {l.kind === 'item' && manyPlaces && (exact || l.addToCount) && (
+                        <>
+                          <label htmlFor={`l-${l.key}`}>Stored at</label>
+                          <select id={`l-${l.key}`} value={l.locationId} onChange={(e) => patch(l.key, { locationId: e.target.value })}>
+                            {stockLocations.map((x) => (
+                              <option key={x.id} value={x.id}>
+                                {x.name}
+                              </option>
+                            ))}
+                          </select>
+                        </>
+                      )}
+                      {l.kind === 'item' && !exact && n !== null && stockLocations.length > 0 && (
+                        <label className="sw">
+                          <input type="checkbox" checked={l.addToCount} onChange={(e) => patch(l.key, { addToCount: e.target.checked })} />
+                          Also add this to the count for {item?.name}
+                        </label>
+                      )}
+                      {l.kind === 'item' && !exact && n !== null && !l.addToCount && (
+                        <small style={{ color: 'var(--mute)', display: 'block' }}>
+                          Kept in the donation history only. The item’s count does not change.
+                        </small>
+                      )}
+                      {p && (
+                        <span className="warn" role="alert">
+                          {p}
+                        </span>
+                      )}
+                      <div className="line-actions">
+                        {!l.ownDonor ? (
+                          <button
+                            type="button"
+                            className="linkbtn"
+                            onClick={() => patch(l.key, { ownDonor: true, donorId: '' })}
+                          >
+                            Someone else gave this
+                          </button>
+                        ) : (
+                          <div className="own-donor">
+                            <PartyPicker
+                              label="Donor for this line"
+                              value={l.donorId}
+                              onChange={(id) => patch(l.key, { donorId: id })}
+                              optional
+                              help="Type a name, or leave blank for anonymous"
+                            />
+                            <button type="button" className="linkbtn" onClick={() => patch(l.key, { ownDonor: false, donorId: '' })}>
+                              Same donor as the donation
+                            </button>
+                          </div>
+                        )}
+                        <button type="button" className="linkbtn" onClick={() => setLines((cur) => cur.filter((x) => x.key !== l.key))}>
+                          Remove
+                        </button>
+                      </div>
+                      {!l.ownDonor && donorId && (
+                        <small style={{ color: 'var(--mute)' }}>From {donorName(donorId)}</small>
+                      )}
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
         </div>
 
         <div className="card sticky">
-          <h2>This donation</h2>
-          {rows.length + bags.length === 0 ? (
-            <p className="sub">Nothing added yet. Search for an item on the left.</p>
-          ) : (
-            <ul>
-              {validRows.map((r) => (
-                <li key={r.key} className="row">
-                  <span className="grow">{itemById(r.itemId)?.name}</span>
-                  <b>
-                    {fmtQty(parseQty(r.qty))} {itemById(r.itemId)?.unit}
-                  </b>
-                </li>
-              ))}
-              {validBags.map((b) => (
-                <li key={b.key} className="row">
-                  <span className="grow">{b.description} (unsorted)</span>
-                  <b>
-                    {fmtQty(parseQty(b.qty))} {b.unit}
-                  </b>
-                </li>
-              ))}
-            </ul>
-          )}
-          <h3 style={{ marginTop: 16 }}>Where it came from</h3>
+          <h2>Where it came from</h2>
           <PartyPicker label="Donor" value={donorId} onChange={setDonorId} optional help="Type a name, or leave blank for anonymous" />
+          <p className="sub" style={{ marginBottom: 0 }}>
+            This applies to every line unless you pick someone else on that line.
+          </p>
           {hasDrives && openDrives.length > 0 && (
             <>
               <label htmlFor="r-drive">Part of a drive?</label>
@@ -341,7 +448,21 @@ export function Receive() {
               )}
             </>
           )}
-          {incomplete > 0 && <p className="warn">Fill in a quantity for every line, or remove the line.</p>}
+          {lines.length > 0 && (
+            <p className="sub">
+              {lines.length} {lines.length === 1 ? 'line' : 'lines'}
+              {lines.some((l) => l.ownDonor) ? ', saved as separate donations for each donor' : ''}
+              {lines.some((l) => l.qty.trim() !== '' && parseQty(l.qty) !== null)
+                ? `. Total entered: ${lines
+                    .filter((l) => parseQty(l.qty) !== null)
+                    .map((l) => `${fmtQty(parseQty(l.qty))} ${l.kind === 'item' ? itemById(l.itemId)?.unit : l.unit}`)
+                    .slice(0, 4)
+                    .join(', ')}${lines.filter((l) => parseQty(l.qty) !== null).length > 4 ? '…' : ''}`
+                : ''}
+              .
+            </p>
+          )}
+          {incomplete > 0 && <p className="warn">{incomplete === 1 ? 'One line needs' : `${incomplete} lines need`} attention above.</p>}
           {error && (
             <p className="notice error" role="alert">
               {error}

@@ -93,6 +93,14 @@ aside {
   display: flex; gap: 10px; align-items: center; padding: 4px 10px 22px;
   font-family: Fraunces, serif; font-weight: 700; font-size: 19px; line-height: 1.05;
 }
+.tag { display: inline-block; font-size: 12px; font-weight: 700; padding: 1px 8px; border-radius: 99px; background: var(--sagel); color: var(--forest); margin-left: 6px; }
+.brand-text { display: flex; flex-direction: column; min-width: 0; gap: 3px; }
+.brand-org { font-size: 20px; line-height: 1.1; overflow-wrap: anywhere; }
+.brand-app { font: 600 12px Figtree, system-ui, sans-serif; color: #a5b89b; letter-spacing: 0.02em; }
+.hints { margin: 8px 0 0; padding: 0; list-style: none; font-size: 13px; color: var(--mute); }
+.hints li { padding: 2px 0; }
+fieldset.choice { border: 0; padding: 0; margin: 12px 0 0; }
+fieldset.choice legend { font-weight: 700; padding: 0; margin-bottom: 4px; }
 .nav {
   display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 12px;
   color: #c9d6be; font-weight: 600; text-align: left; transition: 0.15s; min-height: 46px;

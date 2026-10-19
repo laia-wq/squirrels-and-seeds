@@ -233,7 +233,7 @@ export function Team() {
                     </small>
                   </span>
                   <Pill tone={status === 'active' ? 'ok' : status === 'waiting' ? 'low' : 'out'} dashed={status === 'waiting'}>
-                    {status === 'active' ? '● Active' : status === 'waiting' ? '◷ Waiting' : '✕ Off'}
+                    {status === 'active' ? 'Active' : status === 'waiting' ? 'Waiting' : 'Off'}
                   </Pill>
                   {status !== 'off' && (
                     <button className="linkbtn" onClick={() => void revokeStation(s)}>

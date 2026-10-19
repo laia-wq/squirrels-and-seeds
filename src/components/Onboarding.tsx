@@ -20,6 +20,8 @@ export function Onboarding({ onCreated }: { onCreated: () => void }) {
   const [error, setError] = useState('');
 
   const effectiveMode = mode ?? defaultModeFor(picked);
+  // Anyone who will keep stock needs somewhere to keep it.
+  const needsPlace = capabilitiesFor(picked).includes('stock');
   const toggle = (list: string[], id: string) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id]);
 
   async function finish(e: FormEvent) {
@@ -137,13 +139,22 @@ export function Onboarding({ onCreated }: { onCreated: () => void }) {
               ))}
             </select>
             <p className="sub">You can change this for any category or item later.</p>
-            <label htmlFor="ob-place">Where do you keep supplies? (optional)</label>
-            <input id="ob-place" value={place} placeholder="Storefront" onChange={(e) => setPlace(e.target.value)} />
+            <label htmlFor="ob-place">
+              {needsPlace ? 'Where do you keep supplies?' : 'Where do you keep supplies? (optional)'}
+            </label>
+            <input
+              id="ob-place"
+              required={needsPlace}
+              value={place}
+              placeholder="Storefront, Storage unit, Church lobby…"
+              onChange={(e) => setPlace(e.target.value)}
+            />
+            {needsPlace && <p className="sub">One is enough to start. You can add more places later.</p>}
             <div style={{ display: 'flex', gap: 10, marginTop: 16 }}>
               <button type="button" className="btn alt" onClick={() => setStep(2)}>
                 Back
               </button>
-              <button className="btn" style={{ flex: 1 }} disabled={busy}>
+              <button className="btn" style={{ flex: 1 }} disabled={busy || (needsPlace && !place.trim())}>
                 {en.onboarding.create}
               </button>
             </div>

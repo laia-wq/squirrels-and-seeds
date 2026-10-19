@@ -11,6 +11,8 @@ export interface OrgContext {
   capabilities: Capability[];
   giveOutLabel: string;
   recipientNoun: string;
+  // What the organization means by each level, in its own words (optional).
+  levelHints: Record<string, string>;
 }
 
 // Loads the signed-in user's organization. Returns null when they have none yet.
@@ -32,7 +34,7 @@ export async function loadOrg(): Promise<OrgContext | null> {
 
   const { data: settings, error: settingsError } = await supabase
     .from('org_settings')
-    .select('enabled_capabilities, give_out_label, recipient_noun')
+    .select('enabled_capabilities, give_out_label, recipient_noun, level_hints')
     .eq('organization_id', member.organization_id)
     .single();
   if (settingsError) throw settingsError;
@@ -46,6 +48,7 @@ export async function loadOrg(): Promise<OrgContext | null> {
     capabilities: settings.enabled_capabilities as Capability[],
     giveOutLabel: settings.give_out_label,
     recipientNoun: settings.recipient_noun,
+    levelHints: (settings.level_hints ?? {}) as Record<string, string>,
   };
 }
 

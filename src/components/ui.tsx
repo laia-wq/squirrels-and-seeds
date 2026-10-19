@@ -3,7 +3,8 @@ import type { Item, PositionStatus } from '../lib/types';
 import { variantText } from '../lib/stock';
 
 // ---------------------------------------------------------------------------
-// Status pills. Meaning is always in the words and the symbol, never colour alone.
+// Status pills. The words carry the meaning, never colour alone. A solid outline means a
+// real count; a dashed outline means an estimate or something not checked.
 // ---------------------------------------------------------------------------
 
 export function Pill({ tone, dashed, children }: { tone: 'ok' | 'low' | 'out'; dashed?: boolean; children: ReactNode }) {
@@ -13,38 +14,38 @@ export function Pill({ tone, dashed, children }: { tone: 'ok' | 'low' | 'out'; d
 export function StatusPill({ status }: { status: PositionStatus }) {
   switch (status) {
     case 'fresh':
-      return <Pill tone="ok">✓ Counted</Pill>;
+      return <Pill tone="ok">Counted</Pill>;
     case 'stale':
       return (
         <Pill tone="low" dashed>
-          ◷ Check again
+          Check again
         </Pill>
       );
     case 'not_verified':
       return (
         <Pill tone="low" dashed>
-          ? Not counted yet
+          Not counted yet
         </Pill>
       );
     case 'recount_needed':
-      return <Pill tone="out">! Recount needed</Pill>;
+      return <Pill tone="out">Recount needed</Pill>;
   }
 }
 
-// Levels are always dashed (≈): an observation is never presented as a count.
+// Levels are always dashed: an observation is never presented as a count.
 export function LevelPill({ level, stale }: { level: string; stale?: boolean }) {
   const label = level === 'unknown' ? 'Unknown' : level.charAt(0).toUpperCase() + level.slice(1);
   if (level === 'unknown') {
     return (
       <Pill tone="low" dashed>
-        ? Unknown
+        Unknown
       </Pill>
     );
   }
   const tone = level === 'out' ? 'out' : level === 'low' ? 'low' : 'ok';
   return (
     <Pill tone={tone} dashed>
-      {stale ? '◷' : '≈'} {label}
+      {label}
       {stale ? ', check again' : ''}
     </Pill>
   );
@@ -117,12 +118,16 @@ const FOCUSABLE =
 // Escape closes, Tab stays inside the dialog, and focus returns to what opened it.
 function useDialogBehaviour(onClose: () => void) {
   const ref = useRef<HTMLDivElement>(null);
+  // Keep the latest onClose without re-running the setup below. Screens pass a new function
+  // on every render, and re-running would pull focus out of the field being typed in.
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
     ref.current?.focus();
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        onClose();
+        closeRef.current();
         return;
       }
       if (e.key !== 'Tab' || !ref.current) return;
@@ -147,7 +152,7 @@ function useDialogBehaviour(onClose: () => void) {
       document.removeEventListener('keydown', onKey);
       previous?.focus?.();
     };
-  }, [onClose]);
+  }, []);
   return ref;
 }
 

@@ -19,7 +19,9 @@ export function Count() {
   const requestId = useRef(crypto.randomUUID());
 
   const items = data.items
-    .filter((i) => itemMode(i, data.categories) === 'exact')
+    // Any item can be counted. Items that already have a count stay here even if their
+    // main way of tracking was later changed.
+    .filter((i) => itemMode(i, data.categories) === 'exact' || data.positions.some((p) => p.item_id === i.id))
     .map((i) => ({ item: i, pos: data.positions.find((p) => p.item_id === i.id && p.location_id === locationId) }))
     .sort((a, b) => Number(!!b.pos) - Number(!!a.pos) || a.item.name.localeCompare(b.item.name));
 
@@ -110,14 +112,18 @@ export function Count() {
         <p className="notice">Add a place on the Inventory screen first.</p>
       ) : (
         <div className="card">
-          <label htmlFor="count-loc">Where are you counting?</label>
-          <select id="count-loc" value={locationId} onChange={(e) => setLocationId(e.target.value)}>
-            {stockLocs.map((l) => (
-              <option key={l.id} value={l.id}>
-                {l.name}
-              </option>
-            ))}
-          </select>
+          {stockLocs.length > 1 && (
+            <>
+              <label htmlFor="count-loc">Where are you counting?</label>
+              <select id="count-loc" value={locationId} onChange={(e) => setLocationId(e.target.value)}>
+                {stockLocs.map((l) => (
+                  <option key={l.id} value={l.id}>
+                    {l.name}
+                  </option>
+                ))}
+              </select>
+            </>
+          )}
 
           {items.length === 0 && <p className="sub">No items yet. Receive something first.</p>}
           <ul>

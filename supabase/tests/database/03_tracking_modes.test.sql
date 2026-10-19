@@ -92,15 +92,8 @@ select lives_ok($$ select public.post_observation('b0000000-0000-0000-0000-00000
 select is((select note from public.location_notes where item_id = 'e0000000-0000-0000-0000-00000000000d'), 'Upstairs closet, shelf 2',
   'the location note is retrievable');
 
-select throws_ok($$ select public.post_observation('b0000000-0000-0000-0000-00000000000a', gen_random_uuid(),
-  '[{"item_id":"e0000000-0000-0000-0000-00000000000a","location_id":"c0000000-0000-0000-0000-00000000000a","kind":"level","level":"plenty"}]') $$,
-  '23514', null, 'an exact item cannot be given a level');
-select throws_ok($$ select public.post_observation('b0000000-0000-0000-0000-00000000000a', gen_random_uuid(),
-  '[{"item_id":"e0000000-0000-0000-0000-00000000000d","location_id":"c0000000-0000-0000-0000-00000000000c","kind":"level","level":"low"}]') $$,
-  '23514', null, 'a location-only item cannot be given a level');
-select throws_ok($$ select public.post_observation('b0000000-0000-0000-0000-00000000000a', gen_random_uuid(),
-  '[{"item_id":"e0000000-0000-0000-0000-00000000000e","location_id":"c0000000-0000-0000-0000-00000000000a","kind":"where","note":"Somewhere"}]') $$,
-  '23514', null, 'a not-tracked item takes no observations');
+-- (Since migration 8 every item may have a level or a location note, whatever its tracking
+-- mode; those rules are tested in 06_levels_everywhere.test.sql.)
 select throws_ok($$ select public.post_observation('b0000000-0000-0000-0000-00000000000a', gen_random_uuid(),
   '[{"item_id":"e0000000-0000-0000-0000-00000000000c","location_id":"c0000000-0000-0000-0000-00000000000a","kind":"level","level":"3"}]') $$,
   '23514', null, 'a level must be one of the named levels, never a number');

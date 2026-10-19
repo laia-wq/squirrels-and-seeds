@@ -106,9 +106,9 @@ export function Shell({ org, onReload }: { org: OrgContext; onReload: () => Prom
         <aside aria-label="Main">
           <div className="brand">
             <Logo onDark />
-            <span>
-              Squirrels
-              <br />&amp; Seeds
+            <span className="brand-text">
+              <b className="brand-org">{org.organizationName}</b>
+              <small className="brand-app">{en.appName}</small>
             </span>
           </div>
           <nav aria-label="Primary" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -120,8 +120,6 @@ export function Shell({ org, onReload }: { org: OrgContext; onReload: () => Prom
             ))}
           </nav>
           <div className="pouch">
-            <b style={{ color: '#EDEBE0' }}>{org.organizationName}</b>
-            <br />
             <button onClick={toggleTheme}>{en.theme}</button>
             <br />
             <button onClick={() => supabase.auth.signOut()}>{en.signOut}</button>

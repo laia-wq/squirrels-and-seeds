@@ -103,6 +103,16 @@ export interface Party {
   external_ref: string | null;
 }
 
+export interface PartySummary {
+  party_id: string;
+  last_gift_at: string | null;
+  gifts: number;
+  drives_organized: number;
+  open_promises: number;
+  next_follow_up: string | null;
+  has_contact: boolean;
+}
+
 export interface Drive {
   id: string;
   series_id: string;

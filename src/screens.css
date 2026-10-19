@@ -36,6 +36,18 @@ ul { list-style: none; padding: 0; margin: 0; }
 
 .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; }
 .tile { padding: 16px; border-radius: 16px; background: var(--card); border: 1.5px solid var(--line); text-align: left; min-height: 112px; display: flex; flex-direction: column; justify-content: space-between; gap: 6px; transition: 0.12s; position: relative; }
+.addpanel { background: var(--sagel); border: 1.5px dashed var(--forest); border-radius: 16px; padding: 16px; }
+.addpanel h2 { margin-top: 0; }
+.seg { display: inline-flex; flex-wrap: wrap; border: 1.5px solid var(--forest); border-radius: 12px; overflow: hidden; margin-bottom: 12px; }
+.seg button { padding: 10px 14px; font-weight: 700; min-height: 44px; color: var(--forest); background: transparent; }
+.seg button[aria-pressed='true'] { background: var(--forest); color: var(--btn-ink, #fff); }
+.bagrow { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.line-actions { display: flex; gap: 14px; flex-wrap: wrap; align-items: end; margin-top: 6px; }
+.own-donor { flex: 1; min-width: 200px; }
+.contact-box { margin-top: 8px; padding: 10px 12px; border-radius: 12px; background: var(--sagel); }
+.tile { min-width: 0; overflow-wrap: anywhere; }
+.tile-foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px; }
+.tile-qty { font-size: 14px; white-space: nowrap; }
 .tile:active { transform: scale(0.97); }
 .tile:hover { border-color: var(--forest); }
 .tile small { color: var(--mute); }

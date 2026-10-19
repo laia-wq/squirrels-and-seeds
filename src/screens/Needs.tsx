@@ -81,7 +81,7 @@ export function Needs() {
                     <button className="row click" onClick={() => go('inventory', { itemId: s.item_id })}>
                       <span className="grow">{s.name}</span>
                       <Pill tone="low" dashed>
-                        ◷ Check again
+                        Check again
                       </Pill>
                     </button>
                   </li>
@@ -235,15 +235,19 @@ function NeedForm({ onDone }: { onDone: () => void }) {
           </select>
         </div>
       </div>
-      <label htmlFor="need-loc">For a particular place? (optional)</label>
-      <select id="need-loc" value={locationId} onChange={(e) => setLocationId(e.target.value)}>
-        <option value="">Anywhere</option>
-        {data.locations.map((l) => (
-          <option key={l.id} value={l.id}>
-            {l.name}
-          </option>
-        ))}
-      </select>
+      {data.locations.length > 1 && (
+        <>
+          <label htmlFor="need-loc">For a particular place? (optional)</label>
+          <select id="need-loc" value={locationId} onChange={(e) => setLocationId(e.target.value)}>
+            <option value="">Anywhere</option>
+            {data.locations.map((l) => (
+              <option key={l.id} value={l.id}>
+                {l.name}
+              </option>
+            ))}
+          </select>
+        </>
+      )}
       <label className="sw">
         <input type="checkbox" checked={shareable} onChange={(e) => setShareable(e.target.checked)} />
         This can be shared outside the organization (item and urgency only, never stock or places)

@@ -73,7 +73,7 @@ export function Drives() {
                   </small>
                 </span>
                 <Pill tone={d.status === 'open' ? 'ok' : 'low'} dashed={d.status === 'planned'}>
-                  {d.status === 'open' ? '● Open' : '◷ Planned'}
+                  {d.status === 'open' ? 'Open' : 'Planned'}
                 </Pill>
               </button>
             </li>
