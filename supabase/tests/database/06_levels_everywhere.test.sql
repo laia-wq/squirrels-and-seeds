@@ -150,9 +150,19 @@ select is((select effect from public.transaction_lines where transaction_id = (s
   'ledger', 'a level-tracked item can also have its amount added to a count');
 select is((select balance from public.stock_positions where item_id = 'e0000000-0000-0000-0000-00000000000c'),
   50::numeric, 'and the number is kept alongside any level');
+insert into public.tt_results values ('noq_exact', public.post_receive(
+  'b0000000-0000-0000-0000-00000000000a', gen_random_uuid(),
+  '[{"item_id":"e0000000-0000-0000-0000-00000000000a","location_id":"c0000000-0000-0000-0000-00000000000a"}]'));
+select is((select effect from public.transaction_lines where transaction_id = (select (res ->> 'transaction_id')::uuid from public.tt_results where name = 'noq_exact')),
+  'history', 'even a counted item can be received without a quantity; the count is left alone');
 select throws_ok($$ select public.post_receive('b0000000-0000-0000-0000-00000000000a', gen_random_uuid(),
-  '[{"item_id":"e0000000-0000-0000-0000-00000000000a","location_id":"c0000000-0000-0000-0000-00000000000a"}]') $$,
-  '23514', null, 'a counted item still needs a quantity');
+  '[{"item_id":"e0000000-0000-0000-0000-00000000000a","quantity":3}]') $$,
+  '23514', null, 'a quantity for a counted item still needs a place');
+insert into public.tt_results values ('give_noloc', public.post_give(
+  'b0000000-0000-0000-0000-00000000000a', gen_random_uuid(),
+  '[{"item_id":"e0000000-0000-0000-0000-00000000000a","quantity":2}]'));
+select is((select effect from public.transaction_lines where transaction_id = (select (res ->> 'transaction_id')::uuid from public.tt_results where name = 'give_noloc')),
+  'history', 'giving out without a place is written in the history only');
 select throws_ok($$ select public.post_receive('b0000000-0000-0000-0000-00000000000a', gen_random_uuid(),
   '[{"item_id":"e0000000-0000-0000-0000-00000000000c","quantity":0}]') $$,
   '23514', null, 'a quantity of zero is still refused');

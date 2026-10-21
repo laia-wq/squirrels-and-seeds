@@ -99,8 +99,14 @@ table.plain thead th { font-weight: 700; color: var(--mute); font-size: 13px; }
 table.plain tbody th { font-weight: 700; }
 .tag { display: inline-block; font-size: 12px; font-weight: 700; padding: 1px 8px; border-radius: 99px; background: var(--sagel); color: var(--forest); margin-left: 6px; }
 .brand-text { display: flex; flex-direction: column; min-width: 0; gap: 3px; }
-.brand-org { font-size: 20px; line-height: 1.1; overflow-wrap: anywhere; }
-.brand-app { font: 600 12px Figtree, system-ui, sans-serif; color: #a5b89b; letter-spacing: 0.02em; }
+.brand-org { font-size: 23px; line-height: 1.05; letter-spacing: -0.01em; overflow-wrap: anywhere; color: #f4f1e4; }
+.brand-org::after { content: ''; display: block; width: 28px; height: 3px; border-radius: 3px; background: var(--seed); margin-top: 7px; }
+.brand-app { font: 700 10.5px Figtree, system-ui, sans-serif; color: #b9c9ae; letter-spacing: 0.14em; text-transform: uppercase; margin-top: 4px; }
+.setup { background: transparent; border-style: dashed; box-shadow: none; }
+.setup-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.hintgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 4px 12px; }
+.hintgrid label { font-size: 12px; margin-top: 6px; }
+.hintgrid input { min-height: 40px; padding: 8px 12px; font-size: 14px; }
 .hints { margin: 8px 0 0; padding: 0; list-style: none; font-size: 13px; color: var(--mute); }
 .hints li { padding: 2px 0; }
 fieldset.choice { border: 0; padding: 0; margin: 12px 0 0; }
@@ -119,6 +125,7 @@ fieldset.choice legend { font-weight: 700; padding: 0; margin-bottom: 4px; }
 .pouch button { color: #a5b89b; margin-top: 8px; font-weight: 600; min-height: 32px; }
 main { padding: clamp(18px, 3vw, 38px); max-width: 1180px; width: 100%; min-width: 0; }
 main:focus { outline: none; }
+.head h1 { font-size: clamp(28px, 4vw, 38px); letter-spacing: -0.015em; }
 .head { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; margin-bottom: 24px; }
 .sub { color: var(--mute); margin: 6px 0 0; }
 .card {

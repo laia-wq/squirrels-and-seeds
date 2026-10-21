@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
-import { fmtQty, getLastLocation, hasManyPlaces, itemMode, parseQty, setLastLocation, storagePlaces, useStock, variantText } from '../lib/stock';
+import { supabase } from '../lib/supabase';
+import { fmtQty, getLastLocation, hasManyPlaces, parseQty, setLastLocation, storagePlaces, useStock, variantText } from '../lib/stock';
 import { friendlyError, rpc, type PostResult } from '../lib/post';
 import type { Item } from '../lib/types';
 import { AddLocation, NewItemForm } from '../components/Catalog';
@@ -15,7 +16,6 @@ interface Line {
   itemId: string;
   qty: string;
   locationId: string;
-  addToCount: boolean;
   description: string;
   unit: string;
   categoryId: string;
@@ -24,7 +24,7 @@ interface Line {
 }
 
 export function Receive() {
-  const { org, data, refresh, go, params } = useStock();
+  const { org, data, refresh, go, params, canEditCatalog } = useStock();
   const toast = useToast();
   const stockLocations = storagePlaces(data.locations);
   const manyPlaces = hasManyPlaces(data.locations);
@@ -43,10 +43,6 @@ export function Receive() {
     const last = getLastLocation();
     return stockLocations.find((l) => l.id === last)?.id ?? stockLocations[0]?.id ?? '';
   };
-  const isExact = (id: string) => {
-    const it = data.items.find((i) => i.id === id);
-    return it ? itemMode(it, data.categories) === 'exact' : true;
-  };
   const itemById = (id: string) => data.items.find((i) => i.id === id);
 
   const [lines, setLines] = useState<Line[]>([]);
@@ -55,7 +51,7 @@ export function Receive() {
   const [bagText, setBagText] = useState('');
   const [bagQty, setBagQty] = useState('');
   const [bagUnit, setBagUnit] = useState('bags');
-  const [bagCat, setBagCat] = useState('');
+  const [bagCat, setBagCat] = useState(canEditCatalog ? (data.categories[0]?.id ?? '') : '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   // One request id per donor group, so a retry after a partial failure is never doubled.
@@ -68,18 +64,16 @@ export function Receive() {
     setLines((cur) => cur.map((x) => (x.key === key ? { ...x, ...change } : x)));
   }
 
-  function addItem(item: Item) {
+  function addItem(item: Item, qty = '') {
     const key = crypto.randomUUID();
-    const exact = isExact(item.id);
     setLines((cur) => [
       ...cur,
       {
         key,
         kind: 'item',
         itemId: item.id,
-        qty: '',
+        qty,
         locationId: defaultLoc(),
-        addToCount: !exact,
         description: '',
         unit: item.unit,
         categoryId: '',
@@ -87,41 +81,64 @@ export function Receive() {
         donorId: '',
       },
     ]);
-    window.setTimeout(() => qtyRefs.current[key]?.focus(), 30);
+    if (qty === '') window.setTimeout(() => qtyRefs.current[key]?.focus(), 30);
   }
 
-  function addBag() {
-    if (!bagText.trim()) return;
-    setLines((cur) => [
-      ...cur,
-      {
-        key: crypto.randomUUID(),
-        kind: 'bag',
-        itemId: '',
-        qty: bagQty,
-        locationId: '',
-        addToCount: false,
-        description: bagText.trim(),
-        unit: bagUnit.trim(),
-        categoryId: bagCat,
-        ownDonor: false,
-        donorId: '',
-      },
-    ]);
+  // Staff keep a mixed bag the same way as anything else: a named item counted in bags (or
+  // boxes, or pounds), so it can be given out, counted and shown on the inventory without
+  // any extra steps. Volunteers cannot add items, so theirs is written in the history only.
+  async function addBag() {
+    const name = bagText.trim();
+    if (!name) return;
+    if (!canEditCatalog) {
+      setLines((cur) => [
+        ...cur,
+        {
+          key: crypto.randomUUID(),
+          kind: 'bag',
+          itemId: '',
+          qty: bagQty,
+          locationId: '',
+          description: name,
+          unit: bagUnit.trim(),
+          categoryId: bagCat,
+          ownDonor: false,
+          donorId: '',
+        },
+      ]);
+      setBagText('');
+      setBagQty('');
+      return;
+    }
+    const categoryId = bagCat || data.categories[0]?.id;
+    if (!categoryId) return setError('Add a category first (Inventory, then Add a place or category).');
+    const unit = bagUnit.trim() || 'bags';
+    const existing = data.items.find(
+      (i) => i.category_id === categoryId && i.name.toLowerCase() === name.toLowerCase() && i.unit === unit,
+    );
+    let item = existing;
+    if (!item) {
+      const { data: created, error: err } = await supabase
+        .from('items')
+        .insert({ organization_id: org.organizationId, category_id: categoryId, name, unit, attributes: { variant: 'Mixed' } })
+        .select('id,category_id,name,attributes,unit,mode_override,is_kit,minimum')
+        .single();
+      if (err || !created) return setError('Could not add it. ' + (err?.message ?? ''));
+      item = created as Item;
+      await refresh();
+    }
+    addItem(item, bagQty);
     setBagText('');
     setBagQty('');
   }
 
-  // A line is ready when counted items have a number and a place, and any number given is positive.
+  // A line is ready unless a number is given that is not above zero, or the number has no unit.
+  // No number at all is fine: it is recorded in the history and the count is left alone.
   function problem(l: Line): string {
     const n = parseQty(l.qty);
     if (l.qty.trim() !== '' && (n === null || n <= 0)) return 'Enter a number above zero, or leave it blank.';
-    if (l.kind === 'item') {
-      if (isExact(l.itemId) && n === null) return 'Enter how many came in.';
-      if (isExact(l.itemId) && !l.locationId) return 'Choose where it is stored.';
-    } else if (n !== null && !l.unit.trim()) {
-      return 'Say what it is counted in.';
-    }
+    if (l.kind === 'item' && n !== null && !l.locationId) return 'Choose where it is stored.';
+    if (l.kind === 'bag' && n !== null && !l.unit.trim()) return 'Say what it is counted in.';
     return '';
   }
   const incomplete = lines.filter((l) => problem(l) !== '').length;
@@ -156,12 +173,7 @@ export function Receive() {
                 unsorted: true,
               };
             }
-            return {
-              item_id: l.itemId,
-              quantity: n,
-              location_id: l.locationId || null,
-              count: !isExact(l.itemId) && l.addToCount && n !== null && Boolean(l.locationId),
-            };
+            return { item_id: l.itemId, quantity: n, location_id: n === null ? null : l.locationId || null };
           }),
           party: who || null,
           drive: driveId || null,
@@ -265,7 +277,7 @@ export function Receive() {
                   addBag();
                 }}
               >
-                <label htmlFor="bag-text">What is it?</label>
+                <label htmlFor="bag-text">What is in it?</label>
                 <input id="bag-text" value={bagText} placeholder="Mixed baby clothes" onChange={(e) => setBagText(e.target.value)} />
                 <div className="bagrow">
                   <div>
@@ -282,9 +294,9 @@ export function Receive() {
                     </datalist>
                   </div>
                   <div>
-                    <label htmlFor="bag-cat">Category (optional)</label>
+                    <label htmlFor="bag-cat">Category{canEditCatalog ? '' : ' (optional)'}</label>
                     <select id="bag-cat" value={bagCat} onChange={(e) => setBagCat(e.target.value)}>
-                      <option value="">Not sure</option>
+                      {!canEditCatalog && <option value="">Not sure</option>}
                       {data.categories.map((c) => (
                         <option key={c.id} value={c.id}>
                           {c.name}
@@ -297,7 +309,9 @@ export function Receive() {
                   Add to donation
                 </button>
                 <p className="sub" style={{ marginBottom: 0 }}>
-                  An unsorted bag goes in the donation history only. Once it is sorted, add the items from it as separate lines.
+                  {canEditCatalog
+                    ? 'It is saved like any other item, so it shows in the inventory and can be given out. Next time, search for it by name. The number is optional.'
+                    : 'A staff member can turn this into a regular item later. Until then it is kept in the donation history.'}
                 </p>
               </form>
             )}
@@ -309,7 +323,6 @@ export function Receive() {
             <ul>
               {lines.map((l) => {
                 const item = itemById(l.itemId);
-                const exact = l.kind === 'item' && isExact(l.itemId);
                 const p = problem(l);
                 const n = parseQty(l.qty);
                 return (
@@ -322,9 +335,7 @@ export function Receive() {
                       {l.kind === 'bag' && <small style={{ color: 'var(--mute)', display: 'block' }}>Mixed bag, not sorted</small>}
                     </div>
                     <div>
-                      <label htmlFor={`q-${l.key}`}>
-                        {exact ? `How many (${item?.unit})` : `How many (${l.kind === 'item' ? item?.unit : l.unit || 'optional'}), optional`}
-                      </label>
+                      <label htmlFor={`q-${l.key}`}>How many ({l.kind === 'item' ? item?.unit : l.unit || 'optional'}), optional</label>
                       <input
                         id={`q-${l.key}`}
                         ref={(el) => {
@@ -337,7 +348,7 @@ export function Receive() {
                       />
                     </div>
                     <div className="wide">
-                      {l.kind === 'item' && manyPlaces && (exact || l.addToCount) && (
+                      {l.kind === 'item' && manyPlaces && n !== null && (
                         <>
                           <label htmlFor={`l-${l.key}`}>Stored at</label>
                           <select id={`l-${l.key}`} value={l.locationId} onChange={(e) => patch(l.key, { locationId: e.target.value })}>
@@ -349,15 +360,9 @@ export function Receive() {
                           </select>
                         </>
                       )}
-                      {l.kind === 'item' && !exact && n !== null && stockLocations.length > 0 && (
-                        <label className="sw">
-                          <input type="checkbox" checked={l.addToCount} onChange={(e) => patch(l.key, { addToCount: e.target.checked })} />
-                          Also add this to the count for {item?.name}
-                        </label>
-                      )}
-                      {l.kind === 'item' && !exact && n !== null && !l.addToCount && (
+                      {l.kind === 'item' && n === null && (
                         <small style={{ color: 'var(--mute)', display: 'block' }}>
-                          Kept in the donation history only. The item’s count does not change.
+                          No number: this is noted in the donation history and the item’s count does not change.
                         </small>
                       )}
                       {p && (
@@ -388,7 +393,7 @@ export function Receive() {
                             </button>
                           </div>
                         )}
-                        <button type="button" className="linkbtn" onClick={() => setLines((cur) => cur.filter((x) => x.key !== l.key))}>
+                        <button type="button" className="linkbtn danger" onClick={() => setLines((cur) => cur.filter((x) => x.key !== l.key))}>
                           Remove
                         </button>
                       </div>

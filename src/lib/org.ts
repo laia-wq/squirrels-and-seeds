@@ -15,6 +15,14 @@ export interface OrgContext {
   levelHints: Record<string, string>;
 }
 
+// Suggested wording for the levels. Organizations can rewrite it in Settings.
+export const defaultLevelHints: Record<string, string> = {
+  out: 'None left',
+  low: 'Under a week of supply',
+  okay: 'About a month of supply',
+  plenty: 'More than we can use soon',
+};
+
 // Loads the signed-in user's organization. Returns null when they have none yet.
 export async function loadOrg(): Promise<OrgContext | null> {
   const { data: sessionData } = await supabase.auth.getSession();
@@ -48,7 +56,7 @@ export async function loadOrg(): Promise<OrgContext | null> {
     capabilities: settings.enabled_capabilities as Capability[],
     giveOutLabel: settings.give_out_label,
     recipientNoun: settings.recipient_noun,
-    levelHints: (settings.level_hints ?? {}) as Record<string, string>,
+    levelHints: { ...defaultLevelHints, ...((settings.level_hints ?? {}) as Record<string, string>) },
   };
 }
 

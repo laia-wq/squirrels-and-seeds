@@ -1,9 +1,7 @@
 import { FormEvent, useState } from 'react';
 import { createOrganization } from '../lib/org';
 import { rpc, friendlyError } from '../lib/post';
-import { capabilitiesFor, defaultModeFor, goals, homeCardsFor, templates } from '../lib/presets';
-import { modeLabels } from '../lib/stock';
-import type { Mode } from '../lib/types';
+import { capabilitiesFor, goals, homeCardsFor, templates } from '../lib/presets';
 import { en } from '../i18n/en';
 import { Logo } from './Logo';
 
@@ -12,14 +10,13 @@ import { Logo } from './Logo';
 export function Onboarding({ onCreated }: { onCreated: () => void }) {
   const [step, setStep] = useState(1);
   const [name, setName] = useState('');
+  const [adminName, setAdminName] = useState('');
   const [picked, setPicked] = useState<string[]>(['count', 'give']);
   const [chosenTemplates, setChosenTemplates] = useState<string[]>([]);
-  const [mode, setMode] = useState<Mode | null>(null);
   const [place, setPlace] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
-  const effectiveMode = mode ?? defaultModeFor(picked);
   // Anyone who will keep stock needs somewhere to keep it.
   const needsPlace = capabilitiesFor(picked).includes('stock');
   const toggle = (list: string[], id: string) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id]);
@@ -29,7 +26,7 @@ export function Onboarding({ onCreated }: { onCreated: () => void }) {
     setBusy(true);
     setError('');
     try {
-      const orgId = await createOrganization(name.trim());
+      const orgId = await createOrganization(name.trim(), adminName.trim() || undefined);
       const gives = picked.includes('give');
       await rpc('apply_setup', {
         org: orgId,
@@ -41,7 +38,7 @@ export function Onboarding({ onCreated }: { onCreated: () => void }) {
         },
         categories: templates
           .filter((t) => chosenTemplates.includes(t.id))
-          .map((t) => ({ name: t.name, default_mode: effectiveMode, default_unit: t.unit, attribute_names: t.attributes })),
+          .map((t) => ({ name: t.name, default_mode: 'exact', default_unit: t.unit, attribute_names: t.attributes })),
         first_location: place.trim() || null,
       });
       onCreated();
@@ -65,6 +62,8 @@ export function Onboarding({ onCreated }: { onCreated: () => void }) {
             <p className="sub">{en.onboarding.lead}</p>
             <label htmlFor="org-name">{en.onboarding.name}</label>
             <input id="org-name" required value={name} onChange={(e) => setName(e.target.value)} />
+            <label htmlFor="admin-name">Your first name (optional, used to greet you)</label>
+            <input id="admin-name" autoComplete="given-name" value={adminName} onChange={(e) => setAdminName(e.target.value)} />
             <button
               type="button"
               className="btn"
@@ -130,15 +129,6 @@ export function Onboarding({ onCreated }: { onCreated: () => void }) {
                 ))}
               </div>
             </fieldset>
-            <label htmlFor="ob-mode">How should these be tracked to start?</label>
-            <select id="ob-mode" value={effectiveMode} onChange={(e) => setMode(e.target.value as Mode)}>
-              {(Object.keys(modeLabels) as Mode[]).map((m) => (
-                <option key={m} value={m}>
-                  {modeLabels[m]}
-                </option>
-              ))}
-            </select>
-            <p className="sub">You can change this for any category or item later.</p>
             <label htmlFor="ob-place">
               {needsPlace ? 'Where do you keep supplies?' : 'Where do you keep supplies? (optional)'}
             </label>

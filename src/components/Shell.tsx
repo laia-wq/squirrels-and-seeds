@@ -73,7 +73,10 @@ export function Shell({ org, onReload }: { org: OrgContext; onReload: () => Prom
     root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark';
   }
 
-  const label = (k: NavKey) => (k === 'give' ? org.giveOutLabel : en.nav[k]);
+  const hasNeeds = org.capabilities.includes('needs');
+  const hasDrives = org.capabilities.includes('drives');
+  const label = (k: NavKey) =>
+    k === 'give' ? org.giveOutLabel : k === 'needs' ? (hasNeeds && hasDrives ? 'Needs & drives' : hasDrives ? 'Drives' : 'Needs') : en.nav[k];
   const active: NavKey = (parentOf[view] ?? view) as NavKey;
 
   // After changing screens, move focus to the page content and update the tab title, so
@@ -136,7 +139,7 @@ export function Shell({ org, onReload }: { org: OrgContext; onReload: () => Prom
         {(keys.length > 5 ? keys.slice(0, 4) : keys).map((k) => (
           <button key={k} aria-current={active === k ? 'page' : undefined} onClick={() => go(k)}>
             <Icon k={k} />
-            {k === 'needs' ? 'Needs' : label(k)}
+            {k === 'needs' && hasNeeds && hasDrives ? 'Needs' : label(k)}
           </button>
         ))}
         {keys.length > 5 && (

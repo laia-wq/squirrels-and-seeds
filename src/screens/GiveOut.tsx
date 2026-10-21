@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
-import { fmtQty, hasManyPlaces, itemMode, parseQty, useStock, variantText } from '../lib/stock';
+import { fmtQty, hasManyPlaces, parseQty, useStock, variantText } from '../lib/stock';
 import { friendlyError, PostError, rpc, type PostResult } from '../lib/post';
 import { LevelPill, Modal, StatusPill, useToast } from '../components/ui';
 
@@ -27,9 +27,12 @@ export function GiveOut() {
     const exactTiles = data.positions
       .filter((p) => distributable.has(p.location_id))
       .map((p) => ({ item: data.items.find((i) => i.id === p.item_id), pos: p, locationId: p.location_id }))
-      .filter((t) => t.item && itemMode(t.item, data.categories) === 'exact');
+      .filter((t) => t.item);
+    // Items with no recorded stock in a place that can be given from can still be handed out;
+    // that is noted in the history without changing any count.
+    const stocked = new Set(exactTiles.map((t) => t.item!.id));
     const looseTiles = data.items
-      .filter((i) => ['approximate', 'location_only'].includes(itemMode(i, data.categories)))
+      .filter((i) => !stocked.has(i.id))
       .map((i) => ({ item: i as typeof i | undefined, pos: undefined as (typeof data.positions)[number] | undefined, locationId: '' }));
     return [...exactTiles, ...looseTiles]
       .filter((t) => cat === 'all' || t.item!.category_id === cat)
@@ -49,7 +52,7 @@ export function GiveOut() {
       const [itemId, locationId] = key.split('|');
       const pos = data.positions.find((p) => p.item_id === itemId && p.location_id === locationId);
       const item = data.items.find((i) => i.id === itemId);
-      return { key, itemId, locationId, qty, n: parseQty(qty), pos, item, exact: item ? itemMode(item, data.categories) === 'exact' : false };
+      return { key, itemId, locationId, qty, n: parseQty(qty), pos, item, exact: Boolean(locationId) };
     })
     .filter((l) => l.item);
   const complete = cartLines.length > 0 && cartLines.every((l) => (l.n ?? 0) > 0);
@@ -187,7 +190,7 @@ export function GiveOut() {
                     <small>
                       {[variantText(l.item!), locName(l.locationId)].filter(Boolean).join(' · ')}
                     </small>
-                    {!l.exact && <small>Not counted, so this goes in the history only.</small>}
+                    {!l.exact && <small>No stock is recorded for this, so it is noted in the history only.</small>}
                     {l.exact && (l.n ?? 0) > (l.pos?.balance ?? 0) && (
                       <span className="warn">Records show {fmtQty(l.pos?.balance ?? 0)}. You will be asked why.</span>
                     )}

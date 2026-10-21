@@ -54,8 +54,7 @@ export function Home() {
     await refresh();
   }
 
-  const noun = org.recipientNoun.trim();
-  const heroTitle = noun ? `A ${noun} is waiting at the counter?` : 'Ready to give something out?';
+  const heroTitle = 'Ready to give something out?';
   const itemOf = (id: string) => data.items.find((i) => i.id === id);
 
   return (
@@ -74,11 +73,7 @@ export function Home() {
       {hasStock && (
         <div className="hero">
           <h2 style={{ fontSize: 26 }}>{hasGiveOut ? heroTitle : 'Something just arrived?'}</h2>
-          <p>
-            {hasGiveOut
-              ? `${org.giveOutLabel} in a few taps. Counted items update the moment you finish.`
-              : 'Record what came in. Everything after the items is optional.'}
-          </p>
+          {!hasGiveOut && <p>Record what came in. Everything after the items is optional.</p>}
           <div className="actions">
             {hasGiveOut && (
               <button className="btn seed" onClick={() => go('give')}>
@@ -166,36 +161,56 @@ export function Home() {
 
       <div className="grid g2">
         <div className="card">
-          <h2>Running low</h2>
-          {short.length === 0 ? (
-            <p className="sub">Nothing is short right now.</p>
+          <h2>Needs a look</h2>
+          {short.length === 0 && attention.length === 0 ? (
+            <p className="sub">Nothing is running low, and every number looks recent.</p>
           ) : (
-            <ul>
-              {short.slice(0, 6).map((s) => (
-                <li key={s.item_id}>
-                  <button className="row click" onClick={() => go('inventory', { itemId: s.item_id })}>
-                    <div className="grow">
-                      <b>{s.name}</b>
-                      {itemOf(s.item_id) && variantText(itemOf(s.item_id)!) && <small>{variantText(itemOf(s.item_id)!)}</small>}
-                    </div>
-                    <Pill tone="low" dashed={s.mode !== 'exact'}>
-                      {[s.exact_total !== null ? `${fmtQty(s.exact_total)} ${s.unit}` : '', s.lowest_level ? levelLabels[s.lowest_level] : '']
-                        .filter(Boolean)
-                        .join(' · ') || 'Low'}
-                    </Pill>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-          {attention.length > 0 && (
-            <p className="sub" style={{ marginTop: 10 }}>
-              {attention.length} {attention.length === 1 ? 'item has' : 'items have'} not been counted or checked recently, so we
-              cannot say if {attention.length === 1 ? 'it is' : 'they are'} running low.{' '}
-              <button className="linkbtn" style={{ color: 'var(--forest)' }} onClick={() => go('count')}>
-                Start a stock check
-              </button>
-            </p>
+            <>
+              {short.length > 0 && (
+                <>
+                  <h3 style={{ marginTop: 6 }}>Running low</h3>
+                  <ul>
+                    {short.slice(0, 4).map((s) => (
+                      <li key={s.item_id}>
+                        <button className="row click" onClick={() => go('inventory', { itemId: s.item_id })}>
+                          <div className="grow">
+                            <b>{s.name}</b>
+                            {itemOf(s.item_id) && variantText(itemOf(s.item_id)!) && <small>{variantText(itemOf(s.item_id)!)}</small>}
+                          </div>
+                          <Pill tone="low" dashed={s.exact_total === null}>
+                            {[s.exact_total !== null ? `${fmtQty(s.exact_total)} ${s.unit}` : '', s.lowest_level ? levelLabels[s.lowest_level] : '']
+                              .filter(Boolean)
+                              .join(' · ') || 'Low'}
+                          </Pill>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                  {short.length > 4 && <p className="sub">and {short.length - 4} more</p>}
+                </>
+              )}
+              {attention.length > 0 && (
+                <>
+                  <h3 style={{ marginTop: 14 }}>Worth a recount</h3>
+                  <p className="sub" style={{ marginTop: 2 }}>
+                    The number may be out of date, or there is none yet.
+                  </p>
+                  <ul>
+                    {attention.slice(0, 5).map((s) => (
+                      <li key={s.item_id}>
+                        <button className="row click" onClick={() => go('inventory', { itemId: s.item_id })}>
+                          <div className="grow">
+                            <b>{s.name}</b>
+                            <small>{s.exact_total === null && !s.lowest_level ? 'nothing recorded yet' : 'last check is old'}</small>
+                          </div>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                  {attention.length > 5 && <p className="sub">and {attention.length - 5} more</p>}
+                </>
+              )}
+            </>
           )}
           <div style={{ display: 'flex', gap: 10, marginTop: 10, flexWrap: 'wrap' }}>
             {hasStock && (

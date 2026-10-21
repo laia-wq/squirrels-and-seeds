@@ -135,7 +135,7 @@ export function Needs() {
                       <button className="linkbtn" style={{ color: 'var(--forest)' }} onClick={() => void setStatus(n, 'resolved')}>
                         Met
                       </button>
-                      <button className="linkbtn" onClick={() => void setStatus(n, 'dismissed')}>
+                      <button className="linkbtn danger" onClick={() => void setStatus(n, 'dismissed')}>
                         Remove
                       </button>
                     </>
@@ -189,13 +189,22 @@ function NeedForm({ onDone }: { onDone: () => void }) {
   const n = qty.trim() === '' ? null : Number(qty);
   const valid = (title.trim() || itemId) && (n === null || (Number.isFinite(n) && n > 0 && unit.trim()));
 
+  const chosen = data.items.find((i) => i.id === itemId);
+  const q = title.trim().toLowerCase();
+  const matches = q ? data.items.filter((i) => `${i.name} ${variantText(i)}`.toLowerCase().includes(q)).slice(0, 5) : [];
+
   async function submit(e: FormEvent) {
     e.preventDefault();
+    // The same thing is only listed once, so the list stays easy to read.
+    const duplicate = data.needs.some((x) =>
+      itemId ? x.item_id === itemId : x.title !== null && x.title.trim().toLowerCase() === q,
+    );
+    if (duplicate) return toast('That is already on the list. Change its urgency there instead.');
     setBusy(true);
     const { error } = await supabase.from('needs').insert({
       organization_id: org.organizationId,
       item_id: itemId || null,
-      title: title.trim() || null,
+      title: itemId ? null : title.trim() || null,
       urgency,
       quantity: n,
       unit: n === null ? null : unit.trim(),
@@ -212,17 +221,57 @@ function NeedForm({ onDone }: { onDone: () => void }) {
   return (
     <form className="card" style={{ marginBottom: 16 }} onSubmit={submit}>
       <h2>Post a need</h2>
-      <label htmlFor="need-title">What is needed? (for example Winter coats, any size)</label>
-      <input id="need-title" value={title} onChange={(e) => setTitle(e.target.value)} />
-      <label htmlFor="need-item">Or choose an item you already track (optional)</label>
-      <select id="need-item" value={itemId} onChange={(e) => setItemId(e.target.value)}>
-        <option value="">None</option>
-        {data.items.map((i) => (
-          <option key={i.id} value={i.id}>
-            {[i.name, variantText(i)].filter(Boolean).join(' · ')}
-          </option>
-        ))}
-      </select>
+      <label htmlFor="need-title">What is needed?</label>
+      {chosen ? (
+        <div className="row" style={{ border: '1.5px solid var(--line)', borderRadius: 12, padding: '6px 12px' }}>
+          <span className="grow">
+            <b>{chosen.name}</b>
+            {variantText(chosen) && <small>{variantText(chosen)}</small>}
+          </span>
+          <button
+            type="button"
+            className="linkbtn"
+            onClick={() => {
+              setItemId('');
+              setTitle('');
+            }}
+          >
+            Change
+          </button>
+        </div>
+      ) : (
+        <>
+          <input
+            id="need-title"
+            autoComplete="off"
+            value={title}
+            placeholder="Type to search your items, or write something new like Winter coats, any size"
+            onChange={(e) => setTitle(e.target.value)}
+          />
+          {matches.length > 0 && (
+            <ul className="picker-list" aria-label="Items you already have">
+              {matches.map((i) => (
+                <li key={i.id}>
+                  <button
+                    type="button"
+                    className="row click"
+                    onClick={() => {
+                      setItemId(i.id);
+                      setTitle('');
+                      if (!unit) setUnit(i.unit);
+                    }}
+                  >
+                    <span className="grow">
+                      <b>{i.name}</b>
+                      {variantText(i) && <small>{variantText(i)}</small>}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      )}
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10 }}>
         <div>
           <label htmlFor="need-qty">How many (optional)</label>

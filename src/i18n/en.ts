@@ -25,8 +25,11 @@ export const en = {
     create: 'Create organization',
   },
   home: {
-    greeting: (name: string) => (name ? `Good day, ${name}.` : 'Good day.'),
-    lead: 'Here is what is happening today.',
+    greeting: (name: string, hour: number = new Date().getHours()) => {
+      const part = hour < 5 ? 'Good evening' : hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+      return name ? `${part}, ${name}` : part;
+    },
+    lead: 'Here’s what is happening today.',
     comingSoon: 'This screen arrives in the next phase.',
   },
   signOut: 'Sign out',

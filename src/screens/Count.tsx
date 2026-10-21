@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { ago, fmtQty, getLastLocation, itemMode, parseQty, setLastLocation, useStock, variantText } from '../lib/stock';
+import { ago, fmtQty, getLastLocation, parseQty, setLastLocation, useStock, variantText } from '../lib/stock';
 import { friendlyError, rpc, type PostResult } from '../lib/post';
 import { useToast } from '../components/ui';
 
@@ -19,9 +19,7 @@ export function Count() {
   const requestId = useRef(crypto.randomUUID());
 
   const items = data.items
-    // Any item can be counted. Items that already have a count stay here even if their
-    // main way of tracking was later changed.
-    .filter((i) => itemMode(i, data.categories) === 'exact' || data.positions.some((p) => p.item_id === i.id))
+    // Any item can be counted.
     .map((i) => ({ item: i, pos: data.positions.find((p) => p.item_id === i.id && p.location_id === locationId) }))
     .sort((a, b) => Number(!!b.pos) - Number(!!a.pos) || a.item.name.localeCompare(b.item.name));
 

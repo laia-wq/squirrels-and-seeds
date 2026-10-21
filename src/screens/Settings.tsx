@@ -2,31 +2,49 @@ import { ChangeEvent, FormEvent, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { download, parseCsv, toCsv, toImportRows, type ImportRow } from '../lib/csv';
 import { friendlyError, rpc } from '../lib/post';
-import { fmtQty, levelLabels, modeLabels, useStock, variantText } from '../lib/stock';
+import { fmtQty, levelLabels, useStock, variantText } from '../lib/stock';
 import type { Capability } from '../lib/org';
-import type { Mode } from '../lib/types';
 import { AddCategory, AddLocation } from '../components/Catalog';
 import { useToast } from '../components/ui';
 
 export function Settings() {
+  const [setup, setSetup] = useState(false);
   return (
     <>
       <div className="head">
         <div>
           <h1>Settings</h1>
-          <p className="sub">Wording, rules and your list of categories. Nothing here deletes any history.</p>
+          <p className="sub">Reports and your data come first. Set-up options are below and rarely need changing.</p>
         </div>
       </div>
       <div className="grid">
-        <OrgSettings />
-        <Categories />
-        <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))' }}>
-          <AddLocation />
-          <AddCategory />
-        </div>
-        <ImportCard />
         <ImpactCard />
+        <ImportCard />
         <ExportCard />
+
+        <section className="card setup" aria-labelledby="setup-h">
+          <div className="setup-head">
+            <div>
+              <h2 id="setup-h">Set-up</h2>
+              <p className="sub" style={{ marginTop: 2 }}>
+                What is switched on, wording, categories and places. Usually done once. Nothing here deletes any history.
+              </p>
+            </div>
+            <button className="btn alt sm" aria-expanded={setup} aria-controls="setup-body" onClick={() => setSetup((s) => !s)}>
+              {setup ? 'Show less' : 'Show more'}
+            </button>
+          </div>
+          {setup && (
+            <div id="setup-body" className="grid" style={{ marginTop: 14 }}>
+              <OrgSettings />
+              <Categories />
+              <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))' }}>
+                <AddLocation />
+                <AddCategory />
+              </div>
+            </div>
+          )}
+        </section>
       </div>
     </>
   );
@@ -36,14 +54,13 @@ function OrgSettings() {
   const { org, refresh, reloadOrg } = useStock();
   const toast = useToast();
   const [label, setLabel] = useState(org.giveOutLabel);
-  const [noun, setNoun] = useState(org.recipientNoun);
   const [recheck, setRecheck] = useState('30');
   const [policy, setPolicy] = useState<'warn' | 'block'>('warn');
   const [caps, setCaps] = useState<Capability[]>(org.capabilities);
   const [hints, setHints] = useState<Record<string, string>>(org.levelHints);
   const [busy, setBusy] = useState(false);
 
-  const toggle =(c: Capability) => setCaps((cur) => (cur.includes(c) ? cur.filter((x) => x !== c) : [...cur, c]));
+  const toggle = (c: Capability) => setCaps((cur) => (cur.includes(c) ? cur.filter((x) => x !== c) : [...cur, c]));
 
   async function save(e: FormEvent) {
     e.preventDefault();
@@ -54,7 +71,6 @@ function OrgSettings() {
         settings: {
           capabilities: caps,
           give_out_label: label,
-          recipient_noun: noun,
           recheck_days_default: Number(recheck) || 30,
           checkout_policy: policy,
           level_hints: Object.fromEntries(Object.entries(hints).filter(([, v]) => v.trim() !== '')),
@@ -86,39 +102,40 @@ function OrgSettings() {
                   ? 'Needs: what would help most'
                   : c === 'drives'
                     ? 'Drives: promises, drop-off points and progress'
-                    : 'Supporters: who helped before, and reminders'}
+                    : 'Supporters: who helped before, contact details and reminders'}
           </label>
         ))}
         <p className="sub">Switching something off only hides it. Nothing is deleted.</p>
       </fieldset>
       <label htmlFor="s-label">What do you call handing things out?</label>
       <input id="s-label" value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Give out" />
-      <label htmlFor="s-noun">Who are things given to? (leave blank if it does not fit)</label>
-      <input id="s-noun" value={noun} onChange={(e) => setNoun(e.target.value)} placeholder="family" />
-      <fieldset style={{ border: 0, padding: 0, margin: '16px 0 0' }}>
-        <legend style={{ fontWeight: 600, fontSize: 13 }}>What do Low, Okay and Plenty mean here? (optional)</legend>
-        <p className="sub" style={{ margin: '2px 0 6px' }}>
-          Write it your way so everyone judges the same, for example “Low: less than a week’s worth”. It shows under the level buttons.
+
+      <fieldset style={{ border: 0, padding: 0, margin: '18px 0 0' }}>
+        <legend style={{ fontWeight: 600, fontSize: 13 }}>What do the levels mean for you?</legend>
+        <p className="sub" style={{ margin: '2px 0 8px', fontSize: 13 }}>
+          Everyone who judges a level sees these words under the buttons, so they judge the same way. Change them to suit.
         </p>
-        {(['out', 'low', 'okay', 'plenty'] as const).map((k) => (
-          <div key={k}>
-            <label htmlFor={`lh-${k}`}>{levelLabels[k]} means</label>
-            <input
-              id={`lh-${k}`}
-              value={hints[k] ?? ''}
-              placeholder={{ out: 'None left', low: 'Under a week of supply', okay: 'About a month', plenty: 'More than we can use soon' }[k]}
-              onChange={(e) => setHints((h) => ({ ...h, [k]: e.target.value }))}
-            />
-          </div>
-        ))}
+        <div className="hintgrid">
+          {(['out', 'low', 'okay', 'plenty'] as const).map((k) => (
+            <div key={k}>
+              <label htmlFor={`lh-${k}`}>{levelLabels[k]}</label>
+              <input id={`lh-${k}`} value={hints[k] ?? ''} onChange={(e) => setHints((h) => ({ ...h, [k]: e.target.value }))} />
+            </div>
+          ))}
+        </div>
       </fieldset>
-      <label htmlFor="s-recheck">Check things again after how many days?</label>
+
+      <label htmlFor="s-recheck">Call a count “old” after how many days?</label>
       <input id="s-recheck" inputMode="numeric" value={recheck} onChange={(e) => setRecheck(e.target.value)} />
-      <label htmlFor="s-policy">If someone gives out more than the records show</label>
+      <label htmlFor="s-policy">If a give-out is more than we have on record</label>
       <select id="s-policy" value={policy} onChange={(e) => setPolicy(e.target.value as 'warn' | 'block')}>
-        <option value="warn">Allow it, ask for a reason, and flag a recount (recommended)</option>
+        <option value="warn">Allow it, ask why, and flag the item for a recount (recommended)</option>
         <option value="block">Do not allow it</option>
       </select>
+      <p className="sub" style={{ fontSize: 13 }}>
+        This applies to everyone, not only volunteers. It usually means something was received but never written down. Allowing it keeps
+        the line moving, and the reason is saved so someone can recount later.
+      </p>
       <button className="btn" style={{ marginTop: 14 }} disabled={busy}>
         Save settings
       </button>
@@ -141,10 +158,10 @@ function Categories() {
   return (
     <div className="card">
       <h2>Categories</h2>
-      <p className="sub">The tracking mode here is the default for every item in the category. An item can still be set differently.</p>
+      <p className="sub">How long a count stays trusted can be set per category. Leave it blank to use the organization’s default.</p>
       <ul>
         {data.categories.map((c) => (
-          <li key={c.id} className="line" style={{ gridTemplateColumns: '1fr 1fr 110px' }}>
+          <li key={c.id} className="line" style={{ gridTemplateColumns: '1fr 140px' }}>
             <div>
               <b>{c.name}</b>
               <small style={{ display: 'block', color: 'var(--mute)' }}>
@@ -152,17 +169,7 @@ function Categories() {
               </small>
             </div>
             <div>
-              <label htmlFor={`cm-${c.id}`}>Tracking</label>
-              <select id={`cm-${c.id}`} value={c.default_mode} onChange={(e) => void update(c.id, { default_mode: e.target.value as Mode })}>
-                {(Object.keys(modeLabels) as Mode[]).map((m) => (
-                  <option key={m} value={m}>
-                    {modeLabels[m]}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label htmlFor={`cr-${c.id}`}>Check after (days)</label>
+              <label htmlFor={`cr-${c.id}`}>Count is old after (days)</label>
               <input
                 id={`cr-${c.id}`}
                 inputMode="numeric"

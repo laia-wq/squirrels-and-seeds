@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { fmtQty, itemMode, parseQty, useStock, variantText } from '../lib/stock';
+import { fmtQty, parseQty, useStock, variantText } from '../lib/stock';
 import { friendlyError, PostError, rpc, type PostResult } from '../lib/post';
 import { Modal, useToast } from '../components/ui';
 
@@ -15,7 +15,7 @@ export function Move() {
   const { org, data, refresh, go, params } = useStock();
   const toast = useToast();
   const stockLocs = data.locations.filter((l) => l.holds_stock);
-  const exactItems = data.items.filter((i) => itemMode(i, data.categories) === 'exact');
+  const exactItems = data.items;
 
   const [rows, setRows] = useState<Row[]>(() => {
     if (!params.itemId) return [];

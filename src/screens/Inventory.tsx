@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase';
-import { ago, fmtQty, hasManyPlaces, itemMode, levelLabels, modeLabels, useStock, variantText, worstStatus } from '../lib/stock';
+import { ago, fmtQty, hasManyPlaces, itemMode, levelLabels, useStock, variantText, worstStatus } from '../lib/stock';
 import { friendlyError, rpc } from '../lib/post';
-import type { Item, Level, Location, Mode, Txn } from '../lib/types';
+import type { Item, Level, Location, Txn } from '../lib/types';
 import { AddCategory, AddLocation } from '../components/Catalog';
 import { Drawer, LevelPill, Pill, StatusPill, useToast } from '../components/ui';
 
@@ -38,7 +38,7 @@ export function Inventory() {
   }, [data, q, cat, loc]);
 
   const needsSetup = data.locations.length === 0 || data.categories.length === 0;
-  const hasExact = data.items.some((i) => itemMode(i, data.categories) === 'exact');
+  const hasExact = data.items.length > 0;
   const manyPlaces = hasManyPlaces(data.locations);
 
   return (
@@ -47,7 +47,8 @@ export function Inventory() {
         <div>
           <h1>Inventory</h1>
           <p className="sub">
-            A solid outline is a real count. A dashed outline is an estimate or something not checked yet. Tap an item for details.
+            “Counted” means someone counted the shelf. “From records” means the number adds up what was received and given out.
+            Tap an item for details.
           </p>
         </div>
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
@@ -216,7 +217,6 @@ function ItemDrawer({ itemId, onClose }: { itemId: string; onClose: () => void }
   }, [itemId, data.positions]);
 
   if (!item) return null;
-  const mode = itemMode(item, data.categories);
   const positions = data.positions.filter((p) => p.item_id === itemId);
   const state = data.states.find((s) => s.item_id === itemId);
   const stockLocs = data.locations.filter((l) => l.holds_stock);
@@ -267,41 +267,6 @@ function ItemDrawer({ itemId, onClose }: { itemId: string; onClose: () => void }
         {` · counted in ${item.unit}`}
       </p>
 
-      {(mode === 'exact' || positions.length > 0) && (
-        <>
-          <h3>How many</h3>
-          <div className="card" style={{ margin: '10px 0 18px', padding: '6px 14px' }}>
-            {positions.length === 0 && <p className="sub">Not counted yet.</p>}
-            {positions.map((p) => (
-              <div key={p.location_id} className="row">
-                <div className="grow">
-                  <b>{manyPlaces ? locationName(data.locations, p.location_id) : 'In stock'}</b>
-                  <small>
-                    {p.counted_at ? `Counted ${ago(p.counted_at)}` : 'Never counted'}
-                    {p.status === 'recount_needed' && ' · give-outs went past the recorded amount'}
-                  </small>
-                </div>
-                <StatusPill status={p.status} />
-                <div className="qty">
-                  {fmtQty(p.balance)}
-                  <small>{p.unit}</small>
-                </div>
-              </div>
-            ))}
-            <div style={{ display: 'flex', gap: 10, padding: '12px 0 6px', flexWrap: 'wrap' }}>
-              <button className="btn alt sm" onClick={() => go('count', { itemId })}>
-                Count it
-              </button>
-              {manyPlaces && (
-                <button className="btn alt sm" onClick={() => go('move', { itemId })}>
-                  Move it
-                </button>
-              )}
-            </div>
-          </div>
-        </>
-      )}
-
       <>
         <h3>How full is it?</h3>
         <p className="sub" style={{ marginTop: 4 }}>
@@ -341,13 +306,45 @@ function ItemDrawer({ itemId, onClose }: { itemId: string; onClose: () => void }
         })}
       </>
 
+      {(
+        <>
+          <h3>How many</h3>
+          <div className="card" style={{ margin: '10px 0 18px', padding: '6px 14px' }}>
+            {positions.length === 0 && <p className="sub">No number recorded yet. Receive some, or do a stock check.</p>}
+            {positions.map((p) => (
+              <div key={p.location_id} className="row">
+                <div className="grow">
+                  <b>{manyPlaces ? locationName(data.locations, p.location_id) : 'In stock'}</b>
+                  <small>
+                    {p.counted_at ? `Shelf counted ${ago(p.counted_at)}` : 'Shelf not counted yet'}
+                    {p.status === 'recount_needed' && ' · give-outs went past the recorded amount'}
+                  </small>
+                </div>
+                <StatusPill status={p.status} />
+                <div className="qty">
+                  {fmtQty(p.balance)}
+                  <small>{p.unit}</small>
+                </div>
+              </div>
+            ))}
+            <div style={{ display: 'flex', gap: 10, padding: '12px 0 6px', flexWrap: 'wrap' }}>
+              <button className="btn alt sm" onClick={() => go('count', { itemId })}>
+                Count it
+              </button>
+              {manyPlaces && (
+                <button className="btn alt sm" onClick={() => go('move', { itemId })}>
+                  Move it
+                </button>
+              )}
+            </div>
+          </div>
+        </>
+      )}
+
+
       <NoteEditor itemId={itemId} locations={stockLocs} manyPlaces={manyPlaces} onSave={(locId, text) => observe(locId, 'where', text)} />
 
-      {mode === 'not_tracked' && <p className="notice">Donations of this item are recorded in the history only.</p>}
-
       {canEditCatalog && <MinimumEditor item={item} onSaved={onClose} />}
-
-      {canEditCatalog && <ModeEditor item={item} mode={mode} onSaved={onClose} />}
 
       {canEditCatalog && state?.state === 'short' && <PostNeed item={item} />}
 
@@ -423,47 +420,6 @@ function NoteEditor(props: {
           Save note
         </button>
       </form>
-    </>
-  );
-}
-
-function ModeEditor({ item, mode, onSaved }: { item: Item; mode: Mode; onSaved: () => void }) {
-  const { data, refresh } = useStock();
-  const toast = useToast();
-  const cat = data.categories.find((c) => c.id === item.category_id);
-  const [value, setValue] = useState<Mode>(mode);
-
-  async function save() {
-    const override = value === cat?.default_mode ? null : value;
-    const { error } = await supabase.from('items').update({ mode_override: override }).eq('id', item.id);
-    if (error) return toast('Could not change it. ' + error.message);
-    await refresh();
-    toast(value === 'exact' ? 'Saved. Do a stock check to start counting it.' : 'Saved. Counts and history are kept.');
-    onSaved();
-  }
-
-  return (
-    <>
-      <h3 style={{ marginTop: 18 }}>Main way to keep track</h3>
-      <p className="sub" style={{ marginTop: 4 }}>
-        This only chooses what is asked for first. Counts and levels you have already recorded are never hidden.
-      </p>
-      <label htmlFor="mode-sel" className="sr-only">
-        Tracking mode
-      </label>
-      <select id="mode-sel" value={value} onChange={(e) => setValue(e.target.value as Mode)}>
-        {(Object.keys(modeLabels) as Mode[]).map((m) => (
-          <option key={m} value={m}>
-            {modeLabels[m]}
-            {m === cat?.default_mode ? ' (category default)' : ''}
-          </option>
-        ))}
-      </select>
-      {value !== mode && (
-        <button className="btn alt sm" style={{ marginTop: 10 }} onClick={() => void save()}>
-          Change
-        </button>
-      )}
     </>
   );
 }

@@ -18,13 +18,14 @@ export function StatusPill({ status }: { status: PositionStatus }) {
     case 'stale':
       return (
         <Pill tone="low" dashed>
-          Check again
+          Count is old
         </Pill>
       );
     case 'not_verified':
+      // The number adds up what was received and given out. Nobody has counted the shelf.
       return (
         <Pill tone="low" dashed>
-          Not counted yet
+          From records
         </Pill>
       );
     case 'recount_needed':
@@ -72,7 +73,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     const id = next.current++;
     setItems((cur) => [...cur.slice(-2), { id, message, actionLabel: action?.label, onAction: action?.run }]);
     // Messages with an action (Undo) stay long enough to reach by keyboard, and can be dismissed.
-    window.setTimeout(() => setItems((cur) => cur.filter((t) => t.id !== id)), action ? 30000 : 6000);
+    // Long enough to read; Undo stays a little longer, and any message can be dismissed.
+    window.setTimeout(() => setItems((cur) => cur.filter((t) => t.id !== id)), action ? 12000 : 4000);
   }, []);
   return (
     <ToastCtx.Provider value={toast}>
@@ -92,15 +94,13 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                 {t.actionLabel}
               </button>
             )}
-            {t.actionLabel && (
-              <button
-                className="toast-action"
-                aria-label="Dismiss message"
-                onClick={() => setItems((cur) => cur.filter((x) => x.id !== t.id))}
-              >
-                ×
-              </button>
-            )}
+            <button
+              className="toast-action dismiss"
+              aria-label="Dismiss message"
+              onClick={() => setItems((cur) => cur.filter((x) => x.id !== t.id))}
+            >
+              ×
+            </button>
           </div>
         ))}
       </div>

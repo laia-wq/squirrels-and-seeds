@@ -117,7 +117,9 @@ export function PartyPicker(props: {
           )}
         </ul>
       )}
-      {!props.noContact && (
+      {/* Contact details are only offered when the Supporters feature is on, since that is where
+          they are used. A name alone is always enough. */}
+      {!props.noContact && org.capabilities.includes('supporters') && (
         <>
           <button type="button" className="linkbtn" style={{ marginTop: 8 }} aria-expanded={contact} onClick={() => setContact((c) => !c)}>
             {contact ? 'Hide contact details' : 'Add an email or phone (a name is not needed)'}
