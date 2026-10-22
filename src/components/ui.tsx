@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { Item, PositionStatus } from '../lib/types';
-import { variantText } from '../lib/stock';
+import type { Item, Position, PositionStatus } from '../lib/types';
+import { variantText, worstStatus } from '../lib/stock';
 
 // ---------------------------------------------------------------------------
 // Status pills. The words carry the meaning, never colour alone. A solid outline means a
@@ -11,26 +11,21 @@ export function Pill({ tone, dashed, children }: { tone: 'ok' | 'low' | 'out'; d
   return <span className={`pill p-${tone} ${dashed ? 'approx' : 'exact'}`}>{children}</span>;
 }
 
+// Most numbers come straight from what was received and given out, and that is normal, so
+// it gets no badge at all. A badge only appears when there is something worth knowing:
+// the shelf was counted, nothing is left, or the numbers look wrong.
 export function StatusPill({ status }: { status: PositionStatus }) {
-  switch (status) {
-    case 'fresh':
-      return <Pill tone="ok">Counted</Pill>;
-    case 'stale':
-      return (
-        <Pill tone="low" dashed>
-          Count is old
-        </Pill>
-      );
-    case 'not_verified':
-      // The number adds up what was received and given out. Nobody has counted the shelf.
-      return (
-        <Pill tone="low" dashed>
-          From records
-        </Pill>
-      );
-    case 'recount_needed':
-      return <Pill tone="out">Recount needed</Pill>;
-  }
+  if (status === 'fresh') return <Pill tone="ok">Counted</Pill>;
+  if (status === 'recount_needed') return <Pill tone="out">Recount needed</Pill>;
+  return null;
+}
+
+export function StockPill({ positions }: { positions: Position[] }) {
+  if (positions.length === 0) return null;
+  const total = positions.reduce((sum, p) => sum + p.balance, 0);
+  if (total < 0 || positions.some((p) => p.status === 'recount_needed')) return <Pill tone="out">Recount needed</Pill>;
+  if (total === 0) return <Pill tone="out">Out</Pill>;
+  return <StatusPill status={worstStatus(positions)} />;
 }
 
 // Levels are always dashed: an observation is never presented as a count.

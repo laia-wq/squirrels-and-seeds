@@ -5,6 +5,7 @@ import type { Txn } from '../lib/types';
 import { en } from '../i18n/en';
 import { Logo } from '../components/Logo';
 import { Pill } from '../components/ui';
+import { ItemDrawer } from './Inventory';
 
 const kindLabel: Record<Txn['kind'], string> = {
   receive: 'In',
@@ -18,6 +19,7 @@ const kindLabel: Record<Txn['kind'], string> = {
 export function Home() {
   const { org, data, go, refresh } = useStock();
   const [recent, setRecent] = useState<Txn[]>([]);
+  const [peek, setPeek] = useState<string | null>(null);
   const hasStock = org.capabilities.includes('stock');
   const hasGiveOut = hasStock && org.capabilities.includes('giveout');
   const hasNeeds = org.capabilities.includes('needs');
@@ -38,7 +40,7 @@ export function Home() {
   }, [data.positions, data.levels]);
 
   const tracked = data.states.filter((s) => s.state !== 'untracked');
-  const attention = tracked.filter((s) => s.state === 'check' || s.state === 'unknown');
+  const attention = tracked.filter((s) => s.state === 'check');
   const fine = tracked.filter((s) => s.state === 'ok');
   const short = tracked.filter((s) => s.state === 'short');
 
@@ -95,7 +97,7 @@ export function Home() {
           </div>
           <div className="card stat">
             <b style={{ color: attention.length ? 'var(--berry)' : 'inherit' }}>{attention.length}</b>
-            <span>not counted or checked lately</span>
+            <span>need a recount</span>
           </div>
           <div className="card stat">
             <b style={{ color: short.length ? 'var(--berry)' : 'inherit' }}>{short.length}</b>
@@ -172,7 +174,7 @@ export function Home() {
                   <ul>
                     {short.slice(0, 4).map((s) => (
                       <li key={s.item_id}>
-                        <button className="row click" onClick={() => go('inventory', { itemId: s.item_id })}>
+                        <button className="row click" onClick={() => setPeek(s.item_id)}>
                           <div className="grow">
                             <b>{s.name}</b>
                             {itemOf(s.item_id) && variantText(itemOf(s.item_id)!) && <small>{variantText(itemOf(s.item_id)!)}</small>}
@@ -193,15 +195,15 @@ export function Home() {
                 <>
                   <h3 style={{ marginTop: 14 }}>Worth a recount</h3>
                   <p className="sub" style={{ marginTop: 2 }}>
-                    The number may be out of date, or there is none yet.
+                    Something does not add up. A quick count will settle it.
                   </p>
                   <ul>
                     {attention.slice(0, 5).map((s) => (
                       <li key={s.item_id}>
-                        <button className="row click" onClick={() => go('inventory', { itemId: s.item_id })}>
+                        <button className="row click" onClick={() => setPeek(s.item_id)}>
                           <div className="grow">
                             <b>{s.name}</b>
-                            <small>{s.exact_total === null && !s.lowest_level ? 'nothing recorded yet' : 'last check is old'}</small>
+                            <small>{s.exact_total !== null && s.exact_total <= 0 ? 'more went out than was recorded' : 'the numbers look off, or a level is old'}</small>
                           </div>
                         </button>
                       </li>
@@ -226,7 +228,14 @@ export function Home() {
           </div>
         </div>
         <div className="card">
-          <h2>Recent activity</h2>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+            <h2>Recent activity</h2>
+            {isStaff && hasStock && (
+              <button className="linkbtn" onClick={() => go('history')}>
+                See all history
+              </button>
+            )}
+          </div>
           {recent.length === 0 && <p className="sub">Nothing recorded yet.</p>}
           <ul>
             {recent.map((t) => (
@@ -242,6 +251,7 @@ export function Home() {
           </ul>
         </div>
       </div>
+      {peek && <ItemDrawer itemId={peek} onClose={() => setPeek(null)} />}
     </>
   );
 }

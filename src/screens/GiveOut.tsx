@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
-import { fmtQty, hasManyPlaces, parseQty, useStock, variantText } from '../lib/stock';
+import { fmtQty, hasManyPlaces, isWeightUnit, parseQty, useStock, variantText } from '../lib/stock';
 import { friendlyError, PostError, rpc, type PostResult } from '../lib/post';
-import { LevelPill, Modal, StatusPill, useToast } from '../components/ui';
+import { LevelPill, Modal, StockPill, useToast } from '../components/ui';
 
 const keyOf = (itemId: string, locationId: string) => `${itemId}|${locationId}`;
 
@@ -60,6 +60,14 @@ export function GiveOut() {
 
   function add(itemId: string, locationId: string) {
     const key = keyOf(itemId, locationId);
+    const unit = data.items.find((i) => i.id === itemId)?.unit ?? '';
+    if (isWeightUnit(unit) && cart[key] === undefined) {
+      // By weight, "one" would mean one pound, which is almost never what was handed over.
+      // Start empty and ask for the real amount.
+      setCart((cur) => ({ ...cur, [key]: '' }));
+      window.setTimeout(() => document.getElementById(`gq-${key}`)?.focus(), 60);
+      return;
+    }
     setCart((cur) => ({ ...cur, [key]: String((parseQty(cur[key] ?? '0') ?? 0) + 1) }));
   }
 
@@ -156,7 +164,7 @@ export function GiveOut() {
                     <span className="tile-foot">
                       {pos ? (
                         <>
-                          {pos.balance > 0 ? <StatusPill status={pos.status} /> : <span className="pill p-out exact">Check the shelf</span>}
+                          <StockPill positions={[pos]} />
                           <b className="tile-qty">
                             {fmtQty(pos.balance)} {pos.unit}
                           </b>
@@ -190,7 +198,8 @@ export function GiveOut() {
                     <small>
                       {[variantText(l.item!), locName(l.locationId)].filter(Boolean).join(' · ')}
                     </small>
-                    {!l.exact && <small>No stock is recorded for this, so it is noted in the history only.</small>}
+                    {isWeightUnit(l.item!.unit) && <small>Sold by weight: type how many {l.item!.unit} you are handing over.</small>}
+                    {!l.exact &&<small>No stock is recorded for this, so it is noted in the history only.</small>}
                     {l.exact && (l.n ?? 0) > (l.pos?.balance ?? 0) && (
                       <span className="warn">Records show {fmtQty(l.pos?.balance ?? 0)}. You will be asked why.</span>
                     )}
@@ -212,6 +221,7 @@ export function GiveOut() {
                     <button aria-label={`One more ${l.item!.name}`} onClick={() => setCart((c) => step(c, l.key, 1))}>
                       +
                     </button>
+                    <span className="unit-tag">{l.item!.unit}</span>
                   </div>
                 </li>
               ))}

@@ -7,6 +7,7 @@ export const en = {
     inventory: 'Inventory',
     receive: 'Receive',
     needs: 'Needs & drives',
+    history: 'History',
     supporters: 'Supporters',
     team: 'Team',
     settings: 'Settings',

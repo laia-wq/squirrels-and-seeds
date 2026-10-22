@@ -4,14 +4,16 @@ import { ago, fmtQty, useStock, variantText } from '../lib/stock';
 import type { ItemState, Need } from '../lib/types';
 import { LevelPill, Pill, useToast } from '../components/ui';
 import { ShareNeeds } from '../components/ShareNeeds';
+import { ItemDrawer } from './Inventory';
 
 // Needs come from two places that are never merged into one number:
 //   * derived: items whose fresh count or level says they are short
 //   * posted: needs staff wrote down, which can exist with no stock record at all
 export function Needs() {
-  const { data, canEditCatalog, refresh, go } = useStock();
+  const { data, canEditCatalog, refresh } = useStock();
   const toast = useToast();
   const [adding, setAdding] = useState(false);
+  const [peek, setPeek] = useState<string | null>(null);
 
   const short = data.states.filter((s) => s.state === 'short');
   const check = data.states.filter((s) => s.state === 'check');
@@ -60,7 +62,7 @@ export function Needs() {
           <ul>
             {short.map((s) => (
               <li key={s.item_id}>
-                <button className="row click" onClick={() => go('inventory', { itemId: s.item_id })}>
+                <button className="row click" onClick={() => setPeek(s.item_id)}>
                   <span className="grow">
                     <b>{s.name}</b>
                     {itemFor(s.item_id) && variantText(itemFor(s.item_id)!) && <small>{variantText(itemFor(s.item_id)!)}</small>}
@@ -79,7 +81,7 @@ export function Needs() {
               <ul>
                 {check.slice(0, 8).map((s) => (
                   <li key={s.item_id}>
-                    <button className="row click" onClick={() => go('inventory', { itemId: s.item_id })}>
+                    <button className="row click" onClick={() => setPeek(s.item_id)}>
                       <span className="grow">{s.name}</span>
                       <Pill tone="low" dashed>
                         Check again
@@ -153,6 +155,7 @@ export function Needs() {
           <ShareNeeds />
         </div>
       )}
+      {peek && <ItemDrawer itemId={peek} onClose={() => setPeek(null)} />}
     </>
   );
 }

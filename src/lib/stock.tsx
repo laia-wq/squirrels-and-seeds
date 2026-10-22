@@ -19,7 +19,7 @@ import type {
   PositionStatus,
 } from './types';
 
-export type ViewKey = 'home' | 'inventory' | 'receive' | 'give' | 'move' | 'count' | 'needs' | 'supporters' | 'team' | 'settings';
+export type ViewKey = 'home' | 'inventory' | 'receive' | 'give' | 'move' | 'count' | 'needs' | 'history' | 'supporters' | 'team' | 'settings';
 export interface NavParams {
   itemId?: string;
   locationId?: string;
@@ -175,6 +175,10 @@ export function storagePlaces(locations: Location[]): Location[] {
   return locations.filter((l) => l.holds_stock);
 }
 export const hasManyPlaces = (locations: Location[]) => storagePlaces(locations).length > 1;
+
+// Things measured by weight are given out by typing the weight, not by tapping "one more".
+export const isWeightUnit = (unit: string) =>
+  /^(lb|lbs|pound|pounds|kg|kgs|kilo|kilos|kilogram|kilograms|g|gram|grams|oz|ounce|ounces)\.?$/i.test(unit.trim());
 
 export function variantText(item: Item): string {
   return Object.values(item.attributes ?? {})

@@ -150,8 +150,8 @@ select is((select state from public.item_state where item_id = 'e0000000-0000-00
 -- Exact item: 5 counted against a minimum of 10 and a target of 20.
 select public.post_receive('b0000000-0000-0000-0000-00000000000a', gen_random_uuid(),
   '[{"item_id":"e0000000-0000-0000-0000-00000000000a","quantity":5,"location_id":"c0000000-0000-0000-0000-00000000000a"}]');
-select is((select state from public.item_state where item_id = 'e0000000-0000-0000-0000-00000000000a'), 'check',
-  'received but never counted stock is not trusted as a shortage');
+select is((select state from public.item_state where item_id = 'e0000000-0000-0000-0000-00000000000a'), 'short',
+  'received but never counted stock is trusted from the records, so a goal still works');
 select public.post_count('b0000000-0000-0000-0000-00000000000a', gen_random_uuid(), 'c0000000-0000-0000-0000-00000000000a',
   '[{"item_id":"e0000000-0000-0000-0000-00000000000a","counted_quantity":5}]');
 select is((select state from public.item_state where item_id = 'e0000000-0000-0000-0000-00000000000a'), 'short',

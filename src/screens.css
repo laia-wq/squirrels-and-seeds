@@ -47,6 +47,7 @@ ul { list-style: none; padding: 0; margin: 0; }
 .line-actions { display: flex; gap: 14px; flex-wrap: wrap; align-items: end; margin-top: 6px; }
 .own-donor { flex: 1; min-width: 200px; }
 .contact-box { margin-top: 8px; padding: 10px 12px; border-radius: 12px; background: var(--sagel); }
+.unit-tag { align-self: center; color: var(--mute); font-size: 13px; font-weight: 600; padding-left: 4px; }
 .tile { min-width: 0; overflow-wrap: anywhere; }
 .tile-foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px; }
 .tile-qty { font-size: 14px; white-space: nowrap; }
@@ -77,6 +78,7 @@ ul { list-style: none; padding: 0; margin: 0; }
 .team-line { grid-template-columns: minmax(0, 1fr) 150px; }
 @media (max-width: 480px) { .team-line { grid-template-columns: minmax(0, 1fr); } }
 .linkbtn { color: var(--forest); font-weight: 700; text-decoration: none; min-height: 40px; padding: 0 12px; border-radius: 99px; background: transparent; transition: background 0.12s; }
+.btn.danger-btn { color: var(--berry); border-color: var(--berry); }
 .linkbtn:hover { background: var(--sagel); }
 .linkbtn.danger { color: var(--berry); font-weight: 600; }
 .linkbtn.danger:hover { background: var(--berryl); }

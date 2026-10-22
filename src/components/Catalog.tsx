@@ -93,7 +93,7 @@ export function AddCategory() {
       <input id="cat-name" required value={name} onChange={(e) => setName(e.target.value)} />
       <label htmlFor="cat-unit">Usual unit (for example packages or cans)</label>
       <input id="cat-unit" value={unit} onChange={(e) => setUnit(e.target.value)} />
-      <button className="btn" disabled={busy || !name.trim()}>
+      <button className="btn" style={{ marginTop: 14 }} disabled={busy || !name.trim()}>
         Add category
       </button>
     </form>

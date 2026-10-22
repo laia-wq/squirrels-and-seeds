@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase';
-import { ago, fmtQty, hasManyPlaces, itemMode, levelLabels, useStock, variantText, worstStatus } from '../lib/stock';
+import { ago, fmtQty, hasManyPlaces, itemMode, levelLabels, useStock, variantText } from '../lib/stock';
 import { friendlyError, rpc } from '../lib/post';
 import type { Item, Level, Location, Txn } from '../lib/types';
 import { AddCategory, AddLocation } from '../components/Catalog';
-import { Drawer, LevelPill, Pill, StatusPill, useToast } from '../components/ui';
+import { Drawer, LevelPill, Modal, Pill, StockPill, useToast } from '../components/ui';
 
 export function Inventory() {
   const { data, go, canEditCatalog, params } = useStock();
@@ -34,7 +34,9 @@ export function Inventory() {
         if (!hay.includes(s)) return false;
         if (loc === 'all') return true;
         return r.positions.length > 0 || r.levels.length > 0 || r.notes.length > 0;
-      });
+      })
+      // Items with nothing left stay on the list but sink to the bottom.
+      .sort((a, b) => Number(isOut(a.positions)) - Number(isOut(b.positions)) || a.item.name.localeCompare(b.item.name));
   }, [data, q, cat, loc]);
 
   const needsSetup = data.locations.length === 0 || data.categories.length === 0;
@@ -164,7 +166,7 @@ export function Inventory() {
                     </small>
                   </div>
                   {item.minimum !== null && positions.length > 0 && total <= item.minimum && <Pill tone="low">Low</Pill>}
-                  {positions.length > 0 && <StatusPill status={worstStatus(positions)} />}
+                  <StockPill positions={positions} />
                   {lowestLevel ? (
                     <LevelPill level={lowestLevel} stale={stale && positions.length === 0} />
                   ) : (
@@ -186,6 +188,8 @@ export function Inventory() {
   );
 }
 
+const isOut = (positions: { balance: number }[]) => positions.length > 0 && positions.reduce((s, p) => s + p.balance, 0) <= 0;
+
 function categoryName(categories: { id: string; name: string }[], item: Item) {
   return categories.find((c) => c.id === item.category_id)?.name ?? '';
 }
@@ -193,12 +197,13 @@ function locationName(locations: Location[], id: string | null) {
   return locations.find((l) => l.id === id)?.name ?? 'a restricted place';
 }
 
-function ItemDrawer({ itemId, onClose }: { itemId: string; onClose: () => void }) {
+export function ItemDrawer({ itemId, onClose }: { itemId: string; onClose: () => void }) {
   const { data, go, refresh, org, canEditCatalog } = useStock();
   const toast = useToast();
   const manyPlaces = hasManyPlaces(data.locations);
   const item = data.items.find((i) => i.id === itemId);
   const [history, setHistory] = useState<Txn[] | null>(null);
+  const [removing, setRemoving] = useState(false);
 
   async function loadHistory() {
     const { data: rows } = await supabase
@@ -235,6 +240,15 @@ function ItemDrawer({ itemId, onClose }: { itemId: string; onClose: () => void }
     } catch (e) {
       toast(friendlyError(e));
     }
+  }
+
+  async function remove() {
+    const { error } = await supabase.from('items').update({ archived_at: new Date().toISOString() }).eq('id', itemId);
+    if (error) return toast('Could not delete it. ' + error.message);
+    setRemoving(false);
+    await refresh();
+    toast(`${item?.name ?? 'Item'} was removed. Its history is kept.`);
+    onClose();
   }
 
   async function observe(locationId: string, kind: 'level' | 'where', value: string) {
@@ -320,7 +334,7 @@ function ItemDrawer({ itemId, onClose }: { itemId: string; onClose: () => void }
                     {p.status === 'recount_needed' && ' · give-outs went past the recorded amount'}
                   </small>
                 </div>
-                <StatusPill status={p.status} />
+                <StockPill positions={[p]} />
                 <div className="qty">
                   {fmtQty(p.balance)}
                   <small>{p.unit}</small>
@@ -370,6 +384,34 @@ function ItemDrawer({ itemId, onClose }: { itemId: string; onClose: () => void }
           )}
         </div>
       ))}
+
+      {canEditCatalog && (
+        <div style={{ marginTop: 28, paddingTop: 16, borderTop: '1px solid var(--line)' }}>
+          <button className="btn alt sm danger-btn" onClick={() => setRemoving(true)}>
+            Delete this item
+          </button>
+          <p className="sub" style={{ fontSize: 13 }}>
+            Removes it from the inventory. Everything that was ever recorded for it stays in the history and reports.
+          </p>
+        </div>
+      )}
+      {removing && (
+        <Modal title={`Delete ${item.name}?`} onClose={() => setRemoving(false)}>
+          <p>
+            It will leave the inventory and the give-out screen.
+            {positions.some((p) => p.balance > 0) ? ' It still shows stock on record, so only delete it if that is no longer true.' : ''} Past
+            donations and give-outs stay in the history, so your totals do not change.
+          </p>
+          <div style={{ display: 'flex', gap: 10, marginTop: 14 }}>
+            <button className="btn" onClick={() => void remove()}>
+              Delete item
+            </button>
+            <button className="btn alt" onClick={() => setRemoving(false)}>
+              Keep it
+            </button>
+          </div>
+        </Modal>
+      )}
     </Drawer>
   );
 }

@@ -103,7 +103,7 @@ table.plain tbody th { font-weight: 700; }
 .brand-org::after { content: ''; display: block; width: 28px; height: 3px; border-radius: 3px; background: var(--seed); margin-top: 7px; }
 .brand-app { font: 700 10.5px Figtree, system-ui, sans-serif; color: #b9c9ae; letter-spacing: 0.14em; text-transform: uppercase; margin-top: 4px; }
 .setup { background: transparent; border-style: dashed; box-shadow: none; }
-.setup-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.setup-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
 .hintgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 4px 12px; }
 .hintgrid label { font-size: 12px; margin-top: 6px; }
 .hintgrid input { min-height: 40px; padding: 8px 12px; font-size: 14px; }

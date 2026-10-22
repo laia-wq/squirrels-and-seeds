@@ -2,10 +2,11 @@ import { ChangeEvent, FormEvent, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { download, parseCsv, toCsv, toImportRows, type ImportRow } from '../lib/csv';
 import { friendlyError, rpc } from '../lib/post';
-import { fmtQty, levelLabels, useStock, variantText } from '../lib/stock';
+import { levelLabels, useStock, variantText } from '../lib/stock';
 import type { Capability } from '../lib/org';
 import { AddCategory, AddLocation } from '../components/Catalog';
 import { useToast } from '../components/ui';
+import { rangeStart, type RangeKey } from '../lib/range';
 
 export function Settings() {
   const [setup, setSetup] = useState(false);
@@ -18,7 +19,6 @@ export function Settings() {
         </div>
       </div>
       <div className="grid">
-        <ImpactCard />
         <ImportCard />
         <ExportCard />
 
@@ -174,7 +174,7 @@ function Categories() {
                 id={`cr-${c.id}`}
                 inputMode="numeric"
                 defaultValue={c.recheck_days ?? ''}
-                placeholder="default"
+                placeholder="Org default"
                 onBlur={(e) => {
                   const v = e.target.value.trim() === '' ? null : Number(e.target.value);
                   if (v === c.recheck_days) return;
@@ -290,136 +290,7 @@ function ImportCard() {
   );
 }
 
-// Totals only: what came in and what went out, by category and unit. It never lists
-// donors, references, notes or anything that could point to a person or household.
-// Different units are never added together.
-function ImpactCard() {
-  const { data, org } = useStock();
-  const toast = useToast();
-  const [range, setRange] = useState<RangeKey>('year');
-  const [busy, setBusy] = useState(false);
-  const [rows, setRows] = useState<{ category: string; unit: string; inQty: number; outQty: number }[] | null>(null);
-
-  async function build() {
-    setBusy(true);
-    try {
-      const start = rangeStart(range);
-      const totals = new Map<string, { category: string; unit: string; inQty: number; outQty: number }>();
-      const reversed = new Set<string>();
-      const found: { id: string; kind: string; lines: { item_id: string | null; category_id: string | null; quantity: number | null; unit: string | null }[] }[] = [];
-      for (let offset = 0; ; offset += 1000) {
-        let q = supabase
-          .from('transactions')
-          .select('id, kind, reverses_id, transaction_lines(item_id, category_id, quantity, unit)')
-          .eq('organization_id', org.organizationId)
-          .in('kind', ['receive', 'give', 'correct'])
-          .order('created_at', { ascending: false })
-          .range(offset, offset + 999);
-        if (start) q = q.gte('created_at', start.toISOString());
-        const { data: page, error } = await q;
-        if (error) throw error;
-        for (const t of page ?? []) {
-          const row = t as unknown as { id: string; kind: string; reverses_id: string | null; transaction_lines: (typeof found)[number]['lines'] };
-          if (row.reverses_id) reversed.add(row.reverses_id);
-          else found.push({ id: row.id, kind: row.kind, lines: row.transaction_lines });
-        }
-        if ((page ?? []).length < 1000) break;
-      }
-      for (const t of found) {
-        if (reversed.has(t.id)) continue;
-        for (const l of t.lines) {
-          if (l.quantity === null || !l.unit) continue;
-          const item = data.items.find((i) => i.id === l.item_id);
-          const catId = item?.category_id ?? l.category_id;
-          const category = data.categories.find((c) => c.id === catId)?.name ?? 'Not sorted yet';
-          const key = `${category}|${l.unit}`;
-          const cur = totals.get(key) ?? { category, unit: l.unit, inQty: 0, outQty: 0 };
-          if (t.kind === 'receive') cur.inQty += l.quantity;
-          else cur.outQty += l.quantity;
-          totals.set(key, cur);
-        }
-      }
-      setRows([...totals.values()].sort((a, b) => a.category.localeCompare(b.category)));
-    } catch (e) {
-      toast('Could not build the summary. ' + friendlyError(e));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  const label = { today: 'today', week: 'this week', month: 'this month', year: 'this year', custom: '', all: 'since the start' }[range];
-  const text = rows
-    ? `${org.organizationName}: ${label}\n` +
-      rows
-        .map((r) => `${r.category}: ${fmtQty(r.inQty)} ${r.unit} received, ${fmtQty(r.outQty)} ${r.unit} given out`)
-        .join('\n')
-    : '';
-
-  return (
-    <div className="card">
-      <h2>Impact summary</h2>
-      <p className="sub">
-        Totals for a report or a thank-you. It shows only amounts by category: no donor names, no references, nothing about the people
-        you serve. Counts in different units (cans, pounds) are listed separately and never added together.
-      </p>
-      <label htmlFor="im-range">Which period?</label>
-      <select id="im-range" value={range} onChange={(e) => { setRange(e.target.value as RangeKey); setRows(null); }}>
-        <option value="month">This month</option>
-        <option value="year">This year</option>
-        <option value="all">Everything, from the start</option>
-      </select>
-      <button className="btn" style={{ marginTop: 12 }} disabled={busy} onClick={() => void build()}>
-        {busy ? 'Working…' : 'Build summary'}
-      </button>
-      {rows && (
-        <>
-          {rows.length === 0 ? (
-            <p className="sub">Nothing with a quantity was recorded in this period.</p>
-          ) : (
-            <table className="plain">
-              <caption className="sr-only">Received and given out by category</caption>
-              <thead>
-                <tr>
-                  <th scope="col">Category</th>
-                  <th scope="col">Received</th>
-                  <th scope="col">Given out</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((r) => (
-                  <tr key={`${r.category}|${r.unit}`}>
-                    <th scope="row">{r.category}</th>
-                    <td>
-                      {fmtQty(r.inQty)} {r.unit}
-                    </td>
-                    <td>
-                      {fmtQty(r.outQty)} {r.unit}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-          {rows.length > 0 && (
-            <button
-              className="btn alt sm"
-              onClick={() => {
-                void navigator.clipboard.writeText(text).then(
-                  () => toast('Copied.'),
-                  () => toast('Could not copy.'),
-                );
-              }}
-            >
-              Copy as text
-            </button>
-          )}
-        </>
-      )}
-    </div>
-  );
-}
 type Cell = string | number | null;
-type RangeKey = 'today' | 'week' | 'month' | 'year' | 'custom' | 'all';
 type WhatKey = 'stock' | 'activity' | 'needs';
 
 const kindWords: Record<string, string> = {
@@ -430,16 +301,6 @@ const kindWords: Record<string, string> = {
   correct: 'Undone',
   assemble: 'Made',
 };
-
-function rangeStart(range: RangeKey): Date | null {
-  const d = new Date();
-  d.setHours(0, 0, 0, 0);
-  if (range === 'week') d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); // Monday
-  else if (range === 'month') d.setDate(1);
-  else if (range === 'year') d.setMonth(0, 1);
-  else if (range !== 'today') return null;
-  return d;
-}
 
 function ExportCard() {
   const { data, org } = useStock();

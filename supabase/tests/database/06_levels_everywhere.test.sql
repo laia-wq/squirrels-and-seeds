@@ -120,9 +120,15 @@ select is((select state from public.item_state where item_id = 'e0000000-0000-00
 select is((select exact_total from public.item_state where item_id = 'e0000000-0000-0000-0000-00000000000a'), 30::numeric,
   'and the count is still reported as it was, never replaced by the level');
 
+-- Negative or over-given stock is the thing that gets flagged.
+select public.post_give('b0000000-0000-0000-0000-00000000000a', gen_random_uuid(),
+  '[{"item_id":"e0000000-0000-0000-0000-0000000000a2","quantity":4,"location_id":"c0000000-0000-0000-0000-00000000000a","override_reason":"found more on the shelf"}]');
+select is((select state from public.item_state where item_id = 'e0000000-0000-0000-0000-0000000000a2'), 'check',
+  'giving out more than the records show flags the item for a recount');
+
 -- A stale count plus a fresh Okay level: the fresh evidence of "fine" stands.
-select is((select state from public.item_state where item_id = 'e0000000-0000-0000-0000-0000000000a3'), 'check',
-  'a stale count alone means check the shelf');
+select is((select state from public.item_state where item_id = 'e0000000-0000-0000-0000-0000000000a3'), 'ok',
+  'an old count alone raises no flag: the recorded number is still trusted');
 select public.post_observation('b0000000-0000-0000-0000-00000000000a', gen_random_uuid(),
   '[{"item_id":"e0000000-0000-0000-0000-0000000000a3","location_id":"c0000000-0000-0000-0000-00000000000a","kind":"level","level":"okay"}]');
 select is((select state from public.item_state where item_id = 'e0000000-0000-0000-0000-0000000000a3'), 'ok',
