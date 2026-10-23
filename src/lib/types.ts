@@ -26,6 +26,8 @@ export interface Item {
   mode_override: Mode | null;
   is_kit: boolean;
   minimum: number | null;
+  // For items counted by weight: how much one piece weighs, so give-outs can be entered in pieces.
+  piece_weight: number | null;
 }
 
 export type PositionStatus = 'not_verified' | 'recount_needed' | 'stale' | 'fresh';
@@ -62,6 +64,8 @@ export interface ItemState {
   last_observed_at: string | null;
   state: ItemStateName;
   shortfall: number | null;
+  // Something was received or given out with no number since the last count.
+  unknown_amount: boolean;
 }
 
 export interface ItemLevel {

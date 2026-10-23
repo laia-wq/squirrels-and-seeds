@@ -52,16 +52,21 @@ export function GiveOut() {
       const [itemId, locationId] = key.split('|');
       const pos = data.positions.find((p) => p.item_id === itemId && p.location_id === locationId);
       const item = data.items.find((i) => i.id === itemId);
-      return { key, itemId, locationId, qty, n: parseQty(qty), pos, item, exact: Boolean(locationId) };
+      // Things sold by weight with a known piece weight are handed out in pieces and converted.
+      const piece = item && isWeightUnit(item.unit) && item.piece_weight ? item.piece_weight : null;
+      const n = parseQty(qty);
+      const amount = n === null ? null : piece ? Math.round(n * piece * 1000) / 1000 : n;
+      return { key, itemId, locationId, qty, n, piece, amount, pos, item, exact: Boolean(locationId) };
     })
     .filter((l) => l.item);
-  const complete = cartLines.length > 0 && cartLines.every((l) => (l.n ?? 0) > 0);
-  const overLines = cartLines.filter((l) => l.exact && (l.n ?? 0) > (l.pos?.balance ?? 0));
+  const complete = cartLines.length > 0 && cartLines.every((l) => (l.amount ?? 0) > 0);
+  const overLines = cartLines.filter((l) => l.exact && (l.amount ?? 0) > (l.pos?.balance ?? 0));
 
   function add(itemId: string, locationId: string) {
     const key = keyOf(itemId, locationId);
     const unit = data.items.find((i) => i.id === itemId)?.unit ?? '';
-    if (isWeightUnit(unit) && cart[key] === undefined) {
+    const item = data.items.find((i) => i.id === itemId);
+    if (isWeightUnit(unit) && !item?.piece_weight && cart[key] === undefined) {
       // By weight, "one" would mean one pound, which is almost never what was handed over.
       // Start empty and ask for the real amount.
       setCart((cur) => ({ ...cur, [key]: '' }));
@@ -77,8 +82,8 @@ export function GiveOut() {
     const lines = cartLines.map((l) => ({
       item_id: l.itemId,
       location_id: l.locationId || null,
-      quantity: l.n,
-      override_reason: withReason && l.exact && (l.n ?? 0) > (l.pos?.balance ?? 0) ? withReason : null,
+      quantity: l.amount,
+      override_reason: withReason && l.exact && (l.amount ?? 0) > (l.pos?.balance ?? 0) ? withReason : null,
     }));
     try {
       const res = await rpc<PostResult>('post_give', {
@@ -198,9 +203,14 @@ export function GiveOut() {
                     <small>
                       {[variantText(l.item!), locName(l.locationId)].filter(Boolean).join(' · ')}
                     </small>
-                    {isWeightUnit(l.item!.unit) && <small>Sold by weight: type how many {l.item!.unit} you are handing over.</small>}
-                    {!l.exact &&<small>No stock is recorded for this, so it is noted in the history only.</small>}
-                    {l.exact && (l.n ?? 0) > (l.pos?.balance ?? 0) && (
+                    {isWeightUnit(l.item!.unit) && !l.piece && <small>Sold by weight: type how many {l.item!.unit} you are handing over</small>}
+                    {l.piece && l.amount !== null && (
+                      <small>
+                        {fmtQty(l.amount)} {l.item!.unit} in all, at {fmtQty(l.piece)} {l.item!.unit} each
+                      </small>
+                    )}
+                    {!l.exact &&<small>No stock is recorded for this, so it is noted in the history only</small>}
+                    {l.exact && (l.amount ?? 0) > (l.pos?.balance ?? 0) && (
                       <span className="warn">Records show {fmtQty(l.pos?.balance ?? 0)}. You will be asked why.</span>
                     )}
                   </div>
@@ -221,7 +231,7 @@ export function GiveOut() {
                     <button aria-label={`One more ${l.item!.name}`} onClick={() => setCart((c) => step(c, l.key, 1))}>
                       +
                     </button>
-                    <span className="unit-tag">{l.item!.unit}</span>
+                    <span className="unit-tag">{l.piece ? 'pieces' : l.item!.unit}</span>
                   </div>
                 </li>
               ))}
@@ -229,7 +239,7 @@ export function GiveOut() {
           )}
           <label htmlFor="give-ref">Reference (optional, such as a case number)</label>
           <input id="give-ref" value={reference} onChange={(e) => setReference(e.target.value)} />
-          <p className="sub">Please do not enter names or personal details.</p>
+          <p className="sub">Please do not enter names or personal details</p>
           {error && (
             <p className="notice error" role="alert">
               {error}

@@ -16,6 +16,7 @@ interface Line {
   itemId: string;
   qty: string;
   locationId: string;
+  unknown: boolean;
   description: string;
   unit: string;
   categoryId: string;
@@ -74,6 +75,7 @@ export function Receive() {
         itemId: item.id,
         qty,
         locationId: defaultLoc(),
+        unknown: false,
         description: '',
         unit: item.unit,
         categoryId: '',
@@ -99,6 +101,7 @@ export function Receive() {
           itemId: '',
           qty: bagQty,
           locationId: '',
+          unknown: false,
           description: name,
           unit: bagUnit.trim(),
           categoryId: bagCat,
@@ -121,7 +124,7 @@ export function Receive() {
       const { data: created, error: err } = await supabase
         .from('items')
         .insert({ organization_id: org.organizationId, category_id: categoryId, name, unit, attributes: { variant: 'Mixed' } })
-        .select('id,category_id,name,attributes,unit,mode_override,is_kit,minimum')
+        .select('id,category_id,name,attributes,unit,mode_override,is_kit,minimum,piece_weight')
         .single();
       if (err || !created) return setError('Could not add it. ' + (err?.message ?? ''));
       item = created as Item;
@@ -132,11 +135,13 @@ export function Receive() {
     setBagQty('');
   }
 
-  // A line is ready unless a number is given that is not above zero, or the number has no unit.
-  // No number at all is fine: it is recorded in the history and the count is left alone.
+  // Every line needs a number. When it really is not known, say so: the item is then flagged for a
+  // count instead of its total quietly missing this donation.
   function problem(l: Line): string {
+    if (l.unknown) return '';
     const n = parseQty(l.qty);
-    if (l.qty.trim() !== '' && (n === null || n <= 0)) return 'Enter a number above zero, or leave it blank.';
+    if (l.qty.trim() === '') return 'Enter how many, or tick Don’t know how many.';
+    if (n === null || n <= 0) return 'Enter a number above zero.';
     if (l.kind === 'item' && n !== null && !l.locationId) return 'Choose where it is stored.';
     if (l.kind === 'bag' && n !== null && !l.unit.trim()) return 'Say what it is counted in.';
     return '';
@@ -163,7 +168,7 @@ export function Receive() {
           org: org.organizationId,
           request_id: requestIds.current[gid],
           lines: group.map((l) => {
-            const n = parseQty(l.qty);
+            const n = l.unknown ? null : parseQty(l.qty);
             if (l.kind === 'bag') {
               return {
                 category_id: l.categoryId || null,
@@ -230,7 +235,7 @@ export function Receive() {
       <div className="head">
         <div>
           <h1>Receive a donation</h1>
-          <p className="sub">Add what came in, line by line. Everything except the items is optional.</p>
+          <p className="sub">Add what came in, line by line</p>
         </div>
       </div>
 
@@ -281,7 +286,7 @@ export function Receive() {
                 <input id="bag-text" value={bagText} placeholder="Mixed baby clothes" onChange={(e) => setBagText(e.target.value)} />
                 <div className="bagrow">
                   <div>
-                    <label htmlFor="bag-qty">How many (optional)</label>
+                    <label htmlFor="bag-qty">How many</label>
                     <input id="bag-qty" inputMode="decimal" value={bagQty} onChange={(e) => setBagQty(e.target.value)} />
                   </div>
                   <div>
@@ -310,7 +315,7 @@ export function Receive() {
                 </button>
                 <p className="sub" style={{ marginBottom: 0 }}>
                   {canEditCatalog
-                    ? 'It is saved like any other item, so it shows in the inventory and can be given out. Next time, search for it by name. The number is optional.'
+                    ? 'Saved like any other item, so it shows in the inventory and can be given out. Next time, search for it by name'
                     : 'A staff member can turn this into a regular item later. Until then it is kept in the donation history.'}
                 </p>
               </form>
@@ -335,7 +340,7 @@ export function Receive() {
                       {l.kind === 'bag' && <small style={{ color: 'var(--mute)', display: 'block' }}>Mixed bag, not sorted</small>}
                     </div>
                     <div>
-                      <label htmlFor={`q-${l.key}`}>How many ({l.kind === 'item' ? item?.unit : l.unit || 'optional'}), optional</label>
+                      <label htmlFor={`q-${l.key}`}>How many ({l.kind === 'item' ? item?.unit : l.unit || 'units'})</label>
                       <input
                         id={`q-${l.key}`}
                         ref={(el) => {
@@ -343,6 +348,7 @@ export function Receive() {
                         }}
                         inputMode="decimal"
                         value={l.qty}
+                        disabled={l.unknown}
                         aria-invalid={p !== ''}
                         onChange={(e) => patch(l.key, { qty: e.target.value })}
                       />
@@ -360,9 +366,17 @@ export function Receive() {
                           </select>
                         </>
                       )}
-                      {l.kind === 'item' && n === null && (
+                      <label className="sw">
+                        <input
+                          type="checkbox"
+                          checked={l.unknown}
+                          onChange={(e) => patch(l.key, { unknown: e.target.checked, qty: e.target.checked ? '' : l.qty })}
+                        />
+                        Don’t know how many
+                      </label>
+                      {l.unknown && (
                         <small style={{ color: 'var(--mute)', display: 'block' }}>
-                          No number: this is noted in the donation history and the item’s count does not change.
+                          Saved without a number. The item is flagged until it is counted.
                         </small>
                       )}
                       {p && (
@@ -412,7 +426,7 @@ export function Receive() {
           <h2>Where it came from</h2>
           <PartyPicker label="Donor" value={donorId} onChange={setDonorId} optional help="Type a name, or leave blank for anonymous" />
           <p className="sub" style={{ marginBottom: 0 }}>
-            This applies to every line unless you pick someone else on that line.
+            This applies to every line unless you pick someone else on that line
           </p>
           {hasDrives && openDrives.length > 0 && (
             <>

@@ -6,6 +6,7 @@ import { levelLabels, useStock, variantText } from '../lib/stock';
 import type { Capability } from '../lib/org';
 import { AddCategory, AddLocation } from '../components/Catalog';
 import { useToast } from '../components/ui';
+import { FeedbackInbox } from '../components/Feedback';
 import { rangeStart, type RangeKey } from '../lib/range';
 
 export function Settings() {
@@ -21,6 +22,7 @@ export function Settings() {
       <div className="grid">
         <ImportCard />
         <ExportCard />
+        <FeedbackInbox />
 
         <section className="card setup" aria-labelledby="setup-h">
           <div className="setup-head">
@@ -134,7 +136,7 @@ function OrgSettings() {
       </select>
       <p className="sub" style={{ fontSize: 13 }}>
         This applies to everyone, not only volunteers. It usually means something was received but never written down. Allowing it keeps
-        the line moving, and the reason is saved so someone can recount later.
+        the line moving, and the reason is saved so someone can recount later
       </p>
       <button className="btn" style={{ marginTop: 14 }} disabled={busy}>
         Save settings
@@ -417,7 +419,7 @@ function ExportCard() {
       <h2>Take your data with you</h2>
       <p className="sub">
         Downloads a spreadsheet file (CSV) that opens in Excel, Numbers or Google Sheets. It includes only what your role is allowed to
-        see, and never donor contact details.
+        see, and never donor contact details
       </p>
       <label htmlFor="ex-what">What do you want?</label>
       <select id="ex-what" value={what} onChange={(e) => setWhat(e.target.value as WhatKey)}>

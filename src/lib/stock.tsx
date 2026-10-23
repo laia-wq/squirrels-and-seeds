@@ -78,7 +78,7 @@ export function StockProvider(props: {
       const [l, c, i, p, s, lv, n, nd, pa, dr, pl, fu, ps] = await Promise.all([
         supabase.from('locations').select('id,name,holds_stock,is_collection_point,distributable,visibility').is('archived_at', null).order('name'),
         supabase.from('categories').select('id,name,default_mode,default_unit,recheck_days').is('archived_at', null).order('name'),
-        supabase.from('items').select('id,category_id,name,attributes,unit,mode_override,is_kit,minimum').is('archived_at', null).order('name'),
+        supabase.from('items').select('id,category_id,name,attributes,unit,mode_override,is_kit,minimum,piece_weight').is('archived_at', null).order('name'),
         supabase.from('stock_positions').select('*'),
         supabase.from('item_state').select('*'),
         supabase.from('item_levels').select('item_id,location_id,level,observed_at,source'),

@@ -107,7 +107,7 @@ export function Count() {
         </div>
       </div>
       {stockLocs.length === 0 ? (
-        <p className="notice">Add a place on the Inventory screen first.</p>
+        <p className="notice">Add a place on the Inventory screen first</p>
       ) : (
         <div className="card">
           {stockLocs.length > 1 && (

@@ -44,7 +44,7 @@ export function Drives() {
       <div className="head">
         <div>
           <h1>Drives</h1>
-          <p className="sub">Plan a drive, record promises, and see how much has really come in.</p>
+          <p className="sub">Plan a drive, record promises, and see how much has really come in</p>
         </div>
         {canEditCatalog && (
           <button className="btn" aria-expanded={adding} onClick={() => setAdding((a) => !a)}>
@@ -57,7 +57,7 @@ export function Drives() {
 
       <div className="card" style={{ marginBottom: 16 }}>
         <h2>Coming up and open</h2>
-        {current.length === 0 && <p className="sub">No drives planned.</p>}
+        {current.length === 0 && <p className="sub">No drives planned</p>}
         <ul>
           {current.map((d) => (
             <li key={d.id}>
@@ -418,7 +418,7 @@ function DriveDetail({ driveId, onBack, onOpen }: { driveId: string; onBack: () 
               <h3 style={{ marginTop: 16 }}>{targets.length > 0 ? 'Also received' : 'Received so far'}</h3>
               {targets.length > 0 && (
                 <p className="sub" style={{ marginTop: 4 }}>
-                  Counted in other units, so it is not part of a goal above.
+                  Counted in other units, so it is not part of a goal above
                 </p>
               )}
               <ul>
@@ -435,7 +435,7 @@ function DriveDetail({ driveId, onBack, onOpen }: { driveId: string; onBack: () 
               </ul>
             </>
           )}
-          {targets.length === 0 && otherUnits.length === 0 && <p className="sub">Nothing received for this drive yet.</p>}
+          {targets.length === 0 && otherUnits.length === 0 && <p className="sub">Nothing received for this drive yet</p>}
         </div>
 
         <div className="card">
@@ -443,7 +443,7 @@ function DriveDetail({ driveId, onBack, onOpen }: { driveId: string; onBack: () 
           <p className="sub" style={{ marginTop: 4 }}>
             What people said they would give. When it arrives, tap Received here, or pick the promise when you receive the donation.
           </p>
-          {pledges.length === 0 && <p className="sub">No outstanding promises.</p>}
+          {pledges.length === 0 && <p className="sub">No outstanding promises</p>}
           <ul>
             {pledges.map((p) => (
               <li key={p.id} className="row" style={{ flexWrap: 'wrap' }}>
@@ -613,7 +613,7 @@ function EditDrive(props: {
           </fieldset>
         )}
         <h3 style={{ marginTop: 18 }}>Goals</h3>
-        {kept.length === 0 && <p className="sub">No goals yet.</p>}
+        {kept.length === 0 && <p className="sub">No goals yet</p>}
         <ul>
           {kept.map((t) => (
             <li key={t.target_id} className="row">

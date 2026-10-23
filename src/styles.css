@@ -99,9 +99,8 @@ table.plain thead th { font-weight: 700; color: var(--mute); font-size: 13px; }
 table.plain tbody th { font-weight: 700; }
 .tag { display: inline-block; font-size: 12px; font-weight: 700; padding: 1px 8px; border-radius: 99px; background: var(--sagel); color: var(--forest); margin-left: 6px; }
 .brand-text { display: flex; flex-direction: column; min-width: 0; gap: 3px; }
-.brand-org { font-size: 23px; line-height: 1.05; letter-spacing: -0.01em; overflow-wrap: anywhere; color: #f4f1e4; }
-.brand-org::after { content: ''; display: block; width: 28px; height: 3px; border-radius: 3px; background: var(--seed); margin-top: 7px; }
-.brand-app { font: 700 10.5px Figtree, system-ui, sans-serif; color: #b9c9ae; letter-spacing: 0.14em; text-transform: uppercase; margin-top: 4px; }
+.brand-org { font-family: 'Playfair Display', Georgia, serif; font-style: italic; font-weight: 800; font-size: 25px; line-height: 1.04; letter-spacing: -0.01em; word-spacing: -0.12em; overflow-wrap: anywhere; color: #f6f2e3; }
+.brand-app { font: 700 10.5px Figtree, system-ui, sans-serif; color: #b9c9ae; letter-spacing: 0.14em; text-transform: uppercase; margin-top: 6px; }
 .setup { background: transparent; border-style: dashed; box-shadow: none; }
 .setup-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
 .hintgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 4px 12px; }

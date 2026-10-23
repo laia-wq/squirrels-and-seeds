@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
-import { ago, fmtQty, hasManyPlaces, levelLabels, useStock, variantText } from '../lib/stock';
+import { ago, fmtQty, hasManyPlaces, useStock } from '../lib/stock';
 import type { Txn } from '../lib/types';
 import { en } from '../i18n/en';
 import { Logo } from '../components/Logo';
-import { Pill } from '../components/ui';
+import { FeedbackButton } from '../components/Feedback';
 import { ItemDrawer } from './Inventory';
+import { AttentionLists } from '../components/Attention';
 
 const kindLabel: Record<Txn['kind'], string> = {
   receive: 'In',
@@ -57,7 +58,6 @@ export function Home() {
   }
 
   const heroTitle = 'Ready to give something out?';
-  const itemOf = (id: string) => data.items.find((i) => i.id === id);
 
   return (
     <>
@@ -75,7 +75,7 @@ export function Home() {
       {hasStock && (
         <div className="hero">
           <h2 style={{ fontSize: 26 }}>{hasGiveOut ? heroTitle : 'Something just arrived?'}</h2>
-          {!hasGiveOut && <p>Record what came in. Everything after the items is optional.</p>}
+          {!hasGiveOut && <p>Record what came in</p>}
           <div className="actions">
             {hasGiveOut && (
               <button className="btn seed" onClick={() => go('give')}>
@@ -90,7 +90,7 @@ export function Home() {
       )}
 
       {hasStock && (
-        <div className="grid g4" style={{ marginBottom: 16 }}>
+        <div className="grid g4" style={{ marginBottom: 24 }}>
           <div className="card stat">
             <b>{fine.length}</b>
             <span>items looking fine</span>
@@ -118,7 +118,7 @@ export function Home() {
       )}
 
       {(hasDrives || showFollowUps) && (
-        <div className="grid g2" style={{ marginBottom: 16, gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))' }}>
+        <div className="grid g2" style={{ marginBottom: 24, gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))' }}>
           {hasDrives && (
             <div className="card">
               <h2>Next drive</h2>
@@ -135,14 +135,14 @@ export function Home() {
                   </span>
                 </button>
               ) : (
-                <p className="sub">No drive planned.</p>
+                <p className="sub">No drive planned</p>
               )}
             </div>
           )}
           {showFollowUps && (
             <div className="card">
               <h2>Follow-ups due</h2>
-              {dueFollowUps.length === 0 && <p className="sub">Nothing due this week.</p>}
+              {dueFollowUps.length === 0 && <p className="sub">Nothing due this week</p>}
               <ul>
                 {dueFollowUps.slice(0, 5).map((f) => (
                   <li key={f.id} className="row">
@@ -164,56 +164,7 @@ export function Home() {
       <div className="grid g2">
         <div className="card">
           <h2>Needs a look</h2>
-          {short.length === 0 && attention.length === 0 ? (
-            <p className="sub">Nothing is running low, and every number looks recent.</p>
-          ) : (
-            <>
-              {short.length > 0 && (
-                <>
-                  <h3 style={{ marginTop: 6 }}>Running low</h3>
-                  <ul>
-                    {short.slice(0, 4).map((s) => (
-                      <li key={s.item_id}>
-                        <button className="row click" onClick={() => setPeek(s.item_id)}>
-                          <div className="grow">
-                            <b>{s.name}</b>
-                            {itemOf(s.item_id) && variantText(itemOf(s.item_id)!) && <small>{variantText(itemOf(s.item_id)!)}</small>}
-                          </div>
-                          <Pill tone="low" dashed={s.exact_total === null}>
-                            {[s.exact_total !== null ? `${fmtQty(s.exact_total)} ${s.unit}` : '', s.lowest_level ? levelLabels[s.lowest_level] : '']
-                              .filter(Boolean)
-                              .join(' · ') || 'Low'}
-                          </Pill>
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                  {short.length > 4 && <p className="sub">and {short.length - 4} more</p>}
-                </>
-              )}
-              {attention.length > 0 && (
-                <>
-                  <h3 style={{ marginTop: 14 }}>Worth a recount</h3>
-                  <p className="sub" style={{ marginTop: 2 }}>
-                    Something does not add up. A quick count will settle it.
-                  </p>
-                  <ul>
-                    {attention.slice(0, 5).map((s) => (
-                      <li key={s.item_id}>
-                        <button className="row click" onClick={() => setPeek(s.item_id)}>
-                          <div className="grow">
-                            <b>{s.name}</b>
-                            <small>{s.exact_total !== null && s.exact_total <= 0 ? 'more went out than was recorded' : 'the numbers look off, or a level is old'}</small>
-                          </div>
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                  {attention.length > 5 && <p className="sub">and {attention.length - 5} more</p>}
-                </>
-              )}
-            </>
-          )}
+          <AttentionLists onOpen={setPeek} limit={4} />
           <div style={{ display: 'flex', gap: 10, marginTop: 10, flexWrap: 'wrap' }}>
             {hasStock && (
               <button className="btn alt sm" onClick={() => go('count')}>
@@ -236,7 +187,7 @@ export function Home() {
               </button>
             )}
           </div>
-          {recent.length === 0 && <p className="sub">Nothing recorded yet.</p>}
+          {recent.length === 0 && <p className="sub">Nothing recorded yet</p>}
           <ul>
             {recent.map((t) => (
               <li key={t.id} className="row">
@@ -250,6 +201,11 @@ export function Home() {
             ))}
           </ul>
         </div>
+      </div>
+      <div style={{ marginTop: 28, textAlign: 'center' }}>
+        <FeedbackButton org={org} page="home" className="linkbtn">
+          Something missing or confusing? Send feedback
+        </FeedbackButton>
       </div>
       {peek && <ItemDrawer itemId={peek} onClose={() => setPeek(null)} />}
     </>

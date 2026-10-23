@@ -278,7 +278,7 @@ export function Team() {
           <p className="sub" style={{ wordBreak: 'break-all' }}>
             {window.location.origin}/?station={newCode.code}
           </p>
-          <p className="warn">We cannot show this code again.</p>
+          <p className="warn">We cannot show this code again</p>
           <div style={{ display: 'flex', gap: 10, marginTop: 12 }}>
             <button
               className="btn alt"

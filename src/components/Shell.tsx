@@ -17,6 +17,7 @@ import { Settings } from '../screens/Settings';
 import { History } from '../screens/History';
 import { Team } from '../screens/Team';
 import { HelperBar } from './HelperBar';
+import { FeedbackButton } from './Feedback';
 
 type NavKey = 'home' | 'inventory' | 'receive' | 'give' | 'needs' | 'history' | 'supporters' | 'team' | 'settings';
 
@@ -126,6 +127,8 @@ export function Shell({ org, onReload }: { org: OrgContext; onReload: () => Prom
             ))}
           </nav>
           <div className="pouch">
+            <FeedbackButton org={org} page={view} className="pouch-link">Send feedback</FeedbackButton>
+            <br />
             <button onClick={toggleTheme}>{en.theme}</button>
             <br />
             <button onClick={() => supabase.auth.signOut()}>{en.signOut}</button>
@@ -173,6 +176,7 @@ export function Shell({ org, onReload }: { org: OrgContext; onReload: () => Prom
               <span className="grow">{k === 'needs' ? 'Needs & drives' : label(k)}</span>
             </button>
           ))}
+          <FeedbackButton org={org} page={view} className="row click">Send feedback</FeedbackButton>
           <button className="row click" onClick={toggleTheme}>
             <span className="grow">{en.theme}</span>
           </button>

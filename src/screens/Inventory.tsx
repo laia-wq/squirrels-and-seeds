@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase';
-import { ago, fmtQty, hasManyPlaces, itemMode, levelLabels, useStock, variantText } from '../lib/stock';
+import { ago, fmtQty, hasManyPlaces, isWeightUnit, itemMode, levelLabels, useStock, variantText } from '../lib/stock';
 import { friendlyError, rpc } from '../lib/post';
 import type { Item, Level, Location, Txn } from '../lib/types';
 import { AddCategory, AddLocation } from '../components/Catalog';
@@ -50,7 +50,7 @@ export function Inventory() {
           <h1>Inventory</h1>
           <p className="sub">
             “Counted” means someone counted the shelf. “From records” means the number adds up what was received and given out.
-            Tap an item for details.
+            Tap an item for details
           </p>
         </div>
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
@@ -74,13 +74,13 @@ export function Inventory() {
 
       {needsSetup && canEditCatalog && (
         <div className="grid" style={{ marginBottom: 16 }}>
-          <p className="notice">Let’s set up the basics: at least one place for stock and one category.</p>
+          <p className="notice">Let’s set up the basics: at least one place for stock and one category</p>
           {data.locations.length === 0 && <AddLocation firstPlace />}
           {data.categories.length === 0 && <AddCategory />}
         </div>
       )}
       {needsSetup && !canEditCatalog && (
-        <p className="notice">A staff member needs to add places and categories before stock can be recorded.</p>
+        <p className="notice">A staff member needs to add places and categories before stock can be recorded</p>
       )}
       {!needsSetup && canEditCatalog && (
         <div style={{ marginBottom: 14 }}>
@@ -175,6 +175,9 @@ export function Inventory() {
                   <div className="qty">
                     {positions.length > 0 ? fmtQty(total) : '–'}
                     <small>{positions.length > 0 || mode === 'exact' ? item.unit : 'not counted'}</small>
+                    {positions.length > 0 && isWeightUnit(item.unit) && item.piece_weight && total > 0 && (
+                      <small>about {fmtQty(Math.floor(total / item.piece_weight))} pieces</small>
+                    )}
                   </div>
                 </button>
               </li>
@@ -284,9 +287,9 @@ export function ItemDrawer({ itemId, onClose }: { itemId: string; onClose: () =>
       <>
         <h3>How full is it?</h3>
         <p className="sub" style={{ marginTop: 4 }}>
-          A quick look is enough. This is a judgement, kept separate from the count above, so choosing one never changes a number.
+          A quick look is enough. Kept separate from the count above, so it never changes a number
         </p>
-        {stockLocs.length === 0 && <p className="sub">Add a place first.</p>}
+        {stockLocs.length === 0 && <p className="sub">Add a place first</p>}
         {stockLocs.map((l) => {
           const lv = data.levels.find((x) => x.item_id === itemId && x.location_id === l.id);
           const staleLevel = lv ? Date.now() - new Date(lv.observed_at).getTime() > (state?.recheck_days ?? 30) * 86400000 : false;
@@ -358,13 +361,14 @@ export function ItemDrawer({ itemId, onClose }: { itemId: string; onClose: () =>
 
       <NoteEditor itemId={itemId} locations={stockLocs} manyPlaces={manyPlaces} onSave={(locId, text) => observe(locId, 'where', text)} />
 
+      {canEditCatalog && isWeightUnit(item.unit) && <PieceWeightEditor item={item} onSaved={onClose} />}
       {canEditCatalog && <MinimumEditor item={item} onSaved={onClose} />}
 
       {canEditCatalog && state?.state === 'short' && <PostNeed item={item} />}
 
       <h3 style={{ marginTop: 18 }}>History</h3>
       {history === null && <p className="sub">Loading…</p>}
-      {history?.length === 0 && <p className="sub">Nothing recorded yet.</p>}
+      {history?.length === 0 && <p className="sub">Nothing recorded yet</p>}
       {history?.map((t) => (
         <div key={t.id} className="hist">
           <div className="grow">
@@ -400,7 +404,7 @@ export function ItemDrawer({ itemId, onClose }: { itemId: string; onClose: () =>
           <p>
             It will leave the inventory and the give-out screen.
             {positions.some((p) => p.balance > 0) ? ' It still shows stock on record, so only delete it if that is no longer true.' : ''} Past
-            donations and give-outs stay in the history, so your totals do not change.
+            donations and give-outs stay in the history, so your totals do not change
           </p>
           <div style={{ display: 'flex', gap: 10, marginTop: 14 }}>
             <button className="btn" onClick={() => void remove()}>
@@ -430,7 +434,7 @@ function NoteEditor(props: {
   return (
     <>
       <h3 style={{ marginTop: 18 }}>Where to find it</h3>
-      {notes.length === 0 && <p className="sub">No location note yet.</p>}
+      {notes.length === 0 && <p className="sub">No location note yet</p>}
       {notes.map((n) => (
         <p key={n.location_id} style={{ margin: '6px 0' }}>
           {props.manyPlaces && <b>{props.locations.find((l) => l.id === n.location_id)?.name}: </b>}
@@ -487,7 +491,7 @@ function MinimumEditor({ item, onSaved }: { item: Item; onSaved: () => void }) {
       <h3 style={{ marginTop: 18 }}>Goal</h3>
       <p className="sub" style={{ marginTop: 4 }}>
         Keep at least this many {item.unit}. When a fresh count falls to this number, the item shows as running low. Leave blank for
-        no goal.
+        no goal
       </p>
       <label htmlFor="min-goal">Keep at least ({item.unit})</label>
       <input id="min-goal" inputMode="decimal" value={value} aria-invalid={!valid} onChange={(e) => setValue(e.target.value)} />
@@ -500,11 +504,47 @@ function MinimumEditor({ item, onSaved }: { item: Item; onSaved: () => void }) {
   );
 }
 
+// For things counted by weight: how much one piece weighs, so give-outs can be entered in pieces.
+function PieceWeightEditor({ item, onSaved }: { item: Item; onSaved: () => void }) {
+  const { refresh } = useStock();
+  const toast = useToast();
+  const [value, setValue] = useState(item.piece_weight === null ? '' : String(item.piece_weight));
+  const n = Number(value.replace(',', '.'));
+  const valid = value.trim() !== '' && Number.isFinite(n) && n > 0;
+  const changed = value !== (item.piece_weight === null ? '' : String(item.piece_weight));
+
+  async function save() {
+    const { error } = await supabase.from('items').update({ piece_weight: n }).eq('id', item.id);
+    if (error) return toast('Could not save. ' + error.message);
+    await refresh();
+    toast('Saved');
+    onSaved();
+  }
+
+  return (
+    <>
+      <h3 style={{ marginTop: 18 }}>One piece weighs</h3>
+      <p className="sub" style={{ marginTop: 4 }}>
+        {item.piece_weight === null
+          ? 'Needed so give-outs can be counted in pieces instead of weight'
+          : 'Give-outs are entered in pieces and converted to weight'}
+      </p>
+      <label htmlFor="piece-w">Weight of one piece ({item.unit})</label>
+      <input id="piece-w" inputMode="decimal" value={value} aria-invalid={value !== '' && !valid} onChange={(e) => setValue(e.target.value)} />
+      {changed && (
+        <button className="btn alt sm" style={{ marginTop: 10 }} disabled={!valid} onClick={() => void save()}>
+          Save weight
+        </button>
+      )}
+    </>
+  );
+}
+
 function PostNeed({ item }: { item: Item }) {
   const { org, data, refresh } = useStock();
   const toast = useToast();
   const already = data.needs.some((n) => n.item_id === item.id);
-  if (already) return <p className="notice">This item is on the Needs list.</p>;
+  if (already) return <p className="notice">This item is on the Needs list</p>;
   return (
     <button
       className="btn alt sm"

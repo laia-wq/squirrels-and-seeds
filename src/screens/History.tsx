@@ -139,14 +139,13 @@ export function History() {
       <div className="head">
         <div>
           <h1>History</h1>
-          <p className="sub">Everything that was received, given out, counted and moved. Nothing here can be changed.</p>
+          <p className="sub">Everything received, given out, counted and moved</p>
         </div>
       </div>
 
-      <div className="card" style={{ marginBottom: 16 }}>
-        <div className="bagrow">
+      <div className="bagrow" style={{ marginBottom: 20, maxWidth: 640 }}>
           <div>
-            <label htmlFor="h-range">Show</label>
+            <label className="sr-only" htmlFor="h-range">How far back</label>
             <select id="h-range" value={range} onChange={(e) => setRange(e.target.value as RangeKey)}>
               {(Object.keys(rangeLabels) as RangeKey[]).map((k) => (
                 <option key={k} value={k}>
@@ -167,16 +166,15 @@ export function History() {
               </div>
             </>
           )}
-        </div>
       </div>
 
-      <div className="grid g2" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', alignItems: 'start' }}>
+      <div className="grid">
         <section className="card" aria-labelledby="h-sum">
           <h2 id="h-sum">Totals</h2>
           {rows === null ? (
             <p className="sub">Loading…</p>
           ) : totals.length === 0 ? (
-            <p className="sub">Nothing with a quantity was recorded in this period.</p>
+            <p className="sub">Nothing with a quantity was recorded in this period</p>
           ) : (
             <>
               <p className="sub" style={{ marginTop: 4 }}>
@@ -239,7 +237,7 @@ export function History() {
             ))}
           </div>
           {rows === null && <p className="sub">Loading…</p>}
-          {rows !== null && activity.length === 0 && <p className="sub">Nothing in this period.</p>}
+          {rows !== null && activity.length === 0 && <p className="sub">Nothing in this period</p>}
           <ul>
             {activity.slice(0, shown).map((t) => (
               <li key={t.id} className="row" style={{ alignItems: 'flex-start' }}>

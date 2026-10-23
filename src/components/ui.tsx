@@ -232,7 +232,7 @@ export function ItemPicker(props: {
               </button>
             </li>
           ))}
-          {matches.length === 0 && <li className="sub" style={{ padding: 10 }}>No match.</li>}
+          {matches.length === 0 && <li className="sub" style={{ padding: 10 }}>No match</li>}
           {onAddNew && (
             <li>
               <button

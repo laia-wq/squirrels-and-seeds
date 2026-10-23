@@ -112,7 +112,7 @@ export function Onboarding({ onCreated }: { onCreated: () => void }) {
         {step === 3 && (
           <>
             <h1 style={{ margin: '6px 0' }}>A few starting points</h1>
-            <p className="sub">Choose categories to start with, or skip and add your own later.</p>
+            <p className="sub">Choose categories to start with, or skip and add your own later</p>
             <fieldset style={{ border: 0, padding: 0, margin: 0 }}>
               <legend className="sr-only">Starter categories</legend>
               <div className="chips">

@@ -1,6 +1,6 @@
 import { FormEvent, useState } from 'react';
 import { supabase } from '../lib/supabase';
-import { useStock } from '../lib/stock';
+import { isWeightUnit, useStock } from '../lib/stock';
 import type { Item } from '../lib/types';
 import { useToast } from './ui';
 
@@ -108,7 +108,12 @@ export function NewItemForm(props: { initialName: string; onCreated: (item: Item
   const [unit, setUnit] = useState(data.categories[0]?.default_unit ?? '');
   const [variant, setVariant] = useState('');
   const [minimum, setMinimum] = useState('');
+  const [pieceWeight, setPieceWeight] = useState('');
   const [busy, setBusy] = useState(false);
+
+  const byWeight = isWeightUnit(unit);
+  const pw = Number(pieceWeight.replace(',', '.'));
+  const weightOk = !byWeight || (pieceWeight.trim() !== '' && Number.isFinite(pw) && pw > 0);
 
   if (!canEditCatalog) {
     return (
@@ -123,7 +128,7 @@ export function NewItemForm(props: { initialName: string; onCreated: (item: Item
   if (data.categories.length === 0) {
     return (
       <div className="card">
-        <p>Add a category first, then you can add items to it.</p>
+        <p>Add a category first, then you can add items to it</p>
         <AddCategory />
         <button className="btn alt" style={{ marginTop: 12 }} onClick={props.onCancel}>
           Cancel
@@ -136,6 +141,7 @@ export function NewItemForm(props: { initialName: string; onCreated: (item: Item
     e.preventDefault();
     setBusy(true);
     const min = minimum.trim() === '' ? null : Number(minimum);
+    if (byWeight && !weightOk) return toast('Say how much one piece weighs.');
     const { data: created, error } = await supabase
       .from('items')
       .insert({
@@ -145,8 +151,9 @@ export function NewItemForm(props: { initialName: string; onCreated: (item: Item
         unit: unit.trim(),
         attributes: variant.trim() ? { variant: variant.trim() } : {},
         minimum: min !== null && Number.isFinite(min) && min >= 0 ? min : null,
+        piece_weight: byWeight ? Number(pieceWeight.replace(',', '.')) : null,
       })
-      .select('id,category_id,name,attributes,unit,mode_override,is_kit,minimum')
+      .select('id,category_id,name,attributes,unit,mode_override,is_kit,minimum,piece_weight')
       .single();
     setBusy(false);
     if (error || !created) return toast('Could not add the item. ' + (error?.message ?? ''));
@@ -184,12 +191,21 @@ export function NewItemForm(props: { initialName: string; onCreated: (item: Item
         ))}
       </datalist>
       <p className="sub" style={{ margin: '4px 0 0' }}>
-        Sold or donated by weight? Choose lb or kg and count it as a weight.
+        Counted by weight? Choose lb or kg
       </p>
+      {byWeight && (
+        <>
+          <label htmlFor="ni-pw">How much does one piece weigh? ({unit})</label>
+          <input id="ni-pw" required inputMode="decimal" value={pieceWeight} onChange={(e) => setPieceWeight(e.target.value)} />
+          <p className="sub" style={{ margin: '4px 0 0' }}>
+            Needed so a give-out can be counted in pieces instead of weight. For loose goods, use the amount you usually hand out
+          </p>
+        </>
+      )}
       <label htmlFor="ni-min">Keep at least (optional)</label>
       <input id="ni-min" inputMode="decimal" value={minimum} onChange={(e) => setMinimum(e.target.value)} />
       <div style={{ display: 'flex', gap: 10, marginTop: 16 }}>
-        <button className="btn" disabled={busy || !name.trim() || !unit.trim()}>
+        <button className="btn" disabled={busy || !name.trim() || !unit.trim() || !weightOk}>
           Add item
         </button>
         <button type="button" className="btn alt" onClick={props.onCancel}>

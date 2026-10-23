@@ -88,7 +88,7 @@ export function Move() {
       <div className="head">
         <div>
           <h1>Move stock</h1>
-          <p className="sub">Moving stock between places is not a donation and does not change the total.</p>
+          <p className="sub">Moving stock between places is not a donation and does not change the total</p>
         </div>
       </div>
       {stockLocs.length < 2 ? (

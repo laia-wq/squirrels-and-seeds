@@ -30,7 +30,7 @@ export const en = {
       const part = hour < 5 ? 'Good evening' : hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
       return name ? `${part}, ${name}` : part;
     },
-    lead: 'Here’s what is happening today.',
+    lead: 'Today at a glance',
     comingSoon: 'This screen arrives in the next phase.',
   },
   signOut: 'Sign out',

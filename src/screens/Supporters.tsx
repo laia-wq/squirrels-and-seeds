@@ -36,7 +36,7 @@ export function Supporters() {
       <div className="head">
         <div>
           <h1>Supporters</h1>
-          <p className="sub">Donors, organizers and partners, and what each has helped with.</p>
+          <p className="sub">Donors, organizers and partners, and what each has helped with</p>
         </div>
       </div>
       <div className="tools">
@@ -173,7 +173,7 @@ function SupporterDrawer({ partyId, onClose }: { partyId: string; onClose: () =>
       </p>
 
       <h3 style={{ marginTop: 18 }}>What they have given</h3>
-      {history.length === 0 && <p className="sub">Nothing recorded against this name yet.</p>}
+      {history.length === 0 && <p className="sub">Nothing recorded against this name yet</p>}
       {byYear.map((y) => (
         <p key={y} style={{ margin: '4px 0' }}>
           <b>{y}:</b>{' '}
@@ -184,7 +184,7 @@ function SupporterDrawer({ partyId, onClose }: { partyId: string; onClose: () =>
         </p>
       ))}
       <p className="sub" style={{ marginTop: 4 }}>
-        Different units are never added together.
+        Different units are never added together
       </p>
 
       {organized.length > 0 && (
@@ -224,7 +224,7 @@ function SupporterDrawer({ partyId, onClose }: { partyId: string; onClose: () =>
       {canEditCatalog && (
         <>
           <h3 style={{ marginTop: 18 }}>Follow-ups</h3>
-          {follow.length === 0 && <p className="sub">None open.</p>}
+          {follow.length === 0 && <p className="sub">None open</p>}
           {follow.map((f) => (
             <div key={f.id} className="hist">
               <div className="grow">

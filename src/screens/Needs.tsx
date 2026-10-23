@@ -1,9 +1,9 @@
 import { FormEvent, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { ago, fmtQty, useStock, variantText } from '../lib/stock';
-import type { ItemState, Need } from '../lib/types';
-import { LevelPill, Pill, useToast } from '../components/ui';
-import { ShareNeeds } from '../components/ShareNeeds';
+import type { Need } from '../lib/types';
+import { Pill, useToast } from '../components/ui';
+import { AttentionLists } from '../components/Attention';
 import { ItemDrawer } from './Inventory';
 
 // Needs come from two places that are never merged into one number:
@@ -15,8 +15,6 @@ export function Needs() {
   const [adding, setAdding] = useState(false);
   const [peek, setPeek] = useState<string | null>(null);
 
-  const short = data.states.filter((s) => s.state === 'short');
-  const check = data.states.filter((s) => s.state === 'check');
   const itemFor = (id: string) => data.items.find((i) => i.id === id);
   const locFor = (id: string | null) => data.locations.find((l) => l.id === id)?.name;
 
@@ -41,7 +39,7 @@ export function Needs() {
       <div className="head">
         <div>
           <h1>Needs</h1>
-          <p className="sub">What would help most. Counts and levels stay separate, and nothing here is guessed.</p>
+          <p className="sub">What would help most</p>
         </div>
         {canEditCatalog && (
           <button className="btn" onClick={() => setAdding((a) => !a)} aria-expanded={adding}>
@@ -54,44 +52,8 @@ export function Needs() {
 
       <div className="grid g2" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))' }}>
         <div className="card">
-          <h2>Running low</h2>
-          <p className="sub" style={{ marginTop: 4 }}>
-            Worked out from fresh counts and levels.
-          </p>
-          {short.length === 0 && <p className="sub">Nothing is short right now.</p>}
-          <ul>
-            {short.map((s) => (
-              <li key={s.item_id}>
-                <button className="row click" onClick={() => setPeek(s.item_id)}>
-                  <span className="grow">
-                    <b>{s.name}</b>
-                    {itemFor(s.item_id) && variantText(itemFor(s.item_id)!) && <small>{variantText(itemFor(s.item_id)!)}</small>}
-                  </span>
-                  <ShortDetail s={s} />
-                </button>
-              </li>
-            ))}
-          </ul>
-          {check.length > 0 && (
-            <>
-              <h3 style={{ marginTop: 16 }}>Check the shelf</h3>
-              <p className="sub" style={{ marginTop: 4 }}>
-                These could be short, but the numbers are old or unclear. They are not counted as shortages.
-              </p>
-              <ul>
-                {check.slice(0, 8).map((s) => (
-                  <li key={s.item_id}>
-                    <button className="row click" onClick={() => setPeek(s.item_id)}>
-                      <span className="grow">{s.name}</span>
-                      <Pill tone="low" dashed>
-                        Check again
-                      </Pill>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
+          <h2>Stock that needs attention</h2>
+          <AttentionLists onOpen={setPeek} limit={20} />
         </div>
 
         <div className="card">
@@ -99,7 +61,7 @@ export function Needs() {
           <p className="sub" style={{ marginTop: 4 }}>
             Written down by staff. These do not depend on any stock record.
           </p>
-          {data.needs.length === 0 && <p className="sub">No needs posted yet.</p>}
+          {data.needs.length === 0 && <p className="sub">No needs posted yet</p>}
           <ul>
             {data.needs.map((n) => {
               const item = n.item_id ? itemFor(n.item_id) : undefined;
@@ -150,30 +112,8 @@ export function Needs() {
           </ul>
         </div>
       </div>
-      {canEditCatalog && (
-        <div style={{ marginTop: 16 }}>
-          <ShareNeeds />
-        </div>
-      )}
       {peek && <ItemDrawer itemId={peek} onClose={() => setPeek(null)} />}
     </>
-  );
-}
-
-function ShortDetail({ s }: { s: ItemState }) {
-  if (s.mode === 'approximate' && s.lowest_level) {
-    return (
-      <LevelPill level={s.lowest_level} />
-    );
-  }
-  return (
-    <div className="qty">
-      {fmtQty(s.exact_total)}
-      <small>
-        {s.unit}
-        {s.shortfall ? `, ${fmtQty(s.shortfall)} short` : ''}
-      </small>
-    </div>
   );
 }
 
