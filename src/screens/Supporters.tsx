@@ -133,10 +133,7 @@ function SupporterDrawer({ partyId, onClose }: { partyId: string; onClose: () =>
       notes: contact.notes?.trim() || null,
     });
     toast(error ? 'Could not save. ' + error.message : 'Contact details saved.');
-    if (!error) {
-      await refresh();
-      onClose();
-    }
+    if (!error) await refresh();
   }
 
   async function addFollowUp(e: FormEvent) {
@@ -152,8 +149,7 @@ function SupporterDrawer({ partyId, onClose }: { partyId: string; onClose: () =>
     setFollowBody('');
     setFollowDue('');
     await refresh();
-    toast('Reminder added.');
-    onClose();
+    toast('Reminder added');
   }
 
   async function finish(id: string) {

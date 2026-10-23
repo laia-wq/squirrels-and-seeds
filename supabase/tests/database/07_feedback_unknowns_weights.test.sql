@@ -67,9 +67,11 @@ reset role;
 -- ---------------------------------------------------------------------------
 
 select pg_temp.act_as('a0000000-0000-0000-0000-000000000001', 'alice@example.test');
-select lives_ok($$ update public.items set piece_weight = 1.5 where id = 'e0000000-0000-0000-0000-00000000000a' $$,
-  'staff can say how much one piece weighs');
-select throws_ok($$ update public.items set piece_weight = 0 where id = 'e0000000-0000-0000-0000-00000000000a' $$,
+select lives_ok($$ update public.items set piece_weight = 1.5, piece_weight_unit = 'lb' where id = 'e0000000-0000-0000-0000-00000000000a' $$,
+  'staff can say how much one piece weighs, and in what unit');
+select throws_ok($$ update public.items set piece_weight_unit = null where id = 'e0000000-0000-0000-0000-00000000000a' $$,
+  '23514', null, 'a piece weight always comes with its unit');
+select throws_ok($$ update public.items set piece_weight = 0, piece_weight_unit = 'lb' where id = 'e0000000-0000-0000-0000-00000000000a' $$,
   '23514', null, 'a piece cannot weigh nothing');
 reset role;
 

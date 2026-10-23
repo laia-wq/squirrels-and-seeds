@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase';
-import { ago, fmtQty, hasManyPlaces, isWeightUnit, itemMode, levelLabels, useStock, variantText } from '../lib/stock';
+import { ago, fmtQty, hasManyPlaces, itemMode, levelLabels, useStock, variantText, weightNote, weightUnits, isWeightUnit } from '../lib/stock';
 import { friendlyError, rpc } from '../lib/post';
 import type { Item, Level, Location, Txn } from '../lib/types';
 import { AddCategory, AddLocation } from '../components/Catalog';
@@ -48,10 +48,7 @@ export function Inventory() {
       <div className="head">
         <div>
           <h1>Inventory</h1>
-          <p className="sub">
-            “Counted” means someone counted the shelf. “From records” means the number adds up what was received and given out.
-            Tap an item for details
-          </p>
+          <p className="sub">Tap an item for details</p>
         </div>
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
           {hasExact && (
@@ -175,9 +172,7 @@ export function Inventory() {
                   <div className="qty">
                     {positions.length > 0 ? fmtQty(total) : '–'}
                     <small>{positions.length > 0 || mode === 'exact' ? item.unit : 'not counted'}</small>
-                    {positions.length > 0 && isWeightUnit(item.unit) && item.piece_weight && total > 0 && (
-                      <small>about {fmtQty(Math.floor(total / item.piece_weight))} pieces</small>
-                    )}
+                    {positions.length > 0 && weightNote(item, total) && <small>{weightNote(item, total)}</small>}
                   </div>
                 </button>
               </li>
@@ -269,8 +264,7 @@ export function ItemDrawer({ itemId, onClose }: { itemId: string; onClose: () =>
         ],
       });
       await refresh();
-      toast(kind === 'level' ? 'Level saved.' : 'Note saved.');
-      onClose();
+      toast(kind === 'level' ? 'Level saved' : 'Note saved');
     } catch (e) {
       toast(friendlyError(e));
     }
@@ -361,8 +355,8 @@ export function ItemDrawer({ itemId, onClose }: { itemId: string; onClose: () =>
 
       <NoteEditor itemId={itemId} locations={stockLocs} manyPlaces={manyPlaces} onSave={(locId, text) => observe(locId, 'where', text)} />
 
-      {canEditCatalog && isWeightUnit(item.unit) && <PieceWeightEditor item={item} onSaved={onClose} />}
-      {canEditCatalog && <MinimumEditor item={item} onSaved={onClose} />}
+      {canEditCatalog && <PieceWeightEditor item={item} />}
+      {canEditCatalog && <MinimumEditor item={item} onSaved={() => undefined} />}
 
       {canEditCatalog && state?.state === 'short' && <PostNeed item={item} />}
 
@@ -504,33 +498,52 @@ function MinimumEditor({ item, onSaved }: { item: Item; onSaved: () => void }) {
   );
 }
 
-// For things counted by weight: how much one piece weighs, so give-outs can be entered in pieces.
-function PieceWeightEditor({ item, onSaved }: { item: Item; onSaved: () => void }) {
+// How much one piece (one bag, one box) weighs. Optional for things counted in bags or boxes, and
+// needed for things counted by weight so give-outs can be entered in pieces.
+function PieceWeightEditor({ item }: { item: Item }) {
   const { refresh } = useStock();
   const toast = useToast();
+  const byWeight = isWeightUnit(item.unit);
   const [value, setValue] = useState(item.piece_weight === null ? '' : String(item.piece_weight));
+  const [unit, setUnit] = useState(byWeight ? item.unit : (item.piece_weight_unit ?? 'lb'));
   const n = Number(value.replace(',', '.'));
-  const valid = value.trim() !== '' && Number.isFinite(n) && n > 0;
-  const changed = value !== (item.piece_weight === null ? '' : String(item.piece_weight));
+  const blank = value.trim() === '';
+  const valid = blank ? !byWeight : Number.isFinite(n) && n > 0;
+  const savedValue = item.piece_weight === null ? '' : String(item.piece_weight);
+  const changed = value !== savedValue || (!blank && unit !== (item.piece_weight_unit ?? unit));
 
   async function save() {
-    const { error } = await supabase.from('items').update({ piece_weight: n }).eq('id', item.id);
+    const { error } = await supabase
+      .from('items')
+      .update(blank ? { piece_weight: null, piece_weight_unit: null } : { piece_weight: n, piece_weight_unit: byWeight ? item.unit : unit })
+      .eq('id', item.id);
     if (error) return toast('Could not save. ' + error.message);
     await refresh();
     toast('Saved');
-    onSaved();
   }
 
   return (
     <>
-      <h3 style={{ marginTop: 18 }}>One piece weighs</h3>
+      <h3 style={{ marginTop: 18 }}>{byWeight ? 'One piece weighs' : `One ${item.unit.replace(/s$/, '')} weighs`}</h3>
       <p className="sub" style={{ marginTop: 4 }}>
-        {item.piece_weight === null
-          ? 'Needed so give-outs can be counted in pieces instead of weight'
-          : 'Give-outs are entered in pieces and converted to weight'}
+        {byWeight ? 'Needed so give-outs can be counted in pieces instead of weight' : 'Optional. Shows the total weight next to the count'}
       </p>
-      <label htmlFor="piece-w">Weight of one piece ({item.unit})</label>
-      <input id="piece-w" inputMode="decimal" value={value} aria-invalid={value !== '' && !valid} onChange={(e) => setValue(e.target.value)} />
+      <div className="weightrow">
+        <div>
+          <label htmlFor="piece-w">Weight of one</label>
+          <input id="piece-w" inputMode="decimal" value={value} aria-invalid={!valid} onChange={(e) => setValue(e.target.value)} />
+        </div>
+        <div>
+          <label htmlFor="piece-u">Unit</label>
+          <select id="piece-u" value={unit} disabled={byWeight} onChange={(e) => setUnit(e.target.value)}>
+            {(byWeight ? [item.unit] : weightUnits).map((u) => (
+              <option key={u} value={u}>
+                {u}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
       {changed && (
         <button className="btn alt sm" style={{ marginTop: 10 }} disabled={!valid} onClick={() => void save()}>
           Save weight
@@ -539,7 +552,6 @@ function PieceWeightEditor({ item, onSaved }: { item: Item; onSaved: () => void 
     </>
   );
 }
-
 function PostNeed({ item }: { item: Item }) {
   const { org, data, refresh } = useStock();
   const toast = useToast();

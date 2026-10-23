@@ -110,7 +110,7 @@ export function FeedbackInbox() {
     await load();
   }
 
-  const unread = (rows ?? []).filter((r) => r.status === 'new').length;
+  const unread = (rows ?? []).filter((r) => r.status !== 'done').length;
   const label = (k: Kind) => kinds.find((x) => x.id === k)?.label ?? k;
 
   return (
@@ -119,7 +119,7 @@ export function FeedbackInbox() {
         <div>
           <h2 id="fb-h">Feedback from your team</h2>
           <p className="sub" style={{ marginTop: 2 }}>
-            {rows === null ? 'Loading' : rows.length === 0 ? 'Nothing yet' : `${unread} new, ${rows.length} in all`}
+            {rows === null ? 'Loading' : rows.length === 0 ? 'Nothing yet' : `${unread} open, ${rows.length} in all`}
           </p>
         </div>
         {rows !== null && rows.length > 0 && (
@@ -133,22 +133,22 @@ export function FeedbackInbox() {
           {(rows ?? []).map((r) => (
             <li key={r.id} className="row" style={{ alignItems: 'flex-start', flexWrap: 'wrap' }}>
               <div className="grow">
-                <b>{label(r.kind)}</b> {r.status === 'new' && <span className="tag">New</span>}
+                <b>{label(r.kind)}</b> {r.status !== 'done' ? <span className="tag">Open</span> : <span className="tag done">Done</span>}
                 <p style={{ margin: '4px 0', whiteSpace: 'pre-wrap' }}>{r.message}</p>
                 <small>
                   {new Date(r.created_at).toLocaleDateString()} · {r.role ?? 'team'}
                   {r.page ? ` · from ${r.page}` : ''}
                 </small>
               </div>
-              {r.status === 'new' ? (
-                <button className="linkbtn" onClick={() => void setStatus(r.id, 'read')}>
-                  Mark read
-                </button>
-              ) : r.status === 'read' ? (
+              {r.status !== 'done' ? (
                 <button className="linkbtn" onClick={() => void setStatus(r.id, 'done')}>
                   Done
                 </button>
-              ) : null}
+              ) : (
+                <button className="linkbtn" onClick={() => void setStatus(r.id, 'new')}>
+                  Reopen
+                </button>
+              )}
             </li>
           ))}
         </ul>

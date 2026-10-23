@@ -50,26 +50,18 @@ export function AttentionLists(props: { onOpen: (itemId: string) => void; limit?
     return <p className="sub">Nothing running low, and every number adds up</p>;
   }
 
+  // One list, low items first. The coloured label on the right says why each one is here, so no
+  // section headings are needed.
+  const rows = [
+    ...low.map((s) => ({ s, kind: 'low' as const })),
+    ...recount.map((s) => ({ s, kind: 'recount' as const })),
+  ];
   return (
-    <div className="alert-lists">
-      {low.length > 0 && (
-        <section aria-labelledby="al-low">
-          <h3 id="al-low" className="alert-head">
-            Running low <span className="alert-count">{low.length}</span>
-          </h3>
-          <ul className="alert-list">{low.slice(0, limit).map((s) => row(s, 'low'))}</ul>
-          {low.length > limit && <p className="sub">and {low.length - limit} more in Inventory</p>}
-        </section>
-      )}
-      {recount.length > 0 && (
-        <section aria-labelledby="al-recount">
-          <h3 id="al-recount" className="alert-head">
-            Worth a recount <span className="alert-count">{recount.length}</span>
-          </h3>
-          <ul className="alert-list">{recount.slice(0, limit).map((s) => row(s, 'recount'))}</ul>
-          {recount.length > limit && <p className="sub">and {recount.length - limit} more in Inventory</p>}
-        </section>
-      )}
-    </div>
+    <>
+      <ul className="alert-list" aria-label="Items that need attention">
+        {rows.slice(0, limit).map(({ s, kind }) => row(s, kind))}
+      </ul>
+      {rows.length > limit && <p className="sub">and {rows.length - limit} more, see Inventory</p>}
+    </>
   );
 }

@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { supabase } from '../lib/supabase';
-import { fmtQty, getLastLocation, hasManyPlaces, parseQty, setLastLocation, storagePlaces, useStock, variantText } from '../lib/stock';
+import { fmtQty, getLastLocation, hasManyPlaces, isWeightUnit, parseQty, setLastLocation, storagePlaces, useStock, variantText, weightUnits } from '../lib/stock';
 import { friendlyError, rpc, type PostResult } from '../lib/post';
 import type { Item } from '../lib/types';
 import { AddLocation, NewItemForm } from '../components/Catalog';
@@ -17,6 +17,9 @@ interface Line {
   qty: string;
   locationId: string;
   unknown: boolean;
+  // How much one piece weighs (optional for bags and boxes, needed for things counted by weight)
+  eachWeight: string;
+  eachUnit: string;
   description: string;
   unit: string;
   categoryId: string;
@@ -52,6 +55,9 @@ export function Receive() {
   const [bagText, setBagText] = useState('');
   const [bagQty, setBagQty] = useState('');
   const [bagUnit, setBagUnit] = useState('bags');
+  const [bagWeight, setBagWeight] = useState('');
+  const [bagWeightUnit, setBagWeightUnit] = useState('lb');
+  const [bagSize, setBagSize] = useState('');
   const [bagCat, setBagCat] = useState(canEditCatalog ? (data.categories[0]?.id ?? '') : '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -76,6 +82,8 @@ export function Receive() {
         qty,
         locationId: defaultLoc(),
         unknown: false,
+        eachWeight: item.piece_weight ? String(item.piece_weight) : '',
+        eachUnit: item.piece_weight_unit ?? (isWeightUnit(item.unit) ? item.unit : 'lb'),
         description: '',
         unit: item.unit,
         categoryId: '',
@@ -102,6 +110,8 @@ export function Receive() {
           qty: bagQty,
           locationId: '',
           unknown: false,
+          eachWeight: '',
+          eachUnit: 'lb',
           description: name,
           unit: bagUnit.trim(),
           categoryId: bagCat,
@@ -116,15 +126,26 @@ export function Receive() {
     const categoryId = bagCat || data.categories[0]?.id;
     if (!categoryId) return setError('Add a category first (Inventory, then Add a place or category).');
     const unit = bagUnit.trim() || 'bags';
+    const variant = ['Mixed', bagSize.trim()].filter(Boolean).join(', ');
     const existing = data.items.find(
-      (i) => i.category_id === categoryId && i.name.toLowerCase() === name.toLowerCase() && i.unit === unit,
+      (i) => i.category_id === categoryId && i.name.toLowerCase() === name.toLowerCase() && i.unit === unit && variantText(i) === variant,
     );
+    const weight = Number(bagWeight.replace(',', '.'));
+    const hasWeight = bagWeight.trim() !== '' && Number.isFinite(weight) && weight > 0;
     let item = existing;
     if (!item) {
       const { data: created, error: err } = await supabase
         .from('items')
-        .insert({ organization_id: org.organizationId, category_id: categoryId, name, unit, attributes: { variant: 'Mixed' } })
-        .select('id,category_id,name,attributes,unit,mode_override,is_kit,minimum,piece_weight')
+        .insert({
+          organization_id: org.organizationId,
+          category_id: categoryId,
+          name,
+          unit,
+          attributes: { variant },
+          piece_weight: hasWeight ? weight : null,
+          piece_weight_unit: hasWeight ? (isWeightUnit(unit) ? unit : bagWeightUnit) : null,
+        })
+        .select('id,category_id,name,attributes,unit,mode_override,is_kit,minimum,piece_weight,piece_weight_unit')
         .single();
       if (err || !created) return setError('Could not add it. ' + (err?.message ?? ''));
       item = created as Item;
@@ -133,6 +154,8 @@ export function Receive() {
     addItem(item, bagQty);
     setBagText('');
     setBagQty('');
+    setBagWeight('');
+    setBagSize('');
   }
 
   // Every line needs a number. When it really is not known, say so: the item is then flagged for a
@@ -143,6 +166,8 @@ export function Receive() {
     if (l.qty.trim() === '') return 'Enter how many, or tick Don’t know how many.';
     if (n === null || n <= 0) return 'Enter a number above zero.';
     if (l.kind === 'item' && n !== null && !l.locationId) return 'Choose where it is stored.';
+    if (l.kind === 'item' && canEditCatalog && isWeightUnit(itemById(l.itemId)?.unit ?? '') && !(Number(l.eachWeight.replace(',', '.')) > 0))
+      return 'Say how much one piece weighs.';
     if (l.kind === 'bag' && n !== null && !l.unit.trim()) return 'Say what it is counted in.';
     return '';
   }
@@ -161,6 +186,18 @@ export function Receive() {
     const saved: PostResult[] = [];
     const savedKeys = new Set<string>();
     try {
+      // Remember how much one piece weighs, so the next donation of it is already filled in.
+      if (canEditCatalog) {
+        for (const l of lines) {
+          const item = l.kind === 'item' ? itemById(l.itemId) : undefined;
+          const w = Number(l.eachWeight.replace(',', '.'));
+          if (!item || !(w > 0)) continue;
+          const u = isWeightUnit(item.unit) ? item.unit : l.eachUnit;
+          if (item.piece_weight === w && item.piece_weight_unit === u) continue;
+          const { error: wErr } = await supabase.from('items').update({ piece_weight: w, piece_weight_unit: u }).eq('id', item.id);
+          if (wErr) throw wErr;
+        }
+      }
       for (const [who, group] of groups) {
         const gid = who || 'anonymous';
         requestIds.current[gid] ??= crypto.randomUUID();
@@ -283,7 +320,7 @@ export function Receive() {
                 }}
               >
                 <label htmlFor="bag-text">What is in it?</label>
-                <input id="bag-text" value={bagText} placeholder="Mixed baby clothes" onChange={(e) => setBagText(e.target.value)} />
+                <input id="bag-text" value={bagText} placeholder="Baby clothes" onChange={(e) => setBagText(e.target.value)} />
                 <div className="bagrow">
                   <div>
                     <label htmlFor="bag-qty">How many</label>
@@ -310,7 +347,28 @@ export function Receive() {
                     </select>
                   </div>
                 </div>
-                <button className="btn sm" style={{ marginTop: 12 }} disabled={!bagText.trim()}>
+                {canEditCatalog && (
+                  <div className="bagrow" style={{ marginTop: 10 }}>
+                    <div>
+                      <label htmlFor="bag-size">Bag size (optional)</label>
+                      <input id="bag-size" value={bagSize} placeholder="Large, grocery bag…" onChange={(e) => setBagSize(e.target.value)} />
+                    </div>
+                    <div>
+                      <label htmlFor="bag-weight">Each weighs (optional)</label>
+                      <input id="bag-weight" inputMode="decimal" value={bagWeight} onChange={(e) => setBagWeight(e.target.value)} />
+                    </div>
+                    <div>
+                      <label htmlFor="bag-weight-unit">Weight unit</label>
+                      <select id="bag-weight-unit" value={bagWeightUnit} onChange={(e) => setBagWeightUnit(e.target.value)}>
+                        {weightUnits.map((u) => (
+                          <option key={u} value={u}>
+                            {u}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                )}                <button className="btn sm" style={{ marginTop: 12 }} disabled={!bagText.trim()}>
                   Add to donation
                 </button>
                 <p className="sub" style={{ marginBottom: 0 }}>
@@ -354,7 +412,17 @@ export function Receive() {
                       />
                     </div>
                     <div className="wide">
-                      {l.kind === 'item' && manyPlaces && n !== null && (
+                      {l.kind === 'item' && item && (
+                        <EachWeight
+                          item={item}
+                          weight={l.eachWeight}
+                          unit={l.eachUnit}
+                          pieces={isWeightUnit(item.unit) && n !== null && Number(l.eachWeight.replace(',', '.')) > 0 ? Math.floor(n / Number(l.eachWeight.replace(',', '.'))) : null}
+                          onChange={(w, u) => patch(l.key, { eachWeight: w, eachUnit: u })}
+                          idKey={l.key}
+                          canEdit={canEditCatalog}
+                        />
+                      )}                      {l.kind === 'item' && manyPlaces && n !== null && (
                         <>
                           <label htmlFor={`l-${l.key}`}>Stored at</label>
                           <select id={`l-${l.key}`} value={l.locationId} onChange={(e) => patch(l.key, { locationId: e.target.value })}>
@@ -496,5 +564,55 @@ export function Receive() {
         </div>
       </div>
     </>
+  );
+}
+
+// "Each weighs": optional for things counted in bags or boxes, needed for things counted by weight so
+// a quantity in pounds can be turned into pieces.
+function EachWeight(props: {
+  item: Item;
+  weight: string;
+  unit: string;
+  pieces: number | null;
+  onChange: (weight: string, unit: string) => void;
+  idKey: string;
+  canEdit: boolean;
+}) {
+  const byWeight = isWeightUnit(props.item.unit);
+  const [open, setOpen] = useState(props.weight !== '');
+  if (!byWeight && !open) {
+    return props.canEdit ? (
+      <button type="button" className="linkbtn" onClick={() => setOpen(true)}>
+        + Add what one weighs
+      </button>
+    ) : null;
+  }
+  if (!props.canEdit && props.weight === '') return null;
+  return (
+    <div className="weightrow" style={{ marginTop: 6 }}>
+      <div>
+        <label htmlFor={`w-${props.idKey}`}>{byWeight ? `How much does one piece weigh? (${props.item.unit})` : 'Each weighs'}</label>
+        <input
+          id={`w-${props.idKey}`}
+          inputMode="decimal"
+          value={props.weight}
+          disabled={!props.canEdit}
+          onChange={(e) => props.onChange(e.target.value, props.unit)}
+        />
+        {props.pieces !== null && <small style={{ color: 'var(--mute)' }}>That makes about {props.pieces} pieces</small>}
+      </div>
+      {!byWeight && (
+        <div>
+          <label htmlFor={`wu-${props.idKey}`}>Unit</label>
+          <select id={`wu-${props.idKey}`} value={props.unit} disabled={!props.canEdit} onChange={(e) => props.onChange(props.weight, e.target.value)}>
+            {weightUnits.map((u) => (
+              <option key={u} value={u}>
+                {u}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
+    </div>
   );
 }

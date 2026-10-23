@@ -1,6 +1,6 @@
 import { FormEvent, useState } from 'react';
 import { supabase } from '../lib/supabase';
-import { isWeightUnit, useStock } from '../lib/stock';
+import { isWeightUnit, useStock, weightUnits } from '../lib/stock';
 import type { Item } from '../lib/types';
 import { useToast } from './ui';
 
@@ -109,11 +109,12 @@ export function NewItemForm(props: { initialName: string; onCreated: (item: Item
   const [variant, setVariant] = useState('');
   const [minimum, setMinimum] = useState('');
   const [pieceWeight, setPieceWeight] = useState('');
+  const [pieceUnit, setPieceUnit] = useState('lb');
   const [busy, setBusy] = useState(false);
 
   const byWeight = isWeightUnit(unit);
   const pw = Number(pieceWeight.replace(',', '.'));
-  const weightOk = !byWeight || (pieceWeight.trim() !== '' && Number.isFinite(pw) && pw > 0);
+  const weightOk = pieceWeight.trim() === '' ? !byWeight : Number.isFinite(pw) && pw > 0;
 
   if (!canEditCatalog) {
     return (
@@ -151,9 +152,10 @@ export function NewItemForm(props: { initialName: string; onCreated: (item: Item
         unit: unit.trim(),
         attributes: variant.trim() ? { variant: variant.trim() } : {},
         minimum: min !== null && Number.isFinite(min) && min >= 0 ? min : null,
-        piece_weight: byWeight ? Number(pieceWeight.replace(',', '.')) : null,
+        piece_weight: pieceWeight.trim() === '' ? null : Number(pieceWeight.replace(',', '.')),
+        piece_weight_unit: pieceWeight.trim() === '' ? null : byWeight ? unit.trim() : pieceUnit,
       })
-      .select('id,category_id,name,attributes,unit,mode_override,is_kit,minimum,piece_weight')
+      .select('id,category_id,name,attributes,unit,mode_override,is_kit,minimum,piece_weight,piece_weight_unit')
       .single();
     setBusy(false);
     if (error || !created) return toast('Could not add the item. ' + (error?.message ?? ''));
@@ -193,16 +195,31 @@ export function NewItemForm(props: { initialName: string; onCreated: (item: Item
       <p className="sub" style={{ margin: '4px 0 0' }}>
         Counted by weight? Choose lb or kg
       </p>
-      {byWeight && (
-        <>
-          <label htmlFor="ni-pw">How much does one piece weigh? ({unit})</label>
-          <input id="ni-pw" required inputMode="decimal" value={pieceWeight} onChange={(e) => setPieceWeight(e.target.value)} />
-          <p className="sub" style={{ margin: '4px 0 0' }}>
-            Needed so a give-out can be counted in pieces instead of weight. For loose goods, use the amount you usually hand out
-          </p>
-        </>
-      )}
-      <label htmlFor="ni-min">Keep at least (optional)</label>
+      <div className="weightrow">
+        <div>
+          <label htmlFor="ni-pw">
+            {byWeight ? `How much does one piece weigh? (${unit})` : 'Weight of one (optional)'}
+          </label>
+          <input id="ni-pw" required={byWeight} inputMode="decimal" value={pieceWeight} onChange={(e) => setPieceWeight(e.target.value)} />
+        </div>
+        {!byWeight && (
+          <div>
+            <label htmlFor="ni-pu">Unit</label>
+            <select id="ni-pu" value={pieceUnit} onChange={(e) => setPieceUnit(e.target.value)}>
+              {weightUnits.map((u) => (
+                <option key={u} value={u}>
+                  {u}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+      </div>
+      <p className="sub" style={{ margin: '4px 0 0' }}>
+        {byWeight
+          ? 'Needed so a give-out can be counted in pieces instead of weight'
+          : 'Counted in bags or boxes? Add what one weighs and the total weight shows next to the count'}
+      </p>      <label htmlFor="ni-min">Keep at least (optional)</label>
       <input id="ni-min" inputMode="decimal" value={minimum} onChange={(e) => setMinimum(e.target.value)} />
       <div style={{ display: 'flex', gap: 10, marginTop: 16 }}>
         <button className="btn" disabled={busy || !name.trim() || !unit.trim() || !weightOk}>

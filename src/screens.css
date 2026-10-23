@@ -44,9 +44,7 @@ ul { list-style: none; padding: 0; margin: 0; }
 .alert-head { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; font: 700 13px Figtree, system-ui, sans-serif; letter-spacing: 0.06em; text-transform: uppercase; color: var(--mute); }
 .alert-count { display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 99px; background: var(--sagel); color: var(--forest); font-size: 12px; letter-spacing: 0; }
 .alert-list { display: grid; gap: 8px; }
-.alert-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; text-align: left; padding: 11px 14px; border: 1.5px solid var(--line); border-left-width: 5px; border-radius: 12px; background: var(--card); min-height: 56px; }
-.alert-row.low { border-left-color: var(--seed); }
-.alert-row.recount { border-left-color: var(--berry); }
+.alert-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; text-align: left; padding: 11px 14px; border: 1.5px solid var(--line); border-radius: 12px; background: var(--card); min-height: 56px; }
 .alert-row:hover { border-color: var(--forest); }
 .alert-main { display: grid; gap: 2px; min-width: 0; }
 .alert-main b { font-size: 16px; overflow-wrap: anywhere; }
@@ -55,6 +53,7 @@ ul { list-style: none; padding: 0; margin: 0; }
 .tile { padding: 16px; border-radius: 16px; background: var(--card); border: 1.5px solid var(--line); text-align: left; min-height: 112px; display: flex; flex-direction: column; justify-content: space-between; gap: 6px; transition: 0.12s; position: relative; }
 .goalrow { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) auto; gap: 10px; align-items: end; margin-top: 8px; }
 @media (max-width: 640px) { .goalrow { grid-template-columns: 1fr 1fr; } .goalrow > :first-child { grid-column: 1 / -1; } }
+.weightrow { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 10px; align-items: end; }
 .addpanel { background: var(--sagel); border: 1.5px dashed var(--forest); border-radius: 16px; padding: 16px; }
 .addpanel h2 { margin-top: 0; }
 .seg { display: inline-flex; flex-wrap: wrap; border: 1.5px solid var(--forest); border-radius: 12px; overflow: hidden; margin-bottom: 12px; }

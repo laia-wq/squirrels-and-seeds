@@ -78,7 +78,7 @@ export function StockProvider(props: {
       const [l, c, i, p, s, lv, n, nd, pa, dr, pl, fu, ps] = await Promise.all([
         supabase.from('locations').select('id,name,holds_stock,is_collection_point,distributable,visibility').is('archived_at', null).order('name'),
         supabase.from('categories').select('id,name,default_mode,default_unit,recheck_days').is('archived_at', null).order('name'),
-        supabase.from('items').select('id,category_id,name,attributes,unit,mode_override,is_kit,minimum,piece_weight').is('archived_at', null).order('name'),
+        supabase.from('items').select('id,category_id,name,attributes,unit,mode_override,is_kit,minimum,piece_weight,piece_weight_unit').is('archived_at', null).order('name'),
         supabase.from('stock_positions').select('*'),
         supabase.from('item_state').select('*'),
         supabase.from('item_levels').select('item_id,location_id,level,observed_at,source'),
@@ -179,6 +179,15 @@ export const hasManyPlaces = (locations: Location[]) => storagePlaces(locations)
 // Things measured by weight are given out by typing the weight, not by tapping "one more".
 export const isWeightUnit = (unit: string) =>
   /^(lb|lbs|pound|pounds|kg|kgs|kilo|kilos|kilogram|kilograms|g|gram|grams|oz|ounce|ounces)\.?$/i.test(unit.trim());
+
+export const weightUnits = ['lb', 'kg', 'oz', 'g'];
+
+// A short phrase for what a count weighs or how many pieces it makes, when the piece weight is known.
+export function weightNote(item: Item, total: number): string {
+  if (!item.piece_weight || !item.piece_weight_unit || total <= 0) return '';
+  if (isWeightUnit(item.unit)) return `about ${fmtQty(Math.floor(total / item.piece_weight))} pieces`;
+  return `about ${fmtQty(Math.round(total * item.piece_weight * 100) / 100)} ${item.piece_weight_unit}`;
+}
 
 export function variantText(item: Item): string {
   return Object.values(item.attributes ?? {})

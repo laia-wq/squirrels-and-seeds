@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Item, Position, PositionStatus } from '../lib/types';
 import { variantText, worstStatus } from '../lib/stock';
@@ -168,14 +169,16 @@ export function Drawer({ title, onClose, children }: { title: string; onClose: (
 
 export function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   const ref = useDialogBehaviour(onClose);
-  return (
+  // Rendered at the top of the page so a dialog never inherits the look of the menu it was opened from.
+  return createPortal(
     <>
       <div className="scrim" onClick={onClose} />
       <div className="modal card" role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} ref={ref}>
         <h2>{title}</h2>
         {children}
       </div>
-    </>
+    </>,
+    document.body,
   );
 }
 

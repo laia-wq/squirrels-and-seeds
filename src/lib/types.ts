@@ -28,6 +28,7 @@ export interface Item {
   minimum: number | null;
   // For items counted by weight: how much one piece weighs, so give-outs can be entered in pieces.
   piece_weight: number | null;
+  piece_weight_unit: string | null;
 }
 
 export type PositionStatus = 'not_verified' | 'recount_needed' | 'stale' | 'fresh';
