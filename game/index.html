@@ -21,11 +21,13 @@
   #tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 8px; max-height: 190px; overflow-y: auto; padding: 2px; }
   .tile { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 2px 4px; font-size: 11px; line-height: 1.1; text-align: center; }
   .tile canvas { width: 56px; height: 56px; box-shadow: none; background: transparent; border-radius: 0; }
+  #views { justify-content: center; }
   #hint { font-size: 13px; opacity: .8; min-height: 18px; text-align: center; margin-top: 8px; }
 </style>
 </head>
 <body>
 <h1>🌸 My Little Garden</h1>
+<div class="group" id="views"></div>
 <div id="stage"><canvas id="c"></canvas></div>
 <div id="panel">
   <div class="row">
@@ -61,31 +63,34 @@ const HOUSES = [
   { wall: '#fff2c6', roof: '#ebbf7a', trim: '#fff' },
   { wall: '#e0f4e2', roof: '#94c9a0', trim: '#fff' },
 ];
-function house(c, t, seed, v) {
-  const P = HOUSES[v];
-  shadow(c, 84);
-  rrect(c, 28, -128, 18, 46, 3, P.roof);
+function house(c, t, seed, v, view = 0) {
+  const P = HOUSES[v], side = view === 1 || view === 3, back = view === 2;
+  const hw = side ? 44 : 62, rw = hw + 18, cx = side ? 8 : 28;
+  shadow(c, side ? 62 : 84);
+  rrect(c, cx, -140, 18, 58, 3, P.roof);
   for (let i = 0; i < 3; i++) {
     const ph = (t * 0.35 + i / 3 + seed) % 1;
     c.globalAlpha = (1 - ph) * 0.7;
-    ell(c, 37 + Math.sin(ph * 6 + i) * 6, -134 - ph * 55, 5 + ph * 9, 5 + ph * 9, '#fff');
+    ell(c, cx + 9 + Math.sin(ph * 6 + i) * 6, -146 - ph * 55, 5 + ph * 9, 5 + ph * 9, '#fff');
   }
   c.globalAlpha = 1;
-  rrect(c, -62, -72, 124, 72, 4, P.wall);
-  c.fillStyle = 'rgba(0,0,0,.04)'; c.fillRect(-62, -12, 124, 12);
-  c.fillStyle = P.roof; c.beginPath(); c.moveTo(-80, -68); c.lineTo(0, -136); c.lineTo(80, -68); c.closePath(); c.fill();
-  c.fillStyle = 'rgba(255,255,255,.22)'; c.beginPath(); c.moveTo(-80, -68); c.lineTo(0, -136); c.lineTo(0, -68); c.closePath(); c.fill();
-  c.fillStyle = P.trim; c.fillRect(-82, -70, 164, 5);
-  // door
-  c.fillStyle = '#f0c9a0'; c.beginPath(); c.moveTo(-14, 0); c.lineTo(-14, -34); c.arc(0, -34, 14, Math.PI, 0); c.lineTo(14, 0); c.fill();
-  ell(c, 7, -18, 2.2, 2.2, '#c9976a');
-  // windows
-  for (const wx of [-52, 28]) {
+  rrect(c, -hw, -72, hw * 2, 72, 4, P.wall);
+  c.fillStyle = 'rgba(0,0,0,.04)'; c.fillRect(-hw, -12, hw * 2, 12);
+  c.fillStyle = P.roof; c.beginPath(); c.moveTo(-rw, -68); c.lineTo(0, -136); c.lineTo(rw, -68); c.closePath(); c.fill();
+  c.fillStyle = 'rgba(255,255,255,.22)'; c.beginPath(); c.moveTo(-rw, -68); c.lineTo(0, -136); c.lineTo(0, -68); c.closePath(); c.fill();
+  c.fillStyle = P.trim; c.fillRect(-rw - 2, -70, rw * 2 + 4, 5);
+  const win = wx => {
     rrect(c, wx, -58, 26, 26, 5, P.trim);
     rrect(c, wx + 3, -55, 20, 20, 3, '#cfeaf8');
     c.fillStyle = P.trim; c.fillRect(wx + 12, -55, 2, 20); c.fillRect(wx + 3, -46, 20, 2);
     rrect(c, wx - 2, -31, 30, 7, 3, '#d9b48f');
     for (let i = 0; i < 4; i++) ell(c, wx + 3 + i * 7, -33 + (i % 2), 3.5, 3.5, ['#f9b6c6', '#fff', '#ffd98a', '#f9b6c6'][i]);
+  };
+  if (side) win(-13); else { win(-52); win(28); }
+  if (back) { ell(c, 0, -94, 10, 10, P.trim); ell(c, 0, -94, 7, 7, '#cfeaf8'); }
+  if (!side && !back) {
+    c.fillStyle = '#f0c9a0'; c.beginPath(); c.moveTo(-14, 0); c.lineTo(-14, -34); c.arc(0, -34, 14, Math.PI, 0); c.lineTo(14, 0); c.fill();
+    ell(c, 7, -18, 2.2, 2.2, '#c9976a');
   }
 }
 function roundTree(c, t, seed, col, light) {
@@ -203,7 +208,7 @@ function rock(c) {
   shadow(c, 24);
   ell(c, -8, -9, 15, 10, '#dcd6cf'); ell(c, 10, -7, 12, 8, '#e8e3dc'); ell(c, -10, -13, 6, 3, '#f3f0eb');
 }
-function kitty(c, t, seed) {
+function kitty(c, t, seed, view) {
   shadow(c, 20);
   const tail = Math.sin(t * 2 + seed) * 0.25;
   c.save(); c.translate(14, -6); c.rotate(tail);
@@ -212,29 +217,34 @@ function kitty(c, t, seed) {
   ell(c, 0, -34, 13, 12, '#fbdcb0');
   c.fillStyle = '#fbdcb0';
   for (const s of [-1, 1]) { c.beginPath(); c.moveTo(s * 5, -42); c.lineTo(s * 12, -54); c.lineTo(s * 13, -38); c.fill(); }
+  if (view === 2) return;   // seen from behind: no face
   c.strokeStyle = '#6b5b73'; c.lineWidth = 1.6; c.lineCap = 'round';
   for (const s of [-1, 1]) { c.beginPath(); c.arc(s * 5, -34, 2.6, 0.2, Math.PI - 0.2); c.stroke(); }
   ell(c, 0, -30, 1.8, 1.2, '#f19aac');
   ell(c, -9, -29, 3, 2, 'rgba(246,150,170,.5)'); ell(c, 9, -29, 3, 2, 'rgba(246,150,170,.5)');
 }
-function bunny(c, t, seed) {
+function bunny(c, t, seed, view) {
   shadow(c, 18);
   const hop = Math.pow(Math.max(0, Math.sin(t * 2.2 + seed * 3)), 10) * 14;
   c.translate(0, -hop);
   ell(c, 0, -12, 13, 12, '#fff'); ell(c, -12, -9, 5, 5, '#fff');
   ell(c, 4, -28, 10, 9, '#fff');
   for (const s of [-1, 1]) { ell(c, 4 + s * 5, -44, 3.5, 10, '#fff', s * 0.1); ell(c, 4 + s * 5, -44, 1.8, 7, '#fcd3dc', s * 0.1); }
+  if (view === 2) return;
   ell(c, 8, -28, 1.8, 1.8, '#6b5b73'); ell(c, 13, -25, 2, 1.5, '#f19aac');
   ell(c, 7, -24, 3, 2, 'rgba(246,150,170,.45)');
 }
-function bird(c, t, seed) {
+function bird(c, t, seed, view) {
   shadow(c, 12);
   const peck = Math.max(0, Math.sin(t * 3 + seed * 4)) > 0.85 ? 0.5 : 0;
   ell(c, 0, -10, 10, 9, '#a9d5f6');
   ell(c, -4, -9, 6, 4, '#8ec3ee', -0.4);
   c.save(); c.translate(7, -17); c.rotate(peck); ell(c, 0, 0, 6, 6, '#a9d5f6');
-  c.fillStyle = '#ffc98a'; c.beginPath(); c.moveTo(5, -1); c.lineTo(11, 1); c.lineTo(5, 3); c.fill();
-  ell(c, 2, -2, 1.3, 1.3, '#6b5b73'); c.restore();
+  if (view !== 2) {
+    c.fillStyle = '#ffc98a'; c.beginPath(); c.moveTo(5, -1); c.lineTo(11, 1); c.lineTo(5, 3); c.fill();
+    ell(c, 2, -2, 1.3, 1.3, '#6b5b73');
+  }
+  c.restore();
   c.strokeStyle = '#ffc98a'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(-2, -2); c.lineTo(-2, 0); c.moveTo(3, -2); c.lineTo(3, 0); c.stroke();
 }
 function butterfly(c, t, seed) {
@@ -248,10 +258,10 @@ function butterfly(c, t, seed) {
 }
 
 const ITEMS = [
-  { id: 'houseRose', cat: 'Home', label: 'Rose cottage', w: 84, h: 150, draw: (c, t, s) => house(c, t, s, 0) },
-  { id: 'houseSky', cat: 'Home', label: 'Sky cottage', w: 84, h: 150, draw: (c, t, s) => house(c, t, s, 1) },
-  { id: 'houseSun', cat: 'Home', label: 'Sunny cottage', w: 84, h: 150, draw: (c, t, s) => house(c, t, s, 2) },
-  { id: 'houseMint', cat: 'Home', label: 'Mint cottage', w: 84, h: 150, draw: (c, t, s) => house(c, t, s, 3) },
+  { id: 'houseRose', cat: 'Home', label: 'Rose cottage', w: 84, h: 150, draw: (c, t, s, vw) => house(c, t, s, 0, vw) },
+  { id: 'houseSky', cat: 'Home', label: 'Sky cottage', w: 84, h: 150, draw: (c, t, s, vw) => house(c, t, s, 1, vw) },
+  { id: 'houseSun', cat: 'Home', label: 'Sunny cottage', w: 84, h: 150, draw: (c, t, s, vw) => house(c, t, s, 2, vw) },
+  { id: 'houseMint', cat: 'Home', label: 'Mint cottage', w: 84, h: 150, draw: (c, t, s, vw) => house(c, t, s, 3, vw) },
   { id: 'fence', cat: 'Home', label: 'Fence', w: 52, h: 44, draw: fence },
   { id: 'stones', cat: 'Home', label: 'Stepping stones', w: 44, h: 18, draw: stones },
   { id: 'mailbox', cat: 'Home', label: 'Mailbox', w: 18, h: 58, draw: mailbox },
@@ -281,28 +291,62 @@ const BY_ID = Object.fromEntries(ITEMS.map(i => [i.id, i]));
 const CATS = ['Home', 'Plants', 'Friends'];
 
 // ---------- state ----------
-const KEY = 'cozy-garden-v1';
+const KEY = 'cozy-garden-v2';
+const EXT = 470;   // the garden is a square plot reaching EXT either side of its centre
 let items = [], tool = 'move', current = null, cat = 'Home', hover = null, drag = null, clearArmed = 0;
 let particles = [];
 const rnd = () => Math.random() * 6.28;
-function save() { try { localStorage.setItem(KEY, JSON.stringify(items)); } catch (e) {} }
+const clampW = v => Math.max(-EXT, Math.min(EXT, v));
+function save() { try { localStorage.setItem(KEY, JSON.stringify(items.filter(i => !i.sink))); } catch (e) {} }
 function load() {
   try { const s = JSON.parse(localStorage.getItem(KEY)); if (Array.isArray(s)) return s.filter(i => BY_ID[i.id]); } catch (e) {}
+  try { // gardens from the first version were saved in flat screen coordinates
+    const s = JSON.parse(localStorage.getItem('cozy-garden-v1'));
+    if (Array.isArray(s)) return s.filter(i => BY_ID[i.id]).map(i => ({ id: i.id, x: clampW(i.x - 480), z: clampW((i.y - 392) / 0.35), flip: i.flip, seed: i.seed }));
+  } catch (e) {}
   return null;
 }
 function starter() {
-  const mk = (id, x, y, flip = 1) => ({ id, x, y, flip, seed: rnd() });
+  const mk = (id, x, z, flip = 1) => ({ id, x, z, flip, seed: rnd() });
   return [
-    mk('treeCherry', 120, 300), mk('houseRose', 400, 330), mk('stones', 400, 372), mk('stones', 400, 420),
-    mk('tulipPink', 300, 352), mk('daisy', 510, 355), mk('bush', 570, 335), mk('treeRound', 760, 310),
-    mk('fence', 650, 400), mk('butterfly', 220, 420), mk('cat', 480, 440), mk('lavender', 150, 440),
+    mk('treeCherry', -360, -263), mk('houseRose', -80, -177), mk('stones', -80, -57), mk('stones', -80, 80),
+    mk('tulipPink', -180, -114), mk('daisy', 30, -106), mk('bush', 90, -163), mk('treeRound', 280, -234),
+    mk('fence', 170, 23), mk('butterfly', -260, 80), mk('cat', 0, 137), mk('lavender', -330, 137),
   ];
 }
 items = load() || starter();
 
+// ---------- camera ----------
+// Index = how we see an item: 0 front, 1 from the right, 2 from the back, 3 from the left.
+const VIEWS = [{ name: 'Front', a: 0 }, { name: 'Right', a: Math.PI / 2 }, { name: 'Back', a: Math.PI }, { name: 'Left', a: -Math.PI / 2 }];
+const VIEW_ORDER = [3, 0, 1, 2];
+const cam = { a: 0, aT: 0, tilt: 0, tiltT: 0 };
+const lerp = (a, b, k) => a + (b - a) * k;
+const viewIdx = a => ((Math.round(a / (Math.PI / 2)) % 4) + 4) % 4;
+function camParams() {
+  const k = cam.tilt, zoom = lerp(1, .7, k), pitch = lerp(.35, .7, k);
+  return { c: Math.cos(cam.a), s: Math.sin(cam.a), zoom, ky: pitch * zoom, cy: lerp(392, 330, k), hz: lerp(215, 50, k), k };
+}
+function project(X, Z, P) {
+  const rx = X * P.c - Z * P.s, rz = X * P.s + Z * P.c;
+  const dn = (rz / EXT + 1) / 2;
+  return { x: 480 + rx * P.zoom, y: P.cy + rz * P.ky, s: P.zoom * (1 + (dn - .5) * .22 * (1 - P.k)) };
+}
+function unproject(sx, sy, P) {
+  const rx = (sx - 480) / P.zoom, rz = (sy - P.cy) / P.ky;
+  return { x: rx * P.c + rz * P.s, z: -rx * P.s + rz * P.c };
+}
+function setView(i) {
+  const d = VIEWS[i].a - cam.a;
+  cam.aT = cam.a + Math.atan2(Math.sin(d), Math.cos(d));
+  refresh();
+}
+function turn(dir) { const p = VIEW_ORDER.indexOf(viewIdx(cam.aT)); setView(VIEW_ORDER[(p + dir + 4) % 4]); }
+function toggleEagle() { cam.tiltT = cam.tiltT ? 0 : 1; refresh(); }
+
 // ---------- UI ----------
 const tabs = document.getElementById('tabs'), tiles = document.getElementById('tiles'), hint = document.getElementById('hint');
-const bMove = document.getElementById('bMove'), bErase = document.getElementById('bErase');
+const bMove = document.getElementById('bMove'), bErase = document.getElementById('bErase'), viewsEl = document.getElementById('views');
 function renderTabs() {
   tabs.innerHTML = '';
   for (const c of CATS) {
@@ -318,18 +362,27 @@ function renderTiles() {
     const cn = document.createElement('canvas'); cn.width = cn.height = 112;
     const c = cn.getContext('2d'); c.scale(2, 2);
     const sc = Math.min(48 / (it.w * 2), 52 / it.h, 1);
-    c.translate(28, 54); c.scale(sc, sc); it.draw(c, 0.5, 1.2);
+    c.translate(28, 54); c.scale(sc, sc); it.draw(c, 0.5, 1.2, 0);
     b.appendChild(cn); b.appendChild(document.createTextNode(it.label));
     b.onclick = () => { tool = 'place'; current = it.id; refresh(); };
     tiles.appendChild(b);
   }
 }
+function renderViews() {
+  viewsEl.innerHTML = '';
+  for (const i of VIEW_ORDER) {
+    const b = document.createElement('button'); b.textContent = VIEWS[i].name; if (viewIdx(cam.aT) === i) b.className = 'on';
+    b.onclick = () => setView(i); viewsEl.appendChild(b);
+  }
+  const e = document.createElement('button'); e.textContent = '🦅 Eagle eye'; if (cam.tiltT) e.className = 'on';
+  e.onclick = toggleEagle; viewsEl.appendChild(e);
+}
 function refresh() {
   bMove.className = tool === 'move' ? 'on' : ''; bErase.className = tool === 'erase' ? 'on' : '';
-  renderTiles();
-  hint.textContent = tool === 'place' ? `Tap the garden to place: ${BY_ID[current].label}. Tap as many as you like.`
+  renderTiles(); renderViews();
+  hint.textContent = tool === 'place' ? `Tap the garden to place: ${BY_ID[current].label}. (Hold Shift to keep placing.)`
     : tool === 'erase' ? 'Tap something in the garden to tidy it away.'
-    : 'Drag anything to move it, or pick something below to add it.';
+    : 'Drag anything to move it. Use the view buttons to walk around the garden.';
   cv.style.cursor = tool === 'place' ? 'copy' : tool === 'erase' ? 'pointer' : 'grab';
 }
 bMove.onclick = () => { tool = 'move'; refresh(); };
@@ -342,82 +395,121 @@ bClear.onclick = () => {
   if (!clearArmed) { clearArmed = 1; bClear.textContent = 'Really clear?'; setTimeout(() => { clearArmed = 0; bClear.textContent = 'Clear'; }, 2500); return; }
   clearArmed = 0; bClear.textContent = 'Clear'; items = []; save();
 };
-addEventListener('keydown', e => { if (e.key === 'Escape') { tool = 'move'; refresh(); } });
+addEventListener('keydown', e => {
+  if (e.key === 'Escape') { tool = 'move'; refresh(); }
+  else if (e.key === 'ArrowLeft') turn(-1);
+  else if (e.key === 'ArrowRight') turn(1);
+  else if (e.key === 'e' || e.key === 'E') toggleEagle();
+});
 renderTabs(); refresh();
 
 // ---------- input ----------
 function pos(e) { const r = cv.getBoundingClientRect(); return { x: (e.clientX - r.left) * W / r.width, y: (e.clientY - r.top) * H / r.height }; }
-const clampY = y => Math.max(HORIZON + 24, Math.min(H - 8, y));
-const clampX = x => Math.max(10, Math.min(W - 10, x));
 function hitTest(p) {
-  const order = [...items].sort((a, b) => b.y - a.y);
-  return order.find(i => { const d = BY_ID[i.id]; return Math.abs(p.x - i.x) <= d.w * 0.6 && p.y <= i.y + 8 && p.y >= i.y - d.h; });
+  const P = camParams();
+  const order = items.map(it => ({ it, ...project(it.x, it.z, P) })).sort((a, b) => b.y - a.y);
+  const o = order.filter(o => !o.it.sink).find(o => { const d = BY_ID[o.it.id]; return Math.abs(p.x - o.x) <= d.w * 0.6 * o.s && p.y <= o.y + 8 * o.s && p.y >= o.y - d.h * o.s; });
+  return o && o.it;
+}
+// Animals dropped into a pond sink out of sight.
+const DROWNABLE = new Set(['cat', 'bunny', 'bird']);
+function maybeSink(it) {
+  if (!DROWNABLE.has(it.id) || it.sink || !items.some(p => p.id === 'pond' && Math.hypot(p.x - it.x, p.z - it.z) < 70)) return;
+  it.sink = 0.001;
+  const o = project(it.x, it.z, camParams());
+  for (let k = 0; k < 16; k++) particles.push({ x: o.x, y: o.y - 6, vx: (Math.random() - .5) * 110, vy: -Math.random() * 130 - 40, life: 1, r: 2 + Math.random() * 3, col: k % 2 ? '#fff' : '#bfe8f7' });
 }
 function burst(x, y, n = 10) {
   const cols = ['#f9b6c6', '#fff', '#ffe07a', '#c9b3ec', '#b8e3a8'];
   for (let k = 0; k < n; k++) particles.push({ x, y, vx: (Math.random() - .5) * 90, vy: -Math.random() * 90 - 20, life: 1, r: 2 + Math.random() * 3, col: cols[k % cols.length] });
 }
 cv.addEventListener('pointerdown', e => {
-  const p = pos(e);
+  const p = pos(e), P = camParams(), w = unproject(p.x, p.y, P);
   if (tool === 'place') {
-    items.push({ id: current, x: clampX(p.x), y: clampY(p.y), flip: Math.random() < .5 ? -1 : 1, seed: rnd() });
-    burst(p.x, p.y - 10); save();
+    items.push({ id: current, x: clampW(w.x), z: clampW(w.z), flip: Math.random() < .5 ? -1 : 1, seed: rnd() });
+    burst(p.x, p.y - 10); maybeSink(items[items.length - 1]); save();
+    if (!e.shiftKey) { tool = 'move'; refresh(); }   // done placing: let go of the item
   } else if (tool === 'erase') {
-    const h = hitTest(p); if (h) { items.splice(items.indexOf(h), 1); burst(h.x, h.y - 20, 8); save(); }
+    const h = hitTest(p); if (h) { const o = project(h.x, h.z, P); items.splice(items.indexOf(h), 1); burst(o.x, o.y - 20, 8); save(); }
   } else {
     const h = hitTest(p);
-    if (h) { drag = { it: h, dx: h.x - p.x, dy: h.y - p.y }; cv.setPointerCapture(e.pointerId); cv.style.cursor = 'grabbing'; }
+    if (h) { drag = { it: h, dx: h.x - w.x, dz: h.z - w.z }; cv.setPointerCapture(e.pointerId); cv.style.cursor = 'grabbing'; }
   }
 });
 cv.addEventListener('pointermove', e => {
   const p = pos(e); hover = p;
-  if (drag) { drag.it.x = clampX(p.x + drag.dx); drag.it.y = clampY(p.y + drag.dy); }
+  if (drag) { const w = unproject(p.x, p.y, camParams()); drag.it.x = clampW(w.x + drag.dx); drag.it.z = clampW(w.z + drag.dz); }
   else if (tool === 'move') cv.style.cursor = hitTest(p) ? 'grab' : 'default';
 });
-cv.addEventListener('pointerup', () => { if (drag) { drag = null; save(); cv.style.cursor = 'grab'; } });
+cv.addEventListener('pointerup', () => { if (drag) { maybeSink(drag.it); drag = null; save(); cv.style.cursor = 'grab'; } });
 cv.addEventListener('pointerleave', () => { hover = null; });
 
 // ---------- scene ----------
-const tufts = Array.from({ length: 90 }, () => ({ x: Math.random() * W, y: HORIZON + 10 + Math.random() * (H - HORIZON - 14), k: Math.random() }));
+const tufts = Array.from({ length: 110 }, () => ({ x: (Math.random() * 2 - 1) * EXT, z: (Math.random() * 2 - 1) * EXT, k: Math.random() }));
 const clouds = [{ x: 120, y: 60, s: 1 }, { x: 460, y: 95, s: .8 }, { x: 760, y: 50, s: 1.15 }, { x: 960, y: 110, s: .7 }];
 function cloud(c, x, y, s) {
   c.fillStyle = 'rgba(255,255,255,.9)';
   for (const [dx, dy, r] of [[0, 0, 22], [24, -8, 28], [52, 0, 22], [26, 8, 22]]) { c.beginPath(); c.arc(x + dx * s, y + dy * s, r * s, 0, TAU); c.fill(); }
 }
-function scene(c, t) {
-  const sky = c.createLinearGradient(0, 0, 0, HORIZON);
+function scene(c, t, P) {
+  const hz = P.hz;
+  const sky = c.createLinearGradient(0, 0, 0, hz + 20);
   sky.addColorStop(0, '#d2ecff'); sky.addColorStop(1, '#fdf3e0');
-  c.fillStyle = sky; c.fillRect(0, 0, W, HORIZON + 20);
+  c.fillStyle = sky; c.fillRect(0, 0, W, hz + 20);
   const sun = c.createRadialGradient(840, 70, 6, 840, 70, 90);
   sun.addColorStop(0, 'rgba(255,240,170,1)'); sun.addColorStop(.3, 'rgba(255,240,170,.8)'); sun.addColorStop(1, 'rgba(255,240,170,0)');
   c.fillStyle = sun; c.fillRect(740, 0, 220, 170);
-  for (const cl of clouds) cloud(c, ((cl.x + t * 6 * cl.s) % (W + 200)) - 100, cl.y, cl.s);
-  ell(c, 200, HORIZON + 30, 360, 80, '#d3ecc2'); ell(c, 720, HORIZON + 34, 420, 70, '#c9e8b5');
-  const g = c.createLinearGradient(0, HORIZON, 0, H);
-  g.addColorStop(0, '#d6efbd'); g.addColorStop(1, '#c4e6a6');
-  c.fillStyle = g; c.fillRect(0, HORIZON + 6, W, H - HORIZON);
+  for (const cl of clouds) cloud(c, (((cl.x + t * 6 * cl.s - cam.a * 140) % (W + 200)) + W + 200) % (W + 200) - 100, cl.y, cl.s);
+  ell(c, 200, hz + 30, 360, 80, '#d3ecc2'); ell(c, 720, hz + 34, 420, 70, '#c9e8b5');
+  const g = c.createLinearGradient(0, hz, 0, H);
+  g.addColorStop(0, '#cfeab5'); g.addColorStop(1, '#bfe19f');
+  c.fillStyle = g; c.fillRect(0, hz + 6, W, H - hz);
+  // the garden plot
+  c.beginPath();
+  [[-EXT, -EXT], [EXT, -EXT], [EXT, EXT], [-EXT, EXT]].forEach(([X, Z], i) => { const q = project(X, Z, P); i ? c.lineTo(q.x, q.y) : c.moveTo(q.x, q.y); });
+  c.closePath(); c.fillStyle = '#dcf2c4'; c.fill();
+  c.strokeStyle = '#c3e4a5'; c.lineWidth = 4; c.lineJoin = 'round'; c.stroke();
   for (const f of tufts) {
-    if (f.k < .7) { c.strokeStyle = '#b4dc96'; c.lineWidth = 2; c.lineCap = 'round'; c.beginPath(); c.moveTo(f.x, f.y); c.lineTo(f.x - 3, f.y - 7); c.moveTo(f.x, f.y); c.lineTo(f.x + 3, f.y - 7); c.stroke(); }
-    else { ell(c, f.x, f.y, 2.6, 2.6, f.k < .85 ? '#fff' : '#ffe9a8'); }
+    const q = project(f.x, f.z, P), s = q.s;
+    if (f.k < .7) { c.strokeStyle = '#b4dc96'; c.lineWidth = 2 * s; c.lineCap = 'round'; c.beginPath(); c.moveTo(q.x, q.y); c.lineTo(q.x - 3 * s, q.y - 7 * s); c.moveTo(q.x, q.y); c.lineTo(q.x + 3 * s, q.y - 7 * s); c.stroke(); }
+    else ell(c, q.x, q.y, 2.6 * s, 2.6 * s, f.k < .85 ? '#fff' : '#ffe9a8');
   }
 }
 
 let last = performance.now(), T = 0;
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now; T += dt;
+  const ease = 1 - Math.exp(-dt * 5);
+  cam.a += (cam.aT - cam.a) * ease; cam.tilt += (cam.tiltT - cam.tilt) * ease;
+  const P = camParams(), vi = viewIdx(cam.a);
+  for (const it of items) if (it.sink) {
+    it.sink += dt / 1.4;
+    if (Math.random() < dt * 9) { const o = project(it.x, it.z, P); particles.push({ x: o.x + (Math.random() - .5) * 20, y: o.y - 8, vx: 0, vy: -30 - Math.random() * 30, g: -20, life: .9, r: 2 + Math.random() * 2.5, col: 'rgba(255,255,255,.85)' }); }
+  }
+  if (items.some(i => i.sink >= 1)) { items = items.filter(i => !(i.sink >= 1)); save(); }
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  scene(ctx, T);
-  const sorted = [...items].sort((a, b) => a.y - b.y);
-  for (const it of sorted) {
-    ctx.save(); ctx.translate(it.x, it.y); ctx.scale(it.flip, 1);
-    BY_ID[it.id].draw(ctx, T, it.seed); ctx.restore();
+  scene(ctx, T, P);
+  const sorted = items.map(it => ({ it, ...project(it.x, it.z, P) })).sort((a, b) => a.y - b.y);
+  for (const o of sorted) {
+    const sk = o.it.sink;
+    if (sk) {   // slip below the waterline, with a ripple
+      ctx.save(); ctx.beginPath(); ctx.rect(o.x - 120, o.y - 200 * o.s, 240, 200 * o.s - 4 * o.s); ctx.clip();
+      ctx.translate(o.x, o.y + sk * 60 * o.s); ctx.scale(o.s * o.it.flip, o.s); ctx.globalAlpha = 1 - sk * .5;
+      BY_ID[o.it.id].draw(ctx, T, o.it.seed, vi); ctx.restore();
+      ctx.save(); ctx.globalAlpha = Math.max(0, 1 - sk); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2;
+      for (const d of [0, .3]) { const r = ((sk + d) % 1) * 30 * o.s; ctx.beginPath(); ctx.ellipse(o.x, o.y - 2, 6 + r, 2 + r * .35, 0, 0, TAU); ctx.stroke(); }
+      ctx.restore(); continue;
+    }
+    ctx.save(); ctx.translate(o.x, o.y); ctx.scale(o.s * o.it.flip, o.s);
+    BY_ID[o.it.id].draw(ctx, T, o.it.seed, vi); ctx.restore();
   }
   if (tool === 'place' && hover && !drag) {
-    ctx.save(); ctx.globalAlpha = .55; ctx.translate(clampX(hover.x), clampY(hover.y));
-    BY_ID[current].draw(ctx, T, 1); ctx.restore();
+    const w = unproject(hover.x, hover.y, P), o = project(clampW(w.x), clampW(w.z), P);
+    ctx.save(); ctx.globalAlpha = .55; ctx.translate(o.x, o.y); ctx.scale(o.s, o.s);
+    BY_ID[current].draw(ctx, T, 1, vi); ctx.restore();
   }
   for (const p of particles) {
-    p.life -= dt * 1.1; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 120 * dt;
+    p.life -= dt * 1.1; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += (p.g ?? 120) * dt;
     ctx.globalAlpha = Math.max(0, p.life); ell(ctx, p.x, p.y, p.r, p.r, p.col);
   }
   ctx.globalAlpha = 1; particles = particles.filter(p => p.life > 0);
