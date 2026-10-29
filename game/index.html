@@ -31,6 +31,7 @@
   #tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 8px; max-height: 176px; overflow-y: auto; padding: 2px; margin-top: 8px; }
   .tile { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 2px 4px; font-size: 11px; line-height: 1.1; text-align: center; }
   .tile canvas { width: 56px; height: 56px; }
+  .lbl { font-size: 12px; }
   .dot { width: 22px; height: 22px; border-radius: 50%; padding: 0; border: 3px solid #fff; box-shadow: 0 0 0 2px var(--line); }
   .dot.on { box-shadow: 0 0 0 3px var(--accent); }
   #hint { font-size: 13px; opacity: .8; min-height: 18px; text-align: center; margin-top: 8px; }
@@ -49,7 +50,12 @@
   <div class="row">
     <div class="group" id="tools"></div>
     <div class="group" id="views"></div>
-    <div class="group"><span style="font-size:12px">Hair</span><span class="group" id="hairs"></span><span style="font-size:12px">Outfit</span><span class="group" id="outfits"></span><button id="bPhoto">📷</button><button id="bNew" title="Start over with a fresh world">🌱 New</button></div>
+    <div class="group"><button id="bPhoto">📷</button><button id="bNew" title="Start over with a fresh world">🌱 New</button></div>
+  </div>
+  <div class="row" style="margin-top:8px">
+    <div class="group"><span class="lbl">Me</span><button id="bGirl">👧 Girl</button><button id="bGuy">👦 Guy</button></div>
+    <div class="group"><span class="lbl">Skin</span><span class="group" id="skins"></span><span class="lbl">Hair</span><span class="group" id="hairs"></span><span class="lbl">Outfit</span><span class="group" id="outfits"></span></div>
+    <div class="group" id="weather"></div>
   </div>
   <div id="trayWrap"><div class="group" id="tabs"></div><div id="tiles"></div></div>
   <div id="hint"></div>
@@ -66,7 +72,8 @@ const TAU = Math.PI * 2;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, k) => a + (b - a) * k;
 const smooth = k => k * k * (3 - 2 * k);
-const sway = (t, seed, amp) => Math.sin(t * 1.4 + seed) * amp;
+let wind = 0;
+const sway = (t, seed, amp) => Math.sin(t * 1.4 + seed) * amp * (1 + wind * 1.6);
 function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 function hash(ix, iz, k = 0) { let h = Math.imul(ix, 374761393) ^ Math.imul(iz, 668265263) ^ Math.imul(k + 1, 1274126177); h = Math.imul(h ^ (h >>> 13), 1274126177); h ^= h >>> 16; return (h >>> 0) / 4294967296; }
 function vnoise(x, z) {
@@ -459,25 +466,41 @@ function drawFace(c, x, y, mood) { /* reserved */ }
 // ---- the player ----
 const HAIRS = ['#7b5a3c', '#2f2a35', '#e6b469', '#c96b5b', '#a98fd1'];
 const OUTFITS = ['#f6a8b8', '#a9d5f6', '#ffd98a', '#b8e3a8', '#c9b3ec'];
-const look = { hair: 0, outfit: 0 };
+const SKINS = ['#ffe3cf', '#f6cfa8', '#e3b48a', '#c58e62', '#9a6843', '#6b452e'];
+const look = { hair: 0, outfit: 0, skin: 0, gender: 0 };
+function drawSleeper(c, t, skin, hair, out, guy) {
+  rrect(c, -36, -6, 72, 8, 4, '#f4ead7');                          // bedroll
+  ell(c, -27, -10, 10, 5, '#fff');                                // pillow
+  c.save(); c.scale(1, 1 + Math.sin(t * 1.8) * .05);              // breathing
+  rrect(c, -16, -17, 50, 14, 7, out);                             // blanket
+  c.fillStyle = 'rgba(255,255,255,.35)'; for (const x of [-4, 8, 20]) c.fillRect(x, -17, 4, 14);
+  c.restore();
+  ell(c, 36, -8, 4, 3, skin);                                     // feet peeking out
+  ell(c, -26, -17, 9, 8.5, skin);                                 // head on the pillow
+  ell(c, -29, -20, 9, 6.5, hair); if (!guy) ell(c, -35, -14, 3.5, 6, hair);
+  c.strokeStyle = '#6b5b73'; c.lineWidth = 1.4; c.lineCap = 'round'; c.beginPath(); c.arc(-22, -17, 2.2, .15, Math.PI - .15); c.stroke();
+  ell(c, -19, -14, 2.6, 1.6, 'rgba(246,150,170,.5)');
+  ell(c, 52, -3, 11, 3, '#f3d59a'); rrect(c, 46, -9, 12, 7, 4, '#f3d59a');   // hat left on the grass
+}
 function drawPlayer(c, t, p) {
-  shadow(c, 15);
-  const walk = p.moving, ph = Math.sin(p.phase), bob = walk ? Math.abs(ph) * 2.6 : 0;
+  const skin = SKINS[look.skin] || SKINS[0], hair = HAIRS[look.hair], out = OUTFITS[look.outfit], guy = look.gender === 1;
+  shadow(c, p.sleeping ? 36 : 15);
   c.save(); c.scale(p.face, 1);
-  if (p.sleeping && !p.indoors) {            // curled up on the grass
-    ell(c, 0, -8, 20, 8, OUTFITS[look.outfit]); ell(c, 18, -10, 8, 8, '#ffe0c8'); ell(c, 14, -14, 9, 6, HAIRS[look.hair]);
-    c.strokeStyle = '#6b5b73'; c.lineWidth = 1.4; c.beginPath(); c.arc(20, -10, 2, .2, Math.PI - .2); c.stroke(); c.restore(); return;
-  }
-  c.translate(0, -bob);
-  c.strokeStyle = '#f2d6c0'; c.lineWidth = 3.4; c.lineCap = 'round';
-  for (const s of [-1, 1]) { c.beginPath(); c.moveTo(s * 4, -12); c.lineTo(s * 4 + (walk ? s * ph * 4 : 0), -1 + bob); c.stroke(); }
-  c.fillStyle = OUTFITS[look.outfit]; c.beginPath(); c.moveTo(-6, -34); c.lineTo(6, -34); c.lineTo(11, -12); c.lineTo(-11, -12); c.closePath(); c.fill();
-  c.fillStyle = 'rgba(255,255,255,.35)'; c.fillRect(-10, -15, 20, 3);
-  c.strokeStyle = '#f2d6c0'; c.lineWidth = 3; for (const s of [-1, 1]) { c.beginPath(); c.moveTo(s * 6, -32); c.lineTo(s * 10 - (walk ? s * ph * 3 : 0), -20); c.stroke(); }
-  ell(c, 0, -44, 11, 11, HAIRS[look.hair]); ell(c, 1.5, -42, 9, 9.5, '#ffe0c8');
-  c.fillStyle = HAIRS[look.hair]; c.beginPath(); c.ellipse(0, -48, 10.5, 6, 0, Math.PI, 0); c.fill(); ell(c, -9, -42, 3.5, 7, HAIRS[look.hair]);
+  if (p.sleeping) { drawSleeper(c, t, skin, hair, out, guy); c.restore(); return; }
+  const walk = p.moving, ph = Math.sin(p.phase), bob = walk ? Math.abs(ph) * 2.6 : 0;
+  c.translate(0, -bob); c.lineCap = 'round';
+  c.strokeStyle = guy ? '#8ea5c8' : skin; c.lineWidth = guy ? 4.6 : 3.4;
+  for (const s of [-1, 1]) { c.beginPath(); c.moveTo(s * 4, -13); c.lineTo(s * 4 + (walk ? s * ph * 4 : 0), -1 + bob); c.stroke(); }
+  for (const s of [-1, 1]) ell(c, s * 4 + (walk ? s * ph * 4 : 0) + 1.5, -.5 + bob, guy ? 3.6 : 3, guy ? 2.2 : 1.8, guy ? '#8a7a8e' : '#d9a4a4');
+  if (guy) { rrect(c, -7.5, -35, 15, 24, 4, out); c.fillStyle = 'rgba(255,255,255,.3)'; c.fillRect(-7.5, -22, 15, 3); }
+  else { c.fillStyle = out; c.beginPath(); c.moveTo(-6, -34); c.lineTo(6, -34); c.lineTo(11, -12); c.lineTo(-11, -12); c.closePath(); c.fill(); c.fillStyle = 'rgba(255,255,255,.35)'; c.fillRect(-10, -15, 20, 3); }
+  c.strokeStyle = skin; c.lineWidth = 3; for (const s of [-1, 1]) { c.beginPath(); c.moveTo(s * 7, -32); c.lineTo(s * 10 - (walk ? s * ph * 3 : 0), -19); c.stroke(); }
+  ell(c, 0, -44, 11, 11, hair); ell(c, 1.5, -42, 9, 9.5, skin);
+  c.fillStyle = hair; c.beginPath(); c.ellipse(0, guy ? -47 : -48, 10.5, guy ? 6.5 : 6, 0, Math.PI, 0); c.fill();
+  if (guy) ell(c, -8, -43, 2.6, 4.5, hair); else ell(c, -9, -42, 3.5, 7, hair);
   ell(c, 4, -43, 1.5, 1.7, '#6b5b73'); ell(c, 8, -40, 2.6, 1.7, 'rgba(246,150,170,.55)');
-  ell(c, 0, -53, 15, 3.8, '#f3d59a'); rrect(c, -8, -61, 16, 9, 5, '#f3d59a'); c.fillStyle = OUTFITS[look.outfit]; c.fillRect(-8, -54, 16, 3);
+  if (guy) { c.fillStyle = out; c.beginPath(); c.ellipse(0, -51, 10.8, 7.5, 0, Math.PI, 0); c.fill(); rrect(c, 2, -52, 13, 3.4, 1.7, out); c.fillStyle = 'rgba(0,0,0,.08)'; c.fillRect(2, -50, 13, 1.5); }
+  else { ell(c, 0, -53, 15, 3.8, '#f3d59a'); rrect(c, -8, -61, 16, 9, 5, '#f3d59a'); c.fillStyle = out; c.fillRect(-8, -54, 16, 3); }
   c.restore();
 }
 
@@ -679,10 +702,75 @@ function camParams() {
 const project = (X, Z, P) => ({ x: W / 2 + (X - P.cx) * P.zoom, y: P.cy + (Z - P.cz) * P.ky, s: P.zoom * (1 + (Z - P.cz) * .00008 * (1 - P.k)) });
 const unproject = (sx, sy, P) => ({ x: P.cx + (sx - W / 2) / P.zoom, z: P.cz + (sy - P.cy) / P.ky });
 
+// ================= weather =================
+const wx = { rain: 0, cloud: 0, storm: 0 }, wxT = { rain: 0, cloud: 0, storm: 0 };
+const WX = { clear: [0, 0, 0], cloudy: [0, .85, 0], rain: [.75, 1, 0], storm: [1, 1, 1] };
+let wmode = 'auto', wxNext = 45, rainbow = 0, flash = 0, flashT = 5, flashX = 400, running = false;
+const runNow = () => running || keys.shift;
+function setWeather(m) { wmode = m; if (m === 'auto') wxNext = 0; else [wxT.rain, wxT.cloud, wxT.storm] = WX[m]; }
+function updateWeather(dt) {
+  if (wmode === 'auto' && (wxNext -= dt) <= 0) {
+    const r = Math.random(), m = r < .45 ? 'clear' : r < .7 ? 'cloudy' : r < .93 ? 'rain' : 'storm';
+    [wxT.rain, wxT.cloud, wxT.storm] = WX[m]; wxNext = 70 + Math.random() * 90;
+  }
+  const k = 1 - Math.exp(-dt * .45), before = wx.rain;
+  for (const key of ['rain', 'cloud', 'storm']) wx[key] += (wxT[key] - wx[key]) * k;
+  if (before > .3 && wx.rain <= .3 && night < .4 && wxT.rain < .3) rainbow = 45;
+  rainbow = Math.max(0, rainbow - dt);
+  wind = wx.storm + wx.rain * .5 + wx.cloud * .1;
+  if (wx.storm > .5 && (flashT -= dt) <= 0) { flash = 1; flashT = 3 + Math.random() * 7; flashX = 100 + Math.random() * 760; }
+  flash = Math.max(0, flash - dt * 2.5);
+  if (wx.rain > .3) for (const th of things) if (BY[th.id].plant) th.w = 1;     // rain waters the crops
+}
+function applyWeather(S) {
+  const c = wx.cloud * (1 - S.n * .5), gray = [136, 148, 166];
+  S.top = mixRGB(S.top, gray.map(v => v * (1 - S.n * .7)), c * .75);
+  S.bot = mixRGB(S.bot, gray.map(v => v * (1 - S.n * .6) + 30), c * .7);
+  S.tint = mixRGB(S.tint, [70, 86, 118], c); S.ta = Math.min(.6, S.ta + (wx.cloud * .13 + wx.storm * .12) * (1 - S.n));
+  return S;
+}
+function drawCloudShadows(P, t) {
+  if (wx.cloud < .05) return;
+  for (let i = 0; i < 9; i++) {
+    const x = (((hash(i, 1, 60) * 4400 + t * 22) % 4400) + 4400) % 4400 - 2200, z = hash(i, 2, 60) * 4400 - 2200, q = project(x, z, P);
+    ell(ctx, q.x, q.y, 280 * P.zoom, 150 * P.ky * 1.6, `rgba(40,60,90,${.1 * wx.cloud})`);
+  }
+}
+function drawRain(P, t) {
+  const r = wx.rain; if (r < .03) return;
+  const n = Math.floor(260 * r), slope = .1 + wx.storm * .12;
+  ctx.lineCap = 'round';
+  for (let layer = 0; layer < 2; layer++) {
+    const len = layer ? 20 : 14; ctx.strokeStyle = layer ? 'rgba(205,225,245,.5)' : 'rgba(205,225,245,.28)'; ctx.lineWidth = layer ? 1.5 : 1; ctx.beginPath();
+    for (let i = 0; i < n; i++) {
+      const ph = (t * (layer ? 1.9 : 1.4) + hash(i, layer, 70)) % 1, x = hash(i, 5 + layer, 70) * (W + 140) - 70 + ph * (H + 60) * slope, y = ph * (H + 60) - 30;
+      ctx.moveTo(x, y); ctx.lineTo(x + slope * len, y + len);
+    }
+    ctx.stroke();
+  }
+  ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 1.2; const y0 = Math.max(P.hz + 20, 0);
+  for (let i = 0; i < n * .35; i++) {
+    const ph = (t * 1.6 + hash(i, 1, 71)) % 1, x = hash(i, 2, 71) * W, y = y0 + hash(i, 3, 71) * (H - y0);
+    ctx.globalAlpha = (1 - ph) * .8; ctx.beginPath(); ctx.ellipse(x, y, 2 + ph * 9, (2 + ph * 9) * .4, 0, 0, TAU); ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+}
+function drawLightning(P) {
+  if (flash <= .02) return;
+  ctx.fillStyle = `rgba(235,240,255,${flash * .4})`; ctx.fillRect(0, 0, W, H);
+  if (flash > .6 && P.hz > 30) {
+    ctx.strokeStyle = `rgba(255,255,230,${flash})`; ctx.lineWidth = 3; ctx.lineJoin = 'round'; ctx.beginPath();
+    let x = flashX, y = 0; ctx.moveTo(x, y);
+    for (let i = 0; i < 6; i++) { x += (hash(i, Math.floor(flashX), 80) - .5) * 50; y += (P.hz + 40) / 6; ctx.lineTo(x, y); }
+    ctx.stroke();
+  }
+}
+const wxLabel = () => wx.storm > .5 ? ' · ⛈ Storm' : wx.rain > .35 ? ' · 🌧 Rain' : wx.cloud > .5 ? ' · ☁️ Cloudy' : '';
+
 // ================= gameplay =================
 const clock = () => { const h = Math.floor(hours), m = Math.floor((hours - h) * 60); return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'am' : 'pm'}`; };
 const dayName = h => h < 5 || h >= 21 ? '🌙 Night' : h < 7 ? '🌅 Dawn' : h < 11 ? '🌤 Morning' : h < 17 ? '☀️ Daytime' : h < 19.5 ? '🌇 Evening' : '🌆 Dusk';
-function say(x, z, text, life = 1.8) { floaters.push({ x, z, text, age: 0, life }); }
+function say(x, z, text, life = 1.8) { if (floaters.some(f => f.text === text && f.age < 1.5 && Math.hypot(f.x - x, f.z - z) < 70)) return; floaters.push({ x, z, text, age: 0, life }); }
 function splashAt(sx, sy, n = 14) { for (let k = 0; k < n; k++) particles.push({ x: sx, y: sy - 6, vx: (Math.random() - .5) * 110, vy: -Math.random() * 130 - 40, life: 1, r: 2 + Math.random() * 3, col: k % 2 ? '#fff' : '#bfe8f7' }); }
 function puff(sx, sy, cols, n = 8) { for (let k = 0; k < n; k++) particles.push({ x: sx, y: sy, vx: (Math.random() - .5) * 90, vy: -Math.random() * 90 - 20, life: 1, r: 2 + Math.random() * 3, col: cols[k % cols.length] }); }
 const PETALS = ['#f9b6c6', '#fff', '#ffe07a', '#c9b3ec', '#b8e3a8'];
@@ -701,7 +789,7 @@ function startSleep() {
   if (player.sleeping) return;
   if (player.swimming) { say(player.x, player.z, "Can't sleep in the water!"); return; }
   const near = things.find(t => SLEEPY.has(t.id) && Math.hypot(t.x - player.x, t.z - player.z) < 130);
-  player.sleeping = true; player.indoors = !!near; player.goal = null; player.fish = null;
+  player.sleeping = true; player.indoors = !!near; player.bed = near || null; player.sleepT = 0; player.goal = null; player.fish = null;
   say(player.x, player.z, near ? '💤 Sleeping in a cozy bed' : '💤 Sleeping on the grass', 2.4);
 }
 function wake(msg) { player.sleeping = false; player.indoors = false; say(player.x, player.z, msg || '☀️ Good morning!', 2.4); }
@@ -749,27 +837,29 @@ function userWalk(dt) {
   p.moving = false;
   if (len) {
     ax /= len; az /= len;
-    const sp = 150 * (hunger <= 0 ? .6 : 1) * (energy < 15 ? .75 : 1) * (p.swimming ? .6 : 1) * dt, ox = p.x, oz = p.z;
+    const sp = 150 * (hunger <= 0 ? .6 : 1) * (energy < 15 ? .75 : 1) * (p.swimming ? .6 : 1) * (runNow() ? 1.85 : 1) * dt, ox = p.x, oz = p.z;
     const inside = blockedAt(p.x, p.z);
     if (inside || !blockedAt(p.x + ax * sp, p.z)) p.x += ax * sp;
     if (inside || !blockedAt(p.x, p.z + az * sp)) p.z += az * sp;
-    p.moving = Math.hypot(p.x - ox, p.z - oz) > .01; if (ax) p.face = ax < 0 ? -1 : 1; p.phase += dt * 11;
+    p.moving = Math.hypot(p.x - ox, p.z - oz) > .01; if (ax) p.face = ax < 0 ? -1 : 1; p.phase += dt * (runNow() ? 17 : 11);
     if (p.goal) { if (!p.moving) { p.stuck += dt; if (p.stuck > .6) { p.goal = null; p.stuck = 0; } } else p.stuck = 0; }
   }
 }
 function update(dt) {
   const k = 1 - Math.exp(-dt * 5); cam.tilt += (cam.tiltT - cam.tilt) * k;
   const speed = player.sleeping ? 14 : 1, dh = dt / 30 * speed;
-  hours = (hours + dh) % 24; const S = skyAt(hours); night = S.n;
+  hours = (hours + dh) % 24; const S = skyAt(hours); updateWeather(dt); night = Math.max(S.n, wx.rain * .06 + wx.storm * .1);
   introT += dt; player.swimming = swimmingNow();
   // needs
   if (player.sleeping) {
     energy = Math.min(100, energy + (player.indoors ? 14 : 8) * dh); hunger = Math.max(0, hunger - 3 * dh);
     if (energy >= 100 && !(hours >= 22 || hours < 6)) wake();
-    if (keys.w || keys.a || keys.s || keys.d || keys.arrowup || keys.arrowdown || keys.arrowleft || keys.arrowright) wake('Up and about');
+    player.sleepT += dt;
+    if (player.sleepT > 2.5 && energy > 12 && (keys.w || keys.a || keys.s || keys.d || keys.arrowup || keys.arrowdown || keys.arrowleft || keys.arrowright)) wake('Up and about');
   } else {
-    hunger = Math.max(0, hunger - 8 * dh); energy = Math.max(0, energy - 5.5 * (hunger <= 0 ? 1.6 : 1) * (player.swimming ? 1.8 : 1) * dh);
-    if (energy <= 0) { say(player.x, player.z, '😴 Too tired to go on…', 2.4); startSleep(); }
+    const rm = player.moving && runNow() ? 1.5 : 1;
+    hunger = Math.max(0, hunger - 8 * (rm > 1 ? 1.2 : 1) * dh); energy = Math.max(0, energy - 5.5 * (hunger <= 0 ? 1.6 : 1) * (player.swimming ? 1.8 : 1) * rm * dh);
+    if (energy <= 0 && !player.swimming) { startSleep(); if (player.sleeping) say(player.x, player.z, '😴 Too tired to go on…', 2.4); }
     userWalk(dt);
     if (player.fish) {
       if (player.moving) player.fish = null;
@@ -891,11 +981,21 @@ function renderTools() {
   }
   const v = $('views'); v.innerHTML = '';
   for (const [k, l] of [[0, 'Front'], [1, '🦅 Upper']]) { const b = document.createElement('button'); b.textContent = l; if ((cam.tiltT ? 1 : 0) === k) b.className = 'on'; b.onclick = () => { cam.tiltT = k; refresh(); }; v.appendChild(b); }
+  const rb = document.createElement('button'); rb.textContent = '🏃 Run'; rb.title = 'Walk faster (or hold Shift)'; if (running) rb.className = 'on'; rb.onclick = () => { running = !running; refresh(); }; v.appendChild(rb);
 }
 function renderLook() {
-  for (const [id, arr, key] of [['hairs', HAIRS, 'hair'], ['outfits', OUTFITS, 'outfit']]) {
+  for (const [id, arr, key] of [['skins', SKINS, 'skin'], ['hairs', HAIRS, 'hair'], ['outfits', OUTFITS, 'outfit']]) {
     const el = $(id); el.innerHTML = '';
     arr.forEach((col, i) => { const b = document.createElement('button'); b.className = 'dot' + (look[key] === i ? ' on' : ''); b.style.background = col; b.onclick = () => { look[key] = i; renderLook(); save(); }; el.appendChild(b); });
+  }
+  $('bGirl').className = look.gender === 0 ? 'on' : ''; $('bGuy').className = look.gender === 1 ? 'on' : '';
+}
+$('bGirl').onclick = () => { look.gender = 0; renderLook(); save(); };
+$('bGuy').onclick = () => { look.gender = 1; renderLook(); save(); };
+function renderWeather() {
+  const el = $('weather'); el.innerHTML = '';
+  for (const [m, l] of [['auto', '🔄 Auto'], ['clear', '☀️'], ['cloudy', '☁️'], ['rain', '🌧'], ['storm', '⛈']]) {
+    const b = document.createElement('button'); b.textContent = l; b.title = m === 'auto' ? 'Weather changes by itself' : `Make it ${m}`; if (wmode === m) b.className = 'on'; b.onclick = () => { setWeather(m); renderWeather(); }; el.appendChild(b);
   }
 }
 function renderTabs() {
@@ -922,9 +1022,9 @@ function renderInv() {
   for (const k of have) { const b = document.createElement('button'); b.className = 'chip'; b.textContent = `${EMOJI[k]} ${inv[k]}`; b.title = FOOD[k] ? `Eat (+${FOOD[k]})` : 'Animal feed: tap an animal'; b.onclick = () => eat(k); el.appendChild(b); }
 }
 function refresh() {
-  renderTools(); renderTabs(); renderTiles(); renderLook(); renderInv();
+  renderTools(); renderTabs(); renderTiles(); renderLook(); renderInv(); renderWeather();
   $('trayWrap').className = tool === 'build' ? 'show' : '';
-  $('hint').textContent = tool === 'walk' ? 'Walk with WASD/arrows or tap the ground. Tap crops to water/pick, animals to pet or feed (🌾 from cutting grass), houses to sleep, water to fish. Walk into the lake to swim!'
+  $('hint').textContent = tool === 'walk' ? 'Walk with WASD/arrows or tap the ground (hold Shift or press 🏃 to run). Tap crops to water/pick, animals to pet or feed (🌾 from cutting grass), houses to sleep, water to fish. Walk into the lake to swim!'
     : tool === 'build' ? (current ? `Tap the world to place: ${BY[current].label} (Shift = keep placing). Seeds need watering to grow.` : 'Pick something from the tray, then tap the world.')
     : tool === 'erase' ? 'Tap anything to tidy it away.' : 'Drag anything to move it. Drop an animal in water and it sinks.';
   cv.style.cursor = tool === 'build' && current ? 'copy' : tool === 'erase' ? 'pointer' : 'default';
@@ -937,14 +1037,14 @@ refresh();
 let hudT = 0;
 function updateHud() {
   $('hungerBar').style.width = hunger + '%'; $('energyBar').style.width = energy + '%';
-  $('clock').textContent = `${dayName(hours)} · ${clock()}`;
+  $('clock').textContent = `${dayName(hours)} · ${clock()}${wxLabel()}`;
   $('bSleep').textContent = player.sleeping ? '☀️ Wake up' : '💤 Sleep';
 }
 
 // ================= rendering =================
 const clouds = [{ x: 120, y: 50, s: 1 }, { x: 460, y: 80, s: .8 }, { x: 760, y: 40, s: 1.15 }, { x: 1000, y: 90, s: .7 }, { x: 300, y: 25, s: .6 }];
-function cloud(c, x, y, s, a) {
-  c.fillStyle = `rgba(255,255,255,${a})`; c.beginPath();
+function cloud(c, x, y, s, a, col = '255,255,255') {
+  c.fillStyle = `rgba(${col},${a})`; c.beginPath();
   for (const [dx, dy, r] of [[0, 0, 22], [24, -8, 28], [52, 0, 22], [26, 8, 22]]) { c.moveTo(x + (dx + r) * s, y + dy * s); c.arc(x + dx * s, y + dy * s, r * s, 0, TAU); }
   c.fill();
 }
@@ -953,12 +1053,19 @@ function drawSky(P, S, t) {
   const g = ctx.createLinearGradient(0, 0, 0, hz + 30); g.addColorStop(0, rgb(S.top)); g.addColorStop(1, rgb(S.bot));
   ctx.fillStyle = g; ctx.fillRect(0, 0, W, hz + 30);
   const n = S.n;
-  if (n > .25) { ctx.fillStyle = '#fff'; for (let i = 0; i < 60; i++) { const x = hash(i, 1) * W, y = hash(i, 2) * (hz - 8); ctx.globalAlpha = (n - .25) * (.5 + .5 * Math.sin(t * 1.5 + i)); ctx.fillRect(x, y, 1.6, 1.6); } ctx.globalAlpha = 1; }
+  if (n > .25) { ctx.fillStyle = '#fff'; for (let i = 0; i < 60; i++) { const x = hash(i, 1) * W, y = hash(i, 2) * (hz - 8); ctx.globalAlpha = (n - .25) * (.5 + .5 * Math.sin(t * 1.5 + i)) * (1 - wx.cloud * .9); ctx.fillRect(x, y, 1.6, 1.6); } ctx.globalAlpha = 1; }
   const sunP = (hours - 6) / 12, moonP = (((hours - 18) % 24) + 24) % 24 / 12;
-  const body = (p, drawFn) => { if (p < -.05 || p > 1.05) return; const x = W * (.08 + .84 * p), y = hz + 16 - Math.sin(clamp(p, 0, 1) * Math.PI) * (hz - 12); drawFn(x, y); };
+  const body = (p, drawFn) => { if (p < -.05 || p > 1.05) return; const x = W * (.08 + .84 * p), y = hz + 16 - Math.sin(clamp(p, 0, 1) * Math.PI) * (hz - 12); ctx.globalAlpha = 1 - wx.cloud * .9; drawFn(x, y); ctx.globalAlpha = 1; };
   body(sunP, (x, y) => { const gl = ctx.createRadialGradient(x, y, 4, x, y, 80); gl.addColorStop(0, 'rgba(255,240,170,1)'); gl.addColorStop(.35, 'rgba(255,230,160,.6)'); gl.addColorStop(1, 'rgba(255,230,160,0)'); ctx.fillStyle = gl; ctx.fillRect(x - 90, y - 90, 180, 180); ell(ctx, x, y, 16, 16, '#fff6c8'); });
   body(moonP, (x, y) => { const gl = ctx.createRadialGradient(x, y, 4, x, y, 60); gl.addColorStop(0, 'rgba(230,235,255,.6)'); gl.addColorStop(1, 'rgba(230,235,255,0)'); ctx.fillStyle = gl; ctx.fillRect(x - 70, y - 70, 140, 140); ell(ctx, x, y, 13, 13, '#f5f3e4'); ell(ctx, x + 4, y - 3, 3, 3, '#e4e1cf'); ell(ctx, x - 4, y + 4, 2, 2, '#e4e1cf'); });
-  for (const cl of clouds) cloud(ctx, (((cl.x + t * 5 * cl.s - cam.x * .06) % (W + 220)) + W + 220) % (W + 220) - 110, cl.y * (hz / 120), cl.s, .85 - n * .45);
+  const ccol = mixRGB([255, 255, 255], [150, 160, 176], wx.cloud * .85).map(v => Math.round(v * (1 - n * .45))).join(','), ca = lerp(.85 - n * .45, .97, wx.cloud);
+  for (const cl of clouds) cloud(ctx, (((cl.x + t * 5 * cl.s - cam.x * .06) % (W + 220)) + W + 220) % (W + 220) - 110, cl.y * (hz / 120), cl.s, ca, ccol);
+  if (wx.cloud > .03) for (let i = 0; i < 9; i++) cloud(ctx, (((hash(i, 3, 61) * (W + 300) + t * 8 * (.6 + hash(i, 4, 61)) - cam.x * .08) % (W + 300)) + W + 300) % (W + 300) - 150, (10 + hash(i, 5, 61) * 80) * (hz / 120), .8 + hash(i, 6, 61) * .6, wx.cloud * .95, ccol);
+  if (rainbow > 0 && hz > 30) {                                   // a rainbow once the rain has passed
+    ctx.globalAlpha = Math.min(1, (45 - rainbow) / 6, rainbow / 8) * .55 * (1 - n); ctx.lineWidth = 9;
+    ['#ffb3b3', '#ffd9a8', '#fff3b0', '#c4efb8', '#b3dcff', '#d0c0f5'].forEach((col, i) => { ctx.strokeStyle = col; ctx.beginPath(); ctx.arc(W * .68, hz + 170, 250 - i * 9, Math.PI, TAU); ctx.stroke(); });
+    ctx.globalAlpha = 1;
+  }
   for (const [amp, base, col, par] of [[22, 6, '#c6e4bb', .03], [14, -2, '#bfe0b0', .06]]) {
     const off = cam.x * par; ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(0, hz + 30);
     for (let x = 0; x <= W; x += 12) ctx.lineTo(x, hz + base - amp * (.5 + .5 * Math.sin((x + off) * .006 + par * 90)) - 8 * Math.sin((x + off) * .014));
@@ -991,8 +1098,8 @@ function drawWater(P, t) {
     ring(1.07, '#efeed6'); ring(1.0, '#bfe6f5'); ring(.8, '#a9dbf0');
     ctx.save(); ctx.beginPath(); for (let i = 0; i <= 72; i++) { const a = i / 72 * TAU, e = waterEdge(b, a), p = project(b.x + Math.cos(a) * b.rx * e, b.z + Math.sin(a) * b.rz * e, P); i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y); } ctx.closePath(); ctx.clip();
     ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 2 * P.zoom;
-    for (let i = 0; i < 14; i++) {
-      const ph = (t * .12 + hash(i, 1, 44)) % 1, rx = (20 + 50 * ph) * P.zoom, p = project(b.x + (hash(i, 2, 44) - .5) * b.rx * 1.3, b.z + (hash(i, 3, 44) - .5) * b.rz * 1.3, P);
+    for (let i = 0; i < 14 + Math.floor(wx.rain * 26); i++) {
+      const ph = (t * (.12 + wx.rain * .3) + hash(i, 1, 44)) % 1, rx = (20 + 50 * ph) * P.zoom, p = project(b.x + (hash(i, 2, 44) - .5) * b.rx * 1.3, b.z + (hash(i, 3, 44) - .5) * b.rz * 1.3, P);
       ctx.globalAlpha = 1 - ph; ctx.beginPath(); ctx.ellipse(p.x, p.y, rx, rx * P.pitchRatio || rx * .45, 0, 0, TAU); ctx.stroke();
     }
     ctx.globalAlpha = 1;
@@ -1007,10 +1114,10 @@ function drawWater(P, t) {
   }
 }
 function render(t) {
-  const P = camParams(), S = skyAt(hours); P.pitchRatio = P.ky / P.zoom * .9;
+  const P = camParams(), S = applyWeather(skyAt(hours)); P.pitchRatio = P.ky / P.zoom * .9;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0); lights.length = 0;
   ctx.fillStyle = rgb(S.bot); ctx.fillRect(0, 0, W, H);
-  drawSky(P, S, t); drawGround(P, t); drawWater(P, t);
+  drawSky(P, S, t); drawGround(P, t); drawWater(P, t); drawCloudShadows(P, t);
   // gather what's on screen
   const vis = [];
   for (const th of things) {
@@ -1064,10 +1171,11 @@ function render(t) {
     ctx.fillStyle = g; ctx.fillRect(l.x - l.r, l.y - l.r, l.r * 2, l.r * 2);
   }
   if (night > .3) for (let i = 0; i < 26; i++) {
-    const x = (hash(i, 9) * W + Math.sin(t * .5 + i) * 40 + t * 6) % W, y = P.cy - 120 + hash(i, 10) * 260 + Math.sin(t * .8 + i * 2) * 20, a = (night - .3) * (.5 + .5 * Math.sin(t * 2 + i * 3));
+    const x = (hash(i, 9) * W + Math.sin(t * .5 + i) * 40 + t * 6) % W, y = P.cy - 120 + hash(i, 10) * 260 + Math.sin(t * .8 + i * 2) * 20, a = (night - .3) * (1 - wx.rain) * (.5 + .5 * Math.sin(t * 2 + i * 3));
     const g = ctx.createRadialGradient(x, y, 0, x, y, 7); g.addColorStop(0, `rgba(255,244,150,${a})`); g.addColorStop(1, 'rgba(255,244,150,0)'); ctx.fillStyle = g; ctx.fillRect(x - 7, y - 7, 14, 14);
   }
   ctx.globalCompositeOperation = 'source-over';
+  drawRain(P, t); drawLightning(P);
   for (const p of particles) { ctx.globalAlpha = Math.max(0, p.life); ell(ctx, p.x, p.y, p.r, p.r, p.col); }
   ctx.globalAlpha = 1;
   ctx.font = 'bold 17px "Trebuchet MS", sans-serif'; ctx.textAlign = 'center'; ctx.lineJoin = 'round';
@@ -1075,7 +1183,13 @@ function render(t) {
   ctx.globalAlpha = 1;
   if (sleepFade > .02) {
     ctx.fillStyle = `rgba(14,18,60,${.62 * sleepFade})`; ctx.fillRect(0, 0, W, H);
-    if (sleepFade > .4) { ctx.fillStyle = `rgba(255,255,255,${sleepFade})`; ctx.font = 'bold 36px "Trebuchet MS", sans-serif'; ctx.fillText('Zzz…', W / 2, H / 2 - 10 + Math.sin(t * 2) * 6); ctx.font = '16px "Trebuchet MS", sans-serif'; ctx.fillText('tap or move to wake up', W / 2, H / 2 + 24); }
+    if (sleepFade > .4) { ctx.fillStyle = `rgba(255,255,255,${sleepFade * .85})`; ctx.font = '16px "Trebuchet MS", sans-serif'; ctx.textAlign = 'center'; ctx.fillText('Sleeping… tap to wake up', W / 2, H - 28); }
+  }
+  if (player.sleeping && sleepFade > .3) {                       // a few drifting z's above the sleeper
+    const tgt = player.bed || player, q = project(tgt.x, tgt.z, P), top = (player.bed ? BY[player.bed.id].h : 56) * q.s + 6;
+    ctx.textAlign = 'center'; ctx.fillStyle = '#fff';
+    for (let i = 0; i < 3; i++) { const ph = (t * .5 + i / 3) % 1; ctx.globalAlpha = Math.sin(ph * Math.PI) * sleepFade; ctx.font = `bold ${14 + ph * 14}px "Trebuchet MS", sans-serif`; ctx.fillText(i % 2 ? 'Z' : 'z', q.x + 14 + ph * 26 + Math.sin(t * 2 + i) * 4, q.y - top - ph * 38); }
+    ctx.globalAlpha = 1;
   }
   if (introT < 9) { ctx.globalAlpha = clamp(1.5 - introT / 6, 0, 1); ctx.font = 'bold 18px "Trebuchet MS", sans-serif'; ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(80,60,90,.5)'; const m = 'WASD / arrows to walk · tap to go there · build with 🔨'; ctx.strokeText(m, W / 2, H - 22); ctx.fillStyle = '#fff'; ctx.fillText(m, W / 2, H - 22); ctx.globalAlpha = 1; }
 }
