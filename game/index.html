@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>Squirrels & Seeds</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #2d4a2b; color: #fff; font-family: system-ui, sans-serif; }
+  body { display: flex; align-items: center; justify-content: center; }
+  canvas { background: #7cb85a; max-width: 100%; max-height: 100%; touch-action: none; border-radius: 8px; box-shadow: 0 4px 24px #0006; }
+</style>
+</head>
+<body>
+<canvas id="c" width="800" height="560"></canvas>
+<script>
+const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+const W = cv.width, H = cv.height;
+
+let state, keys = {}, pointer = null, best = 0;
+try { best = +localStorage.getItem('sns-best') || 0; } catch (e) {}
+
+function reset() {
+  state = {
+    mode: 'play', t: 0, score: 0, lives: 3, invuln: 0,
+    p: { x: W / 2, y: H / 2, vx: 0, vy: 0, r: 16, face: 1 },
+    seeds: [], hawks: [], acorns: [], spawn: 0, hawkSpawn: 4,
+  };
+  for (let i = 0; i < 5; i++) addSeed();
+}
+
+function addSeed() {
+  const golden = Math.random() < 0.12;
+  state.seeds.push({ x: 30 + Math.random() * (W - 60), y: 50 + Math.random() * (H - 80), golden, age: 0 });
+}
+
+function addHawk() {
+  const side = Math.floor(Math.random() * 4);
+  const h = { x: 0, y: 0, r: 18, speed: 70 + state.score * 1.2 };
+  if (side === 0) { h.x = -30; h.y = Math.random() * H; }
+  if (side === 1) { h.x = W + 30; h.y = Math.random() * H; }
+  if (side === 2) { h.x = Math.random() * W; h.y = -30; }
+  if (side === 3) { h.x = Math.random() * W; h.y = H + 30; }
+  state.hawks.push(h);
+}
+
+addEventListener('keydown', e => {
+  keys[e.key.toLowerCase()] = true;
+  if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(e.key.toLowerCase())) e.preventDefault();
+  if (state.mode === 'over' && (e.key === ' ' || e.key === 'Enter')) reset();
+});
+addEventListener('keyup', e => keys[e.key.toLowerCase()] = false);
+
+function pos(e) {
+  const r = cv.getBoundingClientRect();
+  return { x: (e.clientX - r.left) * W / r.width, y: (e.clientY - r.top) * H / r.height };
+}
+cv.addEventListener('pointerdown', e => { pointer = pos(e); if (state.mode === 'over') reset(); });
+cv.addEventListener('pointermove', e => { if (pointer) pointer = pos(e); });
+addEventListener('pointerup', () => pointer = null);
+
+function update(dt) {
+  const s = state, p = s.p;
+  if (s.mode !== 'play') return;
+  s.t += dt;
+
+  let ax = 0, ay = 0;
+  if (keys['arrowleft'] || keys['a']) ax -= 1;
+  if (keys['arrowright'] || keys['d']) ax += 1;
+  if (keys['arrowup'] || keys['w']) ay -= 1;
+  if (keys['arrowdown'] || keys['s']) ay += 1;
+  if (pointer) {
+    const dx = pointer.x - p.x, dy = pointer.y - p.y, d = Math.hypot(dx, dy);
+    if (d > 8) { ax = dx / d; ay = dy / d; }
+  }
+  const len = Math.hypot(ax, ay) || 1;
+  const speed = 230;
+  p.vx = ax / len * speed * (ax || ay ? 1 : 0);
+  p.vy = ay / len * speed * (ax || ay ? 1 : 0);
+  if (p.vx) p.face = Math.sign(p.vx);
+  p.x = Math.max(p.r, Math.min(W - p.r, p.x + p.vx * dt));
+  p.y = Math.max(p.r, Math.min(H - p.r, p.y + p.vy * dt));
+  s.invuln = Math.max(0, s.invuln - dt);
+
+  // seeds
+  for (let i = s.seeds.length - 1; i >= 0; i--) {
+    const sd = s.seeds[i];
+    sd.age += dt;
+    if (Math.hypot(sd.x - p.x, sd.y - p.y) < p.r + 8) {
+      s.score += sd.golden ? 5 : 1;
+      s.seeds.splice(i, 1);
+      beep(sd.golden ? 880 : 520, 0.08);
+    } else if (sd.age > 12) s.seeds.splice(i, 1);
+  }
+  s.spawn -= dt;
+  if (s.spawn <= 0 && s.seeds.length < 9) { addSeed(); s.spawn = 0.9; }
+
+  // hawks
+  s.hawkSpawn -= dt;
+  if (s.hawkSpawn <= 0 && s.hawks.length < 2 + Math.floor(s.score / 15)) {
+    addHawk();
+    s.hawkSpawn = Math.max(2, 7 - s.score / 10);
+  }
+  for (const h of s.hawks) {
+    const dx = p.x - h.x, dy = p.y - h.y, d = Math.hypot(dx, dy) || 1;
+    h.x += dx / d * h.speed * dt;
+    h.y += dy / d * h.speed * dt;
+    if (d < p.r + h.r - 4 && s.invuln <= 0) {
+      s.lives--;
+      s.invuln = 1.5;
+      beep(150, 0.25);
+      s.hawks.splice(s.hawks.indexOf(h), 1);
+      if (s.lives <= 0) {
+        s.mode = 'over';
+        if (s.score > best) { best = s.score; try { localStorage.setItem('sns-best', best); } catch (e) {} }
+      }
+      break;
+    }
+  }
+}
+
+let actx;
+function beep(freq, dur) {
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    const o = actx.createOscillator(), g = actx.createGain();
+    o.frequency.value = freq; o.type = 'square';
+    g.gain.value = 0.05; g.gain.exponentialRampToValueAtTime(0.001, actx.currentTime + dur);
+    o.connect(g); g.connect(actx.destination);
+    o.start(); o.stop(actx.currentTime + dur);
+  } catch (e) {}
+}
+
+function drawSquirrel(p, blink) {
+  ctx.save();
+  ctx.translate(p.x, p.y);
+  ctx.scale(p.face, 1);
+  if (blink) ctx.globalAlpha = 0.4;
+  // tail
+  ctx.fillStyle = '#b5651d';
+  ctx.beginPath(); ctx.ellipse(-16, -10, 9, 18, -0.4, 0, Math.PI * 2); ctx.fill();
+  // body
+  ctx.fillStyle = '#a0522d';
+  ctx.beginPath(); ctx.ellipse(0, 2, 14, 12, 0, 0, Math.PI * 2); ctx.fill();
+  // head
+  ctx.beginPath(); ctx.arc(8, -8, 9, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(4, -15); ctx.lineTo(6, -22); ctx.lineTo(10, -15); ctx.fill();
+  // eye
+  ctx.fillStyle = '#000';
+  ctx.beginPath(); ctx.arc(11, -9, 1.8, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
+
+function drawHawk(h) {
+  const flap = Math.sin(state.t * 12 + h.x) * 6;
+  ctx.fillStyle = '#4a3b2a';
+  ctx.beginPath(); ctx.ellipse(h.x, h.y, 10, 14, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(h.x - 6, h.y); ctx.lineTo(h.x - 28, h.y - 6 + flap); ctx.lineTo(h.x - 6, h.y + 8); ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(h.x + 6, h.y); ctx.lineTo(h.x + 28, h.y - 6 + flap); ctx.lineTo(h.x + 6, h.y + 8); ctx.fill();
+  ctx.fillStyle = '#e8b030';
+  ctx.beginPath(); ctx.moveTo(h.x - 3, h.y + 10); ctx.lineTo(h.x + 3, h.y + 10); ctx.lineTo(h.x, h.y + 17); ctx.fill();
+}
+
+function draw() {
+  const s = state;
+  ctx.fillStyle = '#7cb85a'; ctx.fillRect(0, 0, W, H);
+  // grass tufts
+  ctx.strokeStyle = '#6aa24b'; ctx.lineWidth = 2;
+  for (let i = 0; i < 40; i++) {
+    const x = (i * 197) % W, y = (i * 113) % H;
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - 3, y - 7); ctx.moveTo(x, y); ctx.lineTo(x + 3, y - 7); ctx.stroke();
+  }
+  for (const sd of s.seeds) {
+    if (sd.age > 9 && Math.floor(sd.age * 6) % 2) continue;
+    ctx.fillStyle = sd.golden ? '#ffd23f' : '#5a3a1a';
+    ctx.beginPath(); ctx.ellipse(sd.x, sd.y, 5, 8, 0.5, 0, Math.PI * 2); ctx.fill();
+    if (sd.golden) { ctx.strokeStyle = '#fff8'; ctx.lineWidth = 2; ctx.stroke(); }
+  }
+  for (const h of s.hawks) drawHawk(h);
+  drawSquirrel(s.p, s.invuln > 0 && Math.floor(s.invuln * 10) % 2);
+
+  // HUD
+  ctx.fillStyle = '#fff'; ctx.font = 'bold 20px system-ui'; ctx.textAlign = 'left';
+  ctx.fillText('Seeds: ' + s.score, 14, 28);
+  ctx.textAlign = 'right';
+  ctx.fillText('♥'.repeat(Math.max(0, s.lives)) + '   Best: ' + best, W - 14, 28);
+
+  if (s.mode === 'over') {
+    ctx.fillStyle = '#000a'; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = '#fff'; ctx.textAlign = 'center';
+    ctx.font = 'bold 44px system-ui'; ctx.fillText('Caught by a hawk!', W / 2, H / 2 - 20);
+    ctx.font = '22px system-ui';
+    ctx.fillText('You gathered ' + s.score + ' seeds', W / 2, H / 2 + 20);
+    ctx.fillText('Press Space or tap to play again', W / 2, H / 2 + 56);
+  } else if (s.t < 5) {
+    ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.font = '18px system-ui';
+    ctx.fillText('Arrows / WASD / touch to move. Collect seeds (gold = 5). Dodge the hawks!', W / 2, H - 20);
+  }
+}
+
+let last = performance.now();
+function loop(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  update(dt); draw();
+  requestAnimationFrame(loop);
+}
+reset();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
