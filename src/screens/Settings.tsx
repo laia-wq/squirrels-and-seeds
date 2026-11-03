@@ -24,6 +24,13 @@ export function Settings() {
         <ExportCard />
         <FeedbackInbox />
 
+        <section className="card" aria-labelledby="svc-h">
+          <h2 id="svc-h">Personalized map service</h2>
+          <p className="sub" style={{ fontSize: 15 }}>
+            We can turn photos or a sketch of your space into a clean, labeled map for you, so new volunteers find things fast. Just ask.
+          </p>
+        </section>
+
         <section className="card setup" aria-labelledby="setup-h">
           <div className="setup-head">
             <div>
@@ -58,7 +65,7 @@ const capabilityLabels: Record<string, string> = {
   needs: 'Needs: what would help most',
   drives: 'Drives: promises, drop-off points and progress',
   supporters: 'Supporters: who helped before, contact details and reminders',
-  value: 'Value: estimated worth of donations',
+  value: 'Value: note what donations are worth, for your reports',
   maps: 'Map: where things are kept',
 };
 
@@ -108,19 +115,15 @@ function OrgSettings() {
             <input type="checkbox" checked={caps.includes(c)} onChange={() => toggle(c)} />
             <span>
               {capabilityLabels[c]}
-              {c === 'maps' && (
-                <small style={{ display: 'block', fontWeight: 500, color: 'var(--mute)' }}>
-                  A picture of your space with named areas. Want one made for you? Ask us about our personalized map service.
-                </small>
-              )}
               {c === 'value' && (
                 <small style={{ display: 'block', fontWeight: 500, color: 'var(--mute)' }}>
-                  Estimates only, visible to staff and admins. Not a tax receipt.
+                  Adds a “Worth about” box when staff receive a donation, and a value total in History. Volunteers never see it.
                 </small>
               )}
             </span>
           </label>
-        ))}        <p className="sub">Switching something off only hides it. Nothing is deleted.</p>
+        ))}
+        <p className="sub">Switching something off only hides it. Nothing is deleted.</p>
       </fieldset>
       <label htmlFor="s-label">What do you call handing things out?</label>
       <input id="s-label" value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Give out" />

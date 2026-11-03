@@ -118,17 +118,13 @@ export function MapScreen() {
           <h2>No picture yet</h2>
           {canEditCatalog ? (
             <>
-              <p className="sub">
-                Add a floor plan, a drawing, or just a photo of the room or shelves. Then mark areas on it, like “Back closet” or “Shelf 2”.
-                New volunteers can use it to find things fast.
+              <p style={{ fontSize: 16, margin: '6px 0 16px' }}>
+                Add a floor plan or a photo of the room, then mark areas on it like “Back closet” or “Shelf 2”.
               </p>
               <label htmlFor="map-file">Choose a picture</label>
               <input id="map-file" type="file" accept="image/*" disabled={busy} onChange={(e) => void onFile(e.target.files?.[0])} />
-              <p className="sub" style={{ fontSize: 13 }}>
-                On a phone this can open the camera. Stand where the whole space shows, and hold the phone sideways.
-              </p>
-              <p className="sub" style={{ fontSize: 13 }}>
-                Prefer to have it done for you? We offer a personalized map service: we turn photos or a sketch of your space into a clean plan with every area labeled. Ask us.
+              <p className="sub" style={{ marginTop: 18 }}>
+                Would you rather have one made for you? Ask about our personalized map service.
               </p>
             </>
           ) : (

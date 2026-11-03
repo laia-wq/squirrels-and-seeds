@@ -121,6 +121,17 @@ export function History() {
     return [...map.values()].sort((a, b) => a.category.localeCompare(b.category));
   }, [rows, undone, everyItem, data.categories]);
 
+  // Grouped by category, with each unit on its own line, so one category reads as one row
+  const byCategory = useMemo(() => {
+    const map = new Map<string, { category: string; inn: string[]; out: string[] }>();
+    for (const r of totals) {
+      const cur = map.get(r.category) ?? { category: r.category, inn: [], out: [] };
+      if (r.inQty > 0) cur.inn.push(`${fmtQty(r.inQty)} ${r.unit}`);
+      if (r.outQty > 0) cur.out.push(`${fmtQty(r.outQty)} ${r.unit}`);
+      map.set(r.category, cur);
+    }
+    return [...map.values()];
+  }, [totals]);
   // Total weight in pounds, for items whose weight is known: counted by weight, or in pieces with a
   // known piece weight. Other items are left out rather than guessed.
   const weights = useMemo(() => {
@@ -202,64 +213,103 @@ export function History() {
       </div>
 
       <div className="grid">
-        <section className="card" aria-labelledby="h-sum">
-          <h2 id="h-sum">Totals</h2>
+        <section aria-labelledby="h-sum">
+          <h2 id="h-sum" className="sr-only">
+            Totals
+          </h2>
           {rows === null ? (
             <p className="sub">Loading…</p>
-          ) : totals.length === 0 ? (
-            <p className="sub">Nothing with a quantity was recorded in this period</p>
+          ) : totals.length === 0 && counts.donations === 0 && counts.giveOuts === 0 ? (
+            <div className="card">
+              <p className="sub" style={{ margin: 0 }}>
+                Nothing was recorded in this period
+              </p>
+            </div>
           ) : (
             <>
-              <p className="sub" style={{ marginTop: 4 }}>
-                {counts.donations} {counts.donations === 1 ? 'donation' : 'donations'} and {counts.giveOuts}{' '}
-                {counts.giveOuts === 1 ? 'give-out' : 'give-outs'}. Different units are listed separately, never added together.
-              </p>
+              <div className="impact">
+                <div className="card stat">
+                  <b>{counts.donations}</b>
+                  <span>{counts.donations === 1 ? 'donation' : 'donations'} received</span>
+                </div>
+                <div className="card stat">
+                  <b>{counts.giveOuts}</b>
+                  <span>{counts.giveOuts === 1 ? 'give-out' : 'give-outs'} to people</span>
+                </div>
+                {(weights.inLb > 0 || weights.outLb > 0) && (
+                  <>
+                    <div className="card stat">
+                      <b>
+                        {fmtQty(weights.inLb)}
+                        <small> lb</small>
+                      </b>
+                      <span>came in</span>
+                    </div>
+                    <div className="card stat">
+                      <b>
+                        {fmtQty(weights.outLb)}
+                        <small> lb</small>
+                      </b>
+                      <span>went out</span>
+                    </div>
+                  </>
+                )}
+                {values.length > 0 && (
+                  <div className="card stat">
+                    <b>{values.map((v) => `$${Math.round(v.total).toLocaleString()}`).join(' + ')}</b>
+                    <span>estimated worth, staff only</span>
+                  </div>
+                )}
+              </div>
               {(weights.inLb > 0 || weights.outLb > 0) && (
-                <p style={{ margin: '4px 0' }}>
-                  <b>About {fmtQty(weights.inLb)} lb</b> received and <b>{fmtQty(weights.outLb)} lb</b> given out
-                  <small style={{ display: 'block', color: 'var(--mute)' }}>Counts items whose weight is known, in pounds</small>
+                <p className="sub" style={{ marginTop: 8 }}>
+                  Pounds count items whose weight is known
                 </p>
               )}
-              {values.length > 0 && (
-                <p style={{ margin: '4px 0' }}>
-                  <b>Estimated value received: {values.map((v) => `$${Math.round(v.total).toLocaleString()} ${v.currency}`).join(', ')}</b>
-                  <small style={{ display: 'block', color: 'var(--mute)' }}>Staff estimates, shown to staff only. Not a tax receipt</small>
-                </p>
+
+              {byCategory.length > 0 && (
+                <div className="card" style={{ marginTop: 16 }}>
+                  <h2>By category</h2>
+                  <table className="plain">
+                    <caption className="sr-only">Received and given out by category</caption>
+                    <thead>
+                      <tr>
+                        <th scope="col">Category</th>
+                        <th scope="col">Received</th>
+                        <th scope="col">Given out</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {byCategory.map((c) => (
+                        <tr key={c.category}>
+                          <th scope="row">{c.category}</th>
+                          <td>
+                            {c.inn.length === 0 ? <span className="muted">none</span> : c.inn.map((u) => <div key={u}>{u}</div>)}
+                          </td>
+                          <td>
+                            {c.out.length === 0 ? <span className="muted">none</span> : c.out.map((u) => <div key={u}>{u}</div>)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  <p className="sub" style={{ marginTop: 6 }}>
+                    Different units, like cans and pounds, are kept apart so nothing is counted twice
+                  </p>
+                  <button
+                    className="btn alt sm"
+                    style={{ marginTop: 6 }}
+                    onClick={() =>
+                      void navigator.clipboard.writeText(summaryText).then(
+                        () => toast('Copied. Paste it into your report'),
+                        () => toast('Could not copy'),
+                      )
+                    }
+                  >
+                    Copy as text for a report
+                  </button>
+                </div>
               )}
-              <table className="plain">
-                <caption className="sr-only">Received and given out by category</caption>
-                <thead>
-                  <tr>
-                    <th scope="col">Category</th>
-                    <th scope="col">Received</th>
-                    <th scope="col">Given out</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {totals.map((r) => (
-                    <tr key={`${r.category}|${r.unit}`}>
-                      <th scope="row">{r.category}</th>
-                      <td>
-                        {fmtQty(r.inQty)} {r.unit}
-                      </td>
-                      <td>
-                        {fmtQty(r.outQty)} {r.unit}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              <button
-                className="btn alt sm"
-                onClick={() =>
-                  void navigator.clipboard.writeText(summaryText).then(
-                    () => toast('Copied. Paste it into your report.'),
-                    () => toast('Could not copy.'),
-                  )
-                }
-              >
-                Copy totals as text
-              </button>
             </>
           )}
         </section>

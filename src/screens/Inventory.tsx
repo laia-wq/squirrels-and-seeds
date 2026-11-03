@@ -542,7 +542,7 @@ function DetailsEditor({ item }: { item: Item }) {
   }
 
   return (
-    <>
+    <div style={{ marginBottom: 26 }}>
       <h3 style={{ marginTop: 6 }}>Details</h3>
       <AttributeFields names={cat?.attribute_names ?? []} values={values} onChange={setValues} idPrefix="dd" />
       {changed && (
@@ -550,7 +550,7 @@ function DetailsEditor({ item }: { item: Item }) {
           Save details
         </button>
       )}
-    </>
+    </div>
   );
 }
 

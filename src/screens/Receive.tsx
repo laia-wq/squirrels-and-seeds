@@ -5,6 +5,8 @@ import { friendlyError, rpc, type PostResult } from '../lib/post';
 import type { Item } from '../lib/types';
 import { AddLocation, NewItemForm } from '../components/Catalog';
 import { PartyPicker } from '../components/PartyPicker';
+import { ThankYouModal } from '../components/ThankYou';
+import type { GiftItem } from '../lib/thankYou';
 import { ItemPicker, useToast } from '../components/ui';
 
 // One list of lines. A line is either a listed item or a mixed bag that has not been
@@ -70,7 +72,8 @@ export function Receive() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   // After saving a donation made for a drive, offer a way back to that drive
-  const [saved, setSaved] = useState<{ driveId: string | null; receipt: ReceiptData } | null>(null);
+  const [saved, setSaved] = useState<{ driveId: string | null; donor: string; partyId: string; gifts: GiftItem[] } | null>(null);
+  const [thanking, setThanking] = useState(false);
   const onHand = (itemId: string) => data.positions.filter((p) => p.item_id === itemId).reduce((s, p) => s + p.balance, 0);
   // One request id per donor group, so a retry after a partial failure is never doubled.
   const requestIds = useRef<Record<string, string>>({});
@@ -281,19 +284,14 @@ export function Receive() {
       if (lastItem) setLastLocation(lastItem.locationId);
       setSaved({
         driveId: driveId || null,
-        receipt: {
-          organization: org.organizationName,
-          when: new Date().toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' }),
-          donor: donorName(donorId) ?? '',
-          rows: lines.map((l) => {
-            const name = l.kind === 'item' ? (itemById(l.itemId)?.name ?? 'Item') : l.description;
-            const n = l.unknown ? null : parseQty(l.qty);
-            const unit = l.kind === 'item' ? itemById(l.itemId)?.unit : l.unit;
-            return n === null ? name : `${fmtQty(n)} ${unit ?? ''} ${name}`.replace('  ', ' ');
-          }),
-        },
-      });
-      setLines([]);
+        donor: donorName(donorId) ?? '',
+        partyId: donorId,
+        gifts: lines.map((l) => ({
+          name: l.kind === 'item' ? (itemById(l.itemId)?.name ?? 'items') : l.description,
+          qty: l.unknown ? null : parseQty(l.qty),
+          unit: l.kind === 'item' ? (itemById(l.itemId)?.unit ?? null) : l.unit,
+        })),
+      });      setLines([]);
       setDonorId('');
       setPledgeId('');
       setCompletes(false);
@@ -361,8 +359,8 @@ export function Receive() {
                 Back to the drive
               </button>
             )}
-            <button className="btn alt sm" onClick={() => printReceipt(saved.receipt)}>
-              Print receipt
+            <button className="btn alt sm" onClick={() => setThanking(true)}>
+              Thank the donor
             </button>
             <button className="btn alt sm" onClick={() => setSaved(null)}>
               Add another
@@ -370,6 +368,16 @@ export function Receive() {
           </span>
         </div>
       )}
+      {thanking && saved && (
+        <ThankYouModal
+          organization={org.organizationName}
+          donor={saved.donor}
+          gifts={saved.gifts}
+          partyId={canEditCatalog ? saved.partyId || undefined : undefined}
+          onClose={() => setThanking(false)}
+        />
+      )}
+
       <div className="co">
         <div>
           <section className="addpanel" aria-labelledby="add-h">
@@ -759,40 +767,4 @@ function blendedWeight(item: Item, newWeight: number, unit: string, qty: number 
     return pieces > 0 ? round((have + qty) / pieces) : round(newWeight);
   }
   return have + qty > 0 ? round((have * old + qty * newWeight) / (have + qty)) : round(newWeight);
-}
-interface ReceiptData {
-  organization: string;
-  when: string;
-  donor: string;
-  rows: string[];
-}
-
-const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c] as string);
-
-// A paper acknowledgment with a tear-off thank-you note. It lists what was given and never puts a
-// dollar value on it.
-function printReceipt(r: ReceiptData) {
-  const w = window.open('', '_blank', 'width=720,height=900');
-  if (!w) return;
-  const items = r.rows.map((x) => `<li>${esc(x)}</li>`).join('');
-  w.document.write(`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Donation receipt</title>
-<style>
-  body { font: 16px/1.5 Georgia, serif; color: #1b2a22; margin: 40px; }
-  h1 { font-size: 26px; margin: 0 0 4px; }
-  .muted { color: #586458; margin: 0 0 18px; }
-  ul { padding-left: 20px; }
-  .fine { font-size: 13px; color: #586458; margin-top: 18px; }
-  .tear { margin: 34px 0 14px; border-top: 2px dashed #888; text-align: center; font-size: 12px; color: #888; padding-top: 4px; }
-  .stub { border: 1.5px solid #1b2a22; border-radius: 10px; padding: 14px 18px; }
-  .stub b { font-size: 20px; }
-</style></head><body>
-<h1>${esc(r.organization)}</h1>
-<p class="muted">Donation received on ${esc(r.when)}${r.donor ? ` from ${esc(r.donor)}` : ''}</p>
-<ul>${items}</ul>
-<p class="fine">Thank you for your generosity. This is an acknowledgment of your gift and is not an official tax receipt.</p>
-<div class="tear">cut or tear here</div>
-<div class="stub"><b>Thank you!</b><br>Your donation to ${esc(r.organization)} on ${esc(r.when)} will help the people we serve. ${esc(r.organization)}</div>
-<script>window.onload = function () { window.print(); };</script>
-</body></html>`);
-  w.document.close();
 }

@@ -3,6 +3,8 @@ import { supabase } from '../lib/supabase';
 import { ago, fmtQty, useStock } from '../lib/stock';
 import { PartyPicker } from '../components/PartyPicker';
 import { Drawer, useToast } from '../components/ui';
+import { ThankYouModal } from '../components/ThankYou';
+import type { GiftItem } from '../lib/thankYou';
 
 interface HistoryRow {
   year: number;
@@ -99,7 +101,7 @@ function SupporterDrawer({ partyId, onClose }: { partyId: string; onClose: () =>
   const [contact, setContact] = useState<Contact>({ email: '', phone: '', address: '', notes: '' });
   const [followBody, setFollowBody] = useState('');
   const [followDue, setFollowDue] = useState('');
-  const [thanks, setThanks] = useState<string | null>(null);
+  const [thanks, setThanks] = useState<{ gifts: GiftItem[]; used: GiftItem[] } | null>(null);
 
   useEffect(() => {
     void supabase
@@ -159,8 +161,8 @@ function SupporterDrawer({ partyId, onClose }: { partyId: string; onClose: () =>
     await refresh();
   }
 
-  // A thank-you that says what they gave and, where we can tell, how much of it has gone out since.
-  async function writeThanks() {
+  // What they gave in the last year, and how much of it has gone out since, to build the thank-you
+  async function openThanks() {
     const since = new Date(Date.now() - 365 * 86400000).toISOString();
     const { data: gifts } = await supabase
       .from('receipt_lines')
@@ -170,44 +172,29 @@ function SupporterDrawer({ partyId, onClose }: { partyId: string; onClose: () =>
       .order('created_at', { ascending: false })
       .limit(40);
     const lines = (gifts ?? []).filter((g) => g.quantity !== null && g.unit);
-    if (lines.length === 0) {
-      setThanks(`Hi ${party?.name ?? 'there'},\n\nThank you for supporting ${org.organizationName}. Your help means a lot to us.\n\nWarm thanks,\n${org.organizationName}`);
-      return;
-    }
-    const first = lines.reduce((m, g) => (g.created_at < m ? g.created_at : m), lines[0].created_at as string);
+    const first = lines.length ? lines.reduce((m, g) => (g.created_at < m ? g.created_at : m), lines[0].created_at as string) : since;
     const given = new Map<string, number>();
-    const { data: outs } = await supabase
-      .from('transactions')
-      .select('transaction_lines(item_id, quantity, unit)')
-      .eq('kind', 'give')
-      .gte('created_at', first);
+    const { data: outs } = await supabase.from('transactions').select('transaction_lines(item_id, quantity, unit)').eq('kind', 'give').gte('created_at', first);
     for (const t of outs ?? []) {
       for (const l of (t as unknown as { transaction_lines: { item_id: string | null; quantity: number | null; unit: string | null }[] }).transaction_lines) {
         if (l.item_id && l.quantity) given.set(`${l.item_id}|${l.unit}`, (given.get(`${l.item_id}|${l.unit}`) ?? 0) + l.quantity);
       }
     }
-    const gave = new Map<string, { name: string; qty: number; unit: string; out: number }>();
+    const gave = new Map<string, GiftItem & { out: number }>();
     for (const g of lines) {
       const item = data.items.find((i) => i.id === g.item_id);
       if (!item) continue;
       const key = `${item.id}|${g.unit}`;
-      const cur = gave.get(key) ?? { name: item.name, qty: 0, unit: g.unit as string, out: Math.min(given.get(key) ?? 0, Infinity) };
-      cur.qty += g.quantity as number;
+      const cur = gave.get(key) ?? { name: item.name, qty: 0, unit: g.unit as string, out: given.get(key) ?? 0 };
+      cur.qty = (cur.qty ?? 0) + (g.quantity as number);
       gave.set(key, cur);
     }
     const list = [...gave.values()];
-    const said = list.slice(0, 3).map((g) => `${fmtQty(g.qty)} ${g.unit} of ${g.name.toLowerCase()}`);
-    const used = list
-      .filter((g) => g.out > 0)
-      .slice(0, 2)
-      .map((g) => `${fmtQty(Math.min(g.out, g.qty))} ${g.unit} of ${g.name.toLowerCase()}`);
-    setThanks(
-      `Hi ${party?.name ?? 'there'},\n\nThank you for donating ${said.length ? said.join(', ') : 'to us'} to ${org.organizationName}.` +
-        (used.length ? ` Since then, ${used.join(' and ')} from donations like yours has already gone out to the people we serve.` : ` It will go to the people we serve.`) +
-        `\n\nWarm thanks,\n${org.organizationName}`,
-    );
+    setThanks({
+      gifts: list.map((g) => ({ name: g.name, qty: g.qty, unit: g.unit })),
+      used: list.filter((g) => g.out > 0).map((g) => ({ name: g.name, qty: Math.min(g.out, g.qty ?? g.out), unit: g.unit })),
+    });
   }
-
   const byYear = [...new Set(history.map((h) => h.year))];
 
   return (
@@ -267,6 +254,17 @@ function SupporterDrawer({ partyId, onClose }: { partyId: string; onClose: () =>
         </>
       )}
 
+      {thanks && party && (
+        <ThankYouModal
+          organization={org.organizationName}
+          donor={party.name}
+          gifts={thanks.gifts}
+          used={thanks.used}
+          partyId={canEditCatalog ? partyId : undefined}
+          onClose={() => setThanks(null)}
+        />
+      )}
+
       {canEditCatalog && (
         <>
           <h3 style={{ marginTop: 18 }}>Follow-ups</h3>
@@ -295,39 +293,10 @@ function SupporterDrawer({ partyId, onClose }: { partyId: string; onClose: () =>
             </button>
           </form>
 
-          <h3 style={{ marginTop: 18 }}>Thank-you note</h3>
-          {thanks === null ? (
-            <button className="btn alt sm" onClick={() => void writeThanks()}>
-              Write a thank-you
-            </button>
-          ) : (
-            <>
-              <label htmlFor="thanks-text">Edit it, then copy it or open it in your email</label>
-              <textarea id="thanks-text" rows={8} value={thanks} onChange={(e) => setThanks(e.target.value)} />
-              <div style={{ display: 'flex', gap: 10, marginTop: 10, flexWrap: 'wrap' }}>
-                <button
-                  className="btn alt sm"
-                  onClick={() =>
-                    void navigator.clipboard.writeText(thanks).then(
-                      () => toast('Copied'),
-                      () => toast('Could not copy'),
-                    )
-                  }
-                >
-                  Copy
-                </button>
-                {contact.email && (
-                  <a
-                    className="btn alt sm"
-                    href={`mailto:${encodeURIComponent(contact.email)}?subject=${encodeURIComponent(`Thank you from ${org.organizationName}`)}&body=${encodeURIComponent(thanks)}`}
-                  >
-                    Open in email
-                  </a>
-                )}
-              </div>
-            </>
-          )}
-
+          <h3 style={{ marginTop: 18 }}>Thank-you</h3>
+          <button className="btn alt sm" onClick={() => void openThanks()}>
+            Write a thank-you
+          </button>
           <h3 style={{ marginTop: 18 }}>Contact details</h3>
           <p className="sub" style={{ marginTop: 4 }}>
             Only staff can see these. Keep your full records in your CRM and add only what you need here.
