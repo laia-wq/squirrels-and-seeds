@@ -21,7 +21,7 @@ export function giftPhrase(g: GiftItem): string {
   return countable.test(g.unit) ? `${fmtQty(g.qty)} ${name}` : `${fmtQty(g.qty)} ${g.unit} of ${name}`;
 }
 
-// A warm first draft: it names what was given and says what it means. The date is left out on
+// A polite first draft: it names what was given and says thanks plainly. The date is left out on
 // purpose. Staff edit it before it goes anywhere.
 export function thankYouText(opts: {
   organization: string;
@@ -32,11 +32,11 @@ export function thankYouText(opts: {
 }): string {
   const greeting = opts.donor.trim() ? `Dear ${opts.donor.trim()},` : 'Hello,';
   const said = naturalList(opts.gifts.slice(0, 4).map(giftPhrase));
-  const gift = said ? `your generous gift of ${said}` : 'your generous support';
-  const out = opts.used && opts.used.length > 0 ? ` Already, ${naturalList(opts.used.slice(0, 2).map(giftPhrase))} from gifts like yours has gone to someone who needed it.` : '';
+  const gift = said ? `your donation of ${said}` : 'your support';
+  const out = opts.used && opts.used.length > 0 ? ` Some of it, ${naturalList(opts.used.slice(0, 2).map(giftPhrase))}, has already gone to someone who needed it.` : '';
   return (
     `${greeting}\n\n` +
-    `Thank you so much for ${gift}. Because of people like you, the families and neighbours we serve can count on us when it matters most, and we are truly grateful you thought of us.${out}\n\n` +
-    `With heartfelt thanks,\n${opts.organization}`
+    `Thank you for ${gift}. It will help the people we serve.${out}\n\n` +
+    `Kind regards,\n${opts.organization}`
   );
 }
