@@ -9,21 +9,25 @@ import { Modal, Pill, useToast } from '../components/ui';
 const fmtDate = (d: string | null) =>
   d ? new Date(d + 'T12:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : 'no date yet';
 
+// A goal follows what was collected (a category or one item), in whatever unit it came in.
+// The amount is optional: without one, the goal simply tracks that the item or category came in.
 interface TargetRow {
   target_id: string;
   category_id: string | null;
   item_id: string | null;
-  target_quantity: number;
-  unit: string;
+  target_quantity: number | null;
+  unit: string | null;
+  // In the goal's unit, counting conversions through the item's piece weight when it is known
   received_quantity: number;
   received_lines: number;
+  // Everything received for this goal, by the unit it came in
+  by_unit: { unit: string; quantity: number }[];
 }
-interface UnitRow {
-  unit: string | null;
+interface ReceivedLine {
+  item_id: string | null;
+  category_id: string | null;
   quantity: number | null;
-  lines: number;
-  unitemized_lines: number;
-  receipts: number;
+  unit: string | null;
 }
 
 export function Drives() {
@@ -113,7 +117,8 @@ interface DraftTarget {
   unit: string;
 }
 const newRow = (): DraftTarget => ({ key: crypto.randomUUID(), ref: '', qty: '', unit: '' });
-const rowValid = (r: DraftTarget) => r.ref !== '' && Number(r.qty) > 0 && r.unit.trim() !== '';
+// A goal needs something to follow. The amount is optional, but an amount comes with a unit.
+const rowValid = (r: DraftTarget) => r.ref !== '' && (r.qty.trim() === '' || (Number(r.qty) > 0 && r.unit.trim() !== ''));
 const rowIsBlank = (r: DraftTarget) => r.ref === '' && r.qty.trim() === '' && r.unit.trim() === '';
 
 function TargetRows({ rows, setRows }: { rows: DraftTarget[]; setRows: (r: DraftTarget[]) => void }) {
@@ -157,7 +162,7 @@ function TargetRows({ rows, setRows }: { rows: DraftTarget[]; setRows: (r: Draft
             </select>
           </div>
           <div>
-            <label htmlFor={`g-qty-${r.key}`}>Goal</label>
+            <label htmlFor={`g-qty-${r.key}`}>Amount (optional)</label>
             <input id={`g-qty-${r.key}`} inputMode="decimal" value={r.qty} onChange={(e) => patch(r.key, { qty: e.target.value })} />
           </div>
           <div>
@@ -183,8 +188,8 @@ const targetInsert = (org: string, drive: string, r: DraftTarget) => ({
   drive_id: drive,
   category_id: r.ref.startsWith('c:') ? r.ref.slice(2) : null,
   item_id: r.ref.startsWith('i:') ? r.ref.slice(2) : null,
-  quantity: Number(r.qty),
-  unit: r.unit.trim(),
+  quantity: r.qty.trim() === '' ? null : Number(r.qty),
+  unit: r.qty.trim() === '' ? null : r.unit.trim(),
 });
 
 function NewDrive({ onDone }: { onDone: (id?: string) => void }) {
@@ -283,32 +288,86 @@ function DriveDetail({ driveId, onBack, onOpen }: { driveId: string; onBack: () 
   const toast = useToast();
   const drive = data.drives.find((d) => d.id === driveId)!;
   const [targets, setTargets] = useState<TargetRow[]>([]);
-  const [units, setUnits] = useState<UnitRow[]>([]);
+  const [unmatched, setUnmatched] = useState<{ unit: string | null; quantity: number; lines: number }[]>([]);
   const [points, setPoints] = useState<string[]>([]);
   const [copying, setCopying] = useState(false);
   const [closing, setClosing] = useState(false);
   const [editing, setEditing] = useState(false);
 
   async function load() {
-    const [t, u, p] = await Promise.all([
-      supabase.from('drive_target_progress').select('*').eq('drive_id', driveId),
-      supabase.from('drive_received_by_unit').select('unit,quantity,lines,unitemized_lines,receipts').eq('drive_id', driveId),
+    const [t, p, tx] = await Promise.all([
+      supabase.from('drive_targets').select('id,category_id,item_id,quantity,unit').eq('drive_id', driveId),
       supabase.from('drive_locations').select('location_id').eq('drive_id', driveId),
+      supabase
+        .from('transactions')
+        .select('id, transaction_lines(item_id, category_id, quantity, unit)')
+        .eq('drive_id', driveId)
+        .eq('kind', 'receive'),
     ]);
-    setTargets((t.data ?? []) as TargetRow[]);
-    setUnits((u.data ?? []) as UnitRow[]);
     setPoints((p.data ?? []).map((x) => x.location_id as string));
+
+    // Leave out donations that were undone
+    const ids = (tx.data ?? []).map((x) => x.id as string);
+    const undone = new Set<string>();
+    if (ids.length > 0) {
+      const { data: rev } = await supabase.from('transactions').select('reverses_id').in('reverses_id', ids);
+      (rev ?? []).forEach((r) => undone.add(r.reverses_id as string));
+    }
+    const lines: ReceivedLine[] = (tx.data ?? [])
+      .filter((x) => !undone.has(x.id as string))
+      .flatMap((x) => (x as unknown as { transaction_lines: ReceivedLine[] }).transaction_lines);
+
+    const categoryOf = (l: ReceivedLine) => data.items.find((i) => i.id === l.item_id)?.category_id ?? l.category_id;
+    const rows = (t.data ?? []).map((g) => {
+      const mine = lines.filter((l) => (g.item_id ? l.item_id === g.item_id : categoryOf(l) === g.category_id));
+      const byUnit = new Map<string, number>();
+      let converted = 0;
+      for (const l of mine) {
+        if (l.quantity === null || !l.unit) continue;
+        byUnit.set(l.unit, (byUnit.get(l.unit) ?? 0) + l.quantity);
+        if (!g.unit) continue;
+        if (l.unit === g.unit) converted += l.quantity;
+        else {
+          // Pounds into pieces, or pieces into pounds, when the item says what one piece weighs
+          const item = data.items.find((i) => i.id === l.item_id);
+          const w = item?.piece_weight;
+          if (w && item?.piece_weight_unit === l.unit && item.unit === g.unit) converted += l.quantity / w;
+          else if (w && item?.piece_weight_unit === g.unit && item.unit === l.unit) converted += l.quantity * w;
+        }
+      }
+      return {
+        target_id: g.id as string,
+        category_id: g.category_id as string | null,
+        item_id: g.item_id as string | null,
+        target_quantity: g.quantity === null ? null : Number(g.quantity),
+        unit: g.unit as string | null,
+        received_quantity: Math.round(converted * 100) / 100,
+        received_lines: mine.length,
+        by_unit: [...byUnit.entries()].map(([unit, quantity]) => ({ unit, quantity })),
+      } satisfies TargetRow;
+    });
+    setTargets(rows);
+
+    // Things received that no goal covers
+    const covered = (l: ReceivedLine) =>
+      rows.some((g) => (g.item_id ? l.item_id === g.item_id : categoryOf(l) === g.category_id));
+    const rest = new Map<string, { unit: string | null; quantity: number; lines: number }>();
+    for (const l of lines.filter((x) => !covered(x))) {
+      const key = l.unit ?? '';
+      const cur = rest.get(key) ?? { unit: l.unit, quantity: 0, lines: 0 };
+      cur.quantity += l.quantity ?? 0;
+      cur.lines += 1;
+      rest.set(key, cur);
+    }
+    setUnmatched([...rest.values()]);
   }
   useEffect(() => {
     void load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [driveId, data.pledges, data.positions]);
-
   const organizer = data.parties.find((p) => p.id === drive.organizer_id);
   const pledges = data.pledges.filter((p) => p.drive_id === driveId);
   const series = data.drives.filter((d) => d.series_id === drive.series_id && d.id !== driveId);
-  const targetUnits = new Set(targets.map((t) => t.unit));
-  const otherUnits = units.filter((u) => !u.unit || !targetUnits.has(u.unit));
   const targetName = (t: TargetRow) => {
     const item = t.item_id ? data.items.find((i) => i.id === t.item_id) : undefined;
     return item ? [item.name, variantText(item)].filter(Boolean).join(' · ') : data.categories.find((c) => c.id === t.category_id)?.name;
@@ -398,46 +457,57 @@ function DriveDetail({ driveId, onBack, onOpen }: { driveId: string; onBack: () 
             </p>
           )}
           {targets.map((t) => {
-            const pct = Math.min(100, Math.round((t.received_quantity / t.target_quantity) * 100));
+            const hasAmount = t.target_quantity !== null && t.target_quantity > 0 && t.unit;
+            const pct = hasAmount ? Math.min(100, Math.round((t.received_quantity / (t.target_quantity as number)) * 100)) : null;
+            const extra = t.by_unit.filter((u) => u.unit !== t.unit);
             return (
               <div key={t.target_id} style={{ margin: '14px 0' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
                   <b>{targetName(t)}</b>
-                  <span>
-                    {fmtQty(t.received_quantity)} of {fmtQty(t.target_quantity)} {t.unit} <span style={{ color: 'var(--mute)' }}>({pct}%)</span>
-                  </span>
+                  {hasAmount ? (
+                    <span>
+                      {fmtQty(t.received_quantity)} of {fmtQty(t.target_quantity)} {t.unit} <span style={{ color: 'var(--mute)' }}>({pct}%)</span>
+                    </span>
+                  ) : (
+                    <span>
+                      {t.received_lines === 0
+                        ? 'none yet'
+                        : t.by_unit.length > 0
+                          ? t.by_unit.map((u) => `${fmtQty(u.quantity)} ${u.unit}`).join(', ')
+                          : `${t.received_lines} received`}
+                    </span>
+                  )}
                 </div>
-                <div className="bar" role="img" aria-label={`${fmtQty(t.received_quantity)} of ${fmtQty(t.target_quantity)} ${t.unit} received`} style={{ marginTop: 6 }}>
-                  <i style={{ width: `${pct}%` }} />
-                </div>
+                {hasAmount && (
+                  <div className="bar" role="img" aria-label={`${fmtQty(t.received_quantity)} of ${fmtQty(t.target_quantity)} ${t.unit} received`} style={{ marginTop: 6 }}>
+                    <i style={{ width: `${pct}%` }} />
+                  </div>
+                )}
+                {hasAmount && extra.length > 0 && (
+                  <small style={{ color: 'var(--mute)' }}>
+                    Also came in as {extra.map((u) => `${fmtQty(u.quantity)} ${u.unit}`).join(', ')}
+                    {t.received_quantity === 0 ? '. Say what one piece weighs on the item to count it toward the goal' : ''}
+                  </small>
+                )}
               </div>
             );
           })}
-          {otherUnits.length > 0 && (
+          {unmatched.length > 0 && (
             <>
               <h3 style={{ marginTop: 16 }}>{targets.length > 0 ? 'Also received' : 'Received so far'}</h3>
-              {targets.length > 0 && (
-                <p className="sub" style={{ marginTop: 4 }}>
-                  Counted in other units, so it is not part of a goal above
-                </p>
-              )}
               <ul>
-                {otherUnits.map((u) => (
+                {unmatched.map((u) => (
                   <li key={u.unit ?? 'none'} className="row">
                     <span className="grow">
                       {u.unit ? `${fmtQty(u.quantity)} ${u.unit}` : `${u.lines} ${u.lines === 1 ? 'entry' : 'entries'} with no number`}
-                      <small>
-                        {u.receipts} {u.receipts === 1 ? 'donation' : 'donations'}
-                      </small>
                     </span>
                   </li>
                 ))}
               </ul>
             </>
           )}
-          {targets.length === 0 && otherUnits.length === 0 && <p className="sub">Nothing received for this drive yet</p>}
+          {targets.length === 0 && unmatched.length === 0 && <p className="sub">Nothing received for this drive yet</p>}
         </div>
-
         <div className="card">
           <h2>Promised</h2>
           <p className="sub" style={{ marginTop: 4 }}>

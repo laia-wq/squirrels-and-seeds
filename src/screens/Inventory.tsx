@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase';
-import { ago, fmtQty, hasManyPlaces, itemMode, levelLabels, useStock, variantText, weightNote, weightUnits, isWeightUnit } from '../lib/stock';
+import { ago, fmtQty, hasManyPlaces, itemMode, levelLabels, singular, useStock, variantText, weightNote, weightUnits, isWeightUnit } from '../lib/stock';
 import { friendlyError, rpc } from '../lib/post';
 import type { Item, Level, Location, Txn } from '../lib/types';
 import { AddCategory, AddLocation } from '../components/Catalog';
 import { Drawer, LevelPill, Modal, Pill, StockPill, useToast } from '../components/ui';
+import { MapView, useMapImage } from '../components/MapView';
 
 export function Inventory() {
   const { data, go, canEditCatalog, params } = useStock();
@@ -136,6 +137,8 @@ export function Inventory() {
         <ul>
           {rows.map(({ item, mode, positions, levels, notes, state }) => {
             const total = positions.reduce((sum, p) => sum + p.balance, 0);
+            // Say Low once: a low count and a Low level are the same message.
+            const countLow = item.minimum !== null && positions.length > 0 && total > 0 && total <= item.minimum;
             const stale = state?.state === 'check';
             const lowestLevel = levels.length
               ? (['out', 'low', 'okay', 'plenty', 'unknown'] as Level[]).find((lv) => levels.some((l) => l.level === lv))
@@ -149,8 +152,10 @@ export function Inventory() {
                     <small>
                       {[
                         categoryName(data.categories, item),
-                        positions.length === 1 && manyPlaces ? locationName(data.locations, positions[0].location_id) : '',
-                        positions.length > 1 ? `${positions.length} places` : '',
+                        // With several places, say how many are in each so the right site is easy to find
+                        manyPlaces && positions.length > 0
+                          ? positions.map((p) => `${locationName(data.locations, p.location_id)} ${fmtQty(p.balance)}`).join(' · ')
+                          : '',
                         notes.length > 0 ? `${notes[0].note}${notes.length > 1 ? ` (+${notes.length - 1} more)` : ''}` : '',
                         positions.length === 0 && levels.length === 0 && notes.length === 0
                           ? mode === 'not_tracked'
@@ -162,12 +167,12 @@ export function Inventory() {
                         .join(' · ')}
                     </small>
                   </div>
-                  {item.minimum !== null && positions.length > 0 && total <= item.minimum && <Pill tone="low">Low</Pill>}
+                  {countLow && <Pill tone="low">Low</Pill>}
                   <StockPill positions={positions} />
-                  {lowestLevel ? (
+                  {lowestLevel && !(lowestLevel === 'low' && countLow) ? (
                     <LevelPill level={lowestLevel} stale={stale && positions.length === 0} />
                   ) : (
-                    mode === 'approximate' && positions.length === 0 && <LevelPill level="unknown" />
+                    !lowestLevel && mode === 'approximate' && positions.length === 0 && <LevelPill level="unknown" />
                   )}
                   <div className="qty">
                     {positions.length > 0 ? fmtQty(total) : '–'}
@@ -249,7 +254,7 @@ export function ItemDrawer({ itemId, onClose }: { itemId: string; onClose: () =>
     onClose();
   }
 
-  async function observe(locationId: string, kind: 'level' | 'where', value: string) {
+  async function observe(locationId: string, kind: 'level' | 'where', value: string, areaId?: string) {
     try {
       await rpc('post_observation', {
         org: org.organizationId,
@@ -259,7 +264,7 @@ export function ItemDrawer({ itemId, onClose }: { itemId: string; onClose: () =>
             item_id: itemId,
             location_id: locationId,
             kind,
-            ...(kind === 'level' ? { level: value } : { note: value }),
+            ...(kind === 'level' ? { level: value } : { note: value, area_id: areaId || null }),
           },
         ],
       });
@@ -353,7 +358,7 @@ export function ItemDrawer({ itemId, onClose }: { itemId: string; onClose: () =>
       )}
 
 
-      <NoteEditor itemId={itemId} locations={stockLocs} manyPlaces={manyPlaces} onSave={(locId, text) => observe(locId, 'where', text)} />
+      <NoteEditor itemId={itemId} locations={stockLocs} manyPlaces={manyPlaces} onSave={(locId, text, areaId) => observe(locId, 'where', text, areaId)} />
 
       {canEditCatalog && <PieceWeightEditor item={item} />}
       {canEditCatalog && <MinimumEditor item={item} onSaved={() => undefined} />}
@@ -418,12 +423,16 @@ function NoteEditor(props: {
   itemId: string;
   locations: Location[];
   manyPlaces: boolean;
-  onSave: (locationId: string, text: string) => Promise<void>;
+  onSave: (locationId: string, text: string, areaId?: string) => Promise<void>;
 }) {
   const { data } = useStock();
   const [loc, setLoc] = useState(props.locations[0]?.id ?? '');
   const [text, setText] = useState('');
+  const [areaId, setAreaId] = useState('');
   const notes = data.notes.filter((n) => n.item_id === props.itemId);
+  const areas = data.areas.filter((a) => a.location_id === loc);
+  const shown = notes[0];
+  const { image } = useMapImage(shown?.area_id ? shown.location_id : undefined);
   if (props.locations.length === 0) return null;
   return (
     <>
@@ -436,16 +445,21 @@ function NoteEditor(props: {
           <small style={{ color: 'var(--mute)' }}>noted {ago(n.observed_at)}</small>
         </p>
       ))}
+      {shown?.area_id && image && (
+        <div style={{ margin: '8px 0 12px' }}>
+          <MapView image={image} areas={data.areas.filter((a) => a.location_id === shown.location_id)} highlightId={shown.area_id} label="Where it is on the map" />
+        </div>
+      )}
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          if (loc && text.trim()) void props.onSave(loc, text.trim()).then(() => setText(''));
+          if (loc && (text.trim() || areaId)) void props.onSave(loc, text.trim(), areaId || undefined).then(() => { setText(''); setAreaId(''); });
         }}
       >
         {props.manyPlaces && (
           <>
             <label htmlFor="note-loc">Place</label>
-            <select id="note-loc" value={loc} onChange={(e) => setLoc(e.target.value)}>
+            <select id="note-loc" value={loc} onChange={(e) => { setLoc(e.target.value); setAreaId(''); }}>
               {props.locations.map((l) => (
                 <option key={l.id} value={l.id}>
                   {l.name}
@@ -454,16 +468,28 @@ function NoteEditor(props: {
             </select>
           </>
         )}
-        <label htmlFor="note-text">Where exactly? (for example Closet B, shelf 2)</label>
+        {areas.length > 0 && (
+          <>
+            <label htmlFor="note-area">Area on the map</label>
+            <select id="note-area" value={areaId} onChange={(e) => setAreaId(e.target.value)}>
+              <option value="">Not on the map</option>
+              {areas.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.name}
+                </option>
+              ))}
+            </select>
+          </>
+        )}
+        <label htmlFor="note-text">{areas.length > 0 ? 'More detail (optional)' : 'Where exactly? (for example Closet B, shelf 2)'}</label>
         <input id="note-text" value={text} onChange={(e) => setText(e.target.value)} />
-        <button className="btn alt sm" style={{ marginTop: 10 }} disabled={!text.trim()}>
-          Save note
+        <button className="btn alt sm" style={{ marginTop: 10 }} disabled={!text.trim() && !areaId}>
+          Save
         </button>
       </form>
     </>
   );
 }
-
 // A simple goal: "keep at least this many". Below it the item shows up as running low.
 function MinimumEditor({ item, onSaved }: { item: Item; onSaved: () => void }) {
   const { refresh } = useStock();
@@ -524,7 +550,7 @@ function PieceWeightEditor({ item }: { item: Item }) {
 
   return (
     <>
-      <h3 style={{ marginTop: 18 }}>{byWeight ? 'One piece weighs' : `One ${item.unit.replace(/s$/, '')} weighs`}</h3>
+      <h3 style={{ marginTop: 18 }}>{byWeight ? 'One piece weighs' : `One ${singular(item.unit)} weighs`}</h3>
       <p className="sub" style={{ marginTop: 4 }}>
         {byWeight ? 'Needed so give-outs can be counted in pieces instead of weight' : 'Optional. Shows the total weight next to the count'}
       </p>

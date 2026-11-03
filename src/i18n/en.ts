@@ -5,6 +5,7 @@ export const en = {
   nav: {
     home: 'Home',
     inventory: 'Inventory',
+    map: 'Map',
     receive: 'Receive',
     needs: 'Needs & drives',
     history: 'History',

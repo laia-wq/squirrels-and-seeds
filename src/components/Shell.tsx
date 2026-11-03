@@ -15,15 +15,17 @@ import { NeedsDrives } from '../screens/NeedsDrives';
 import { Supporters } from '../screens/Supporters';
 import { Settings } from '../screens/Settings';
 import { History } from '../screens/History';
+import { MapScreen } from '../screens/MapScreen';
 import { Team } from '../screens/Team';
 import { HelperBar } from './HelperBar';
 import { FeedbackButton } from './Feedback';
 
-type NavKey = 'home' | 'inventory' | 'receive' | 'give' | 'needs' | 'history' | 'supporters' | 'team' | 'settings';
+type NavKey = 'home' | 'inventory' | 'map' | 'receive' | 'give' | 'needs' | 'history' | 'supporters' | 'team' | 'settings';
 
 const icons: Record<NavKey, string> = {
   home: 'M3 11l9-8 9 8v9a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1z',
   inventory: 'M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10',
+  map: 'M9 4L3 6v14l6-2 6 2 6-2V4l-6 2zM9 4v14M15 6v14',
   receive: 'M12 3v12m0 0l-5-5m5 5l5-5M4 19h16',
   give: 'M12 15V3m0 0L7 8m5-5l5 5M4 19h16',
   history: 'M3 12a9 9 0 109-9 9 9 0 00-6.4 2.6L3 8M3 3v5h5M12 7v5l3 2',
@@ -46,7 +48,7 @@ function Icon({ k }: { k: NavKey }) {
 function navFor(org: OrgContext): NavKey[] {
   const has = (c: string) => org.capabilities.includes(c as never);
   const keys: NavKey[] = ['home'];
-  if (has('stock')) keys.push('inventory');
+  if (has('stock')) keys.push('inventory', 'map');
   if (has('stock') || has('drives')) keys.push('receive');
   if (has('stock') && has('giveout')) keys.push('give');
   if (has('needs') || has('drives')) keys.push('needs');
@@ -207,6 +209,8 @@ function Screen({ view }: { view: ViewKey }): ReactNode {
       return <NeedsDrives />;
     case 'history':
       return <History />;
+    case 'map':
+      return <MapScreen />;
     case 'supporters':
       return <Supporters />;
     case 'team':

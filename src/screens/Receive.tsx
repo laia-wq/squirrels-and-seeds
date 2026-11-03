@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { supabase } from '../lib/supabase';
-import { fmtQty, getLastLocation, hasManyPlaces, isWeightUnit, parseQty, setLastLocation, storagePlaces, useStock, variantText, weightUnits } from '../lib/stock';
+import { fmtQty, getLastLocation, hasManyPlaces, isWeightUnit, levelLabels, parseQty, setLastLocation, storagePlaces, useStock, variantText, weightUnits } from '../lib/stock';
 import { friendlyError, rpc, type PostResult } from '../lib/post';
 import type { Item } from '../lib/types';
 import { AddLocation, NewItemForm } from '../components/Catalog';
@@ -20,6 +20,12 @@ interface Line {
   // How much one piece weighs (optional for bags and boxes, needed for things counted by weight)
   eachWeight: string;
   eachUnit: string;
+  // Optional extra details that belong to the item rather than this donation
+  showMore: boolean;
+  level: string;
+  note: string;
+  areaId: string;
+  minimum: string;
   description: string;
   unit: string;
   categoryId: string;
@@ -61,6 +67,9 @@ export function Receive() {
   const [bagCat, setBagCat] = useState(canEditCatalog ? (data.categories[0]?.id ?? '') : '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  // After saving a donation made for a drive, offer a way back to that drive
+  const [savedDrive, setSavedDrive] = useState<string | null>(null);
+  const onHand = (itemId: string) => data.positions.filter((p) => p.item_id === itemId).reduce((s, p) => s + p.balance, 0);
   // One request id per donor group, so a retry after a partial failure is never doubled.
   const requestIds = useRef<Record<string, string>>({});
   const qtyRefs = useRef<Record<string, HTMLInputElement | null>>({});
@@ -71,7 +80,7 @@ export function Receive() {
     setLines((cur) => cur.map((x) => (x.key === key ? { ...x, ...change } : x)));
   }
 
-  function addItem(item: Item, qty = '') {
+  function addItem(item: Item, qty = '', each?: { weight: string; unit: string }) {
     const key = crypto.randomUUID();
     setLines((cur) => [
       ...cur,
@@ -82,8 +91,13 @@ export function Receive() {
         qty,
         locationId: defaultLoc(),
         unknown: false,
-        eachWeight: item.piece_weight ? String(item.piece_weight) : '',
-        eachUnit: item.piece_weight_unit ?? (isWeightUnit(item.unit) ? item.unit : 'lb'),
+        eachWeight: each && each.weight.trim() !== '' ? each.weight : item.piece_weight ? String(item.piece_weight) : '',
+        eachUnit: each && each.weight.trim() !== '' ? each.unit : (item.piece_weight_unit ?? (isWeightUnit(item.unit) ? item.unit : 'lb')),
+        showMore: false,
+        level: '',
+        note: '',
+        areaId: '',
+        minimum: item.minimum === null ? '' : String(item.minimum),
         description: '',
         unit: item.unit,
         categoryId: '',
@@ -112,6 +126,11 @@ export function Receive() {
           unknown: false,
           eachWeight: '',
           eachUnit: 'lb',
+          showMore: false,
+          level: '',
+          note: '',
+          areaId: '',
+          minimum: '',
           description: name,
           unit: bagUnit.trim(),
           categoryId: bagCat,
@@ -151,7 +170,7 @@ export function Receive() {
       item = created as Item;
       await refresh();
     }
-    addItem(item, bagQty);
+    addItem(item, bagQty, { weight: bagWeight, unit: isWeightUnit(unit) ? unit : bagWeightUnit });
     setBagText('');
     setBagQty('');
     setBagWeight('');
@@ -186,19 +205,27 @@ export function Receive() {
     const saved: PostResult[] = [];
     const savedKeys = new Set<string>();
     try {
-      // Remember how much one piece weighs, so the next donation of it is already filled in.
+      // Remember what one piece weighs (an average when more of it arrives at a different weight),
+      // and any item details typed on the line, so the next donation is already filled in.
       if (canEditCatalog) {
         for (const l of lines) {
           const item = l.kind === 'item' ? itemById(l.itemId) : undefined;
+          if (!item) continue;
+          const patchItem: Record<string, unknown> = {};
           const w = Number(l.eachWeight.replace(',', '.'));
-          if (!item || !(w > 0)) continue;
-          const u = isWeightUnit(item.unit) ? item.unit : l.eachUnit;
-          if (item.piece_weight === w && item.piece_weight_unit === u) continue;
-          const { error: wErr } = await supabase.from('items').update({ piece_weight: w, piece_weight_unit: u }).eq('id', item.id);
-          if (wErr) throw wErr;
+          if (w > 0) {
+            const u = isWeightUnit(item.unit) ? item.unit : l.eachUnit;
+            const next = blendedWeight(item, w, u, l.unknown ? null : parseQty(l.qty), onHand(item.id));
+            if (item.piece_weight !== next || item.piece_weight_unit !== u) Object.assign(patchItem, { piece_weight: next, piece_weight_unit: u });
+          }
+          const min = l.minimum.trim() === '' ? null : Number(l.minimum.replace(',', '.'));
+          if (min !== null && Number.isFinite(min) && min >= 0 && min !== item.minimum) patchItem.minimum = min;
+          if (Object.keys(patchItem).length > 0) {
+            const { error: wErr } = await supabase.from('items').update(patchItem).eq('id', item.id);
+            if (wErr) throw wErr;
+          }
         }
-      }
-      for (const [who, group] of groups) {
+      }      for (const [who, group] of groups) {
         const gid = who || 'anonymous';
         requestIds.current[gid] ??= crypto.randomUUID();
         const res = await rpc<PostResult>('post_receive', {
@@ -226,8 +253,19 @@ export function Receive() {
         group.forEach((l) => savedKeys.add(l.key));
         delete requestIds.current[gid];
       }
+      // Levels and location notes typed on a line are saved as observations of that item.
+      const observations = lines.flatMap((l) => {
+        const loc = l.locationId || defaultLoc();
+        if (l.kind !== 'item' || !loc) return [];
+        return [
+          ...(l.level ? [{ item_id: l.itemId, location_id: loc, kind: 'level', level: l.level }] : []),
+          ...(l.note.trim() || l.areaId ? [{ item_id: l.itemId, location_id: loc, kind: 'where', note: l.note.trim(), area_id: l.areaId || null }] : []),
+        ];
+      });
+      if (observations.length > 0) await rpc('post_observation', { org: org.organizationId, request_id: crypto.randomUUID(), observations });
       const lastItem = [...lines].reverse().find((l) => l.kind === 'item' && l.locationId);
       if (lastItem) setLastLocation(lastItem.locationId);
+      if (driveId) setSavedDrive(driveId);
       setLines([]);
       setDonorId('');
       setPledgeId('');
@@ -282,6 +320,20 @@ export function Receive() {
             Counted items need a place to be kept. Add one now, or just describe a mixed bag below, which needs no place.
           </p>
           <AddLocation firstPlace />
+        </div>
+      )}
+
+      {savedDrive && lines.length === 0 && (
+        <div className="notice done-banner" role="status">
+          <span>Saved to {data.drives.find((d) => d.id === savedDrive)?.name ?? 'the drive'}</span>
+          <span className="banner-actions">
+            <button className="btn sm" onClick={() => go('needs', { tab: 'drives', driveId: savedDrive })}>
+              Back to the drive
+            </button>
+            <button className="btn alt sm" onClick={() => setSavedDrive(null)}>
+              Add another
+            </button>
+          </span>
         </div>
       )}
 
@@ -452,7 +504,47 @@ export function Receive() {
                           {p}
                         </span>
                       )}
-                      <div className="line-actions">
+                      {l.kind === 'item' && item && (
+                        <div>
+                          <button type="button" className="linkbtn" aria-expanded={l.showMore} onClick={() => patch(l.key, { showMore: !l.showMore })}>
+                            {l.showMore ? 'Fewer details' : 'More details: where it is, how full, goal'}
+                          </button>
+                          {l.showMore && (
+                            <div className="more-box">
+                              {data.areas.some((a) => a.location_id === (l.locationId || defaultLoc())) && (
+                                <>
+                                  <label htmlFor={`a-${l.key}`}>Area on the map</label>
+                                  <select id={`a-${l.key}`} value={l.areaId} onChange={(e) => patch(l.key, { areaId: e.target.value })}>
+                                    <option value="">Not on the map</option>
+                                    {data.areas
+                                      .filter((a) => a.location_id === (l.locationId || defaultLoc()))
+                                      .map((a) => (
+                                        <option key={a.id} value={a.id}>
+                                          {a.name}
+                                        </option>
+                                      ))}
+                                  </select>
+                                </>
+                              )}
+                              <label htmlFor={`n-${l.key}`}>Where to find it</label>
+                              <input id={`n-${l.key}`} value={l.note} placeholder="Closet B, shelf 2" onChange={(e) => patch(l.key, { note: e.target.value })} />
+                              <div className="chips" role="group" aria-label={`How full is ${item.name}`} style={{ marginTop: 10 }}>
+                                {(['out', 'low', 'okay', 'plenty'] as const).map((lv) => (
+                                  <button key={lv} type="button" className="chip" aria-pressed={l.level === lv} onClick={() => patch(l.key, { level: l.level === lv ? '' : lv })}>
+                                    {levelLabels[lv]}
+                                  </button>
+                                ))}
+                              </div>
+                              {canEditCatalog && (
+                                <>
+                                  <label htmlFor={`m-${l.key}`}>Keep at least ({item.unit})</label>
+                                  <input id={`m-${l.key}`} inputMode="decimal" value={l.minimum} onChange={(e) => patch(l.key, { minimum: e.target.value })} />
+                                </>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      )}                      <div className="line-actions">
                         {!l.ownDonor ? (
                           <button
                             type="button"
@@ -492,7 +584,7 @@ export function Receive() {
 
         <div className="card sticky">
           <h2>Where it came from</h2>
-          <PartyPicker label="Donor" value={donorId} onChange={setDonorId} optional help="Type a name, or leave blank for anonymous" />
+          <PartyPicker label="Donor" value={donorId} onChange={setDonorId} optional help="Type a name, or leave blank for anonymous" autoOpenContact={lines.length > 0} />
           <p className="sub" style={{ marginBottom: 0 }}>
             This applies to every line unless you pick someone else on that line
           </p>
@@ -615,4 +707,17 @@ function EachWeight(props: {
       )}
     </div>
   );
+}
+// New average piece weight when more of an item arrives at a different weight, weighted by how many
+// pieces are on hand and how many are arriving.
+function blendedWeight(item: Item, newWeight: number, unit: string, qty: number | null, onHandQty: number): number {
+  const old = item.piece_weight;
+  const round = (x: number) => Math.round(x * 100) / 100;
+  if (!old || item.piece_weight_unit !== unit || qty === null || qty <= 0) return round(newWeight);
+  const have = Math.max(onHandQty, 0);
+  if (isWeightUnit(item.unit)) {
+    const pieces = have / old + qty / newWeight;
+    return pieces > 0 ? round((have + qty) / pieces) : round(newWeight);
+  }
+  return have + qty > 0 ? round((have * old + qty * newWeight) / (have + qty)) : round(newWeight);
 }

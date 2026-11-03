@@ -53,6 +53,18 @@ ul { list-style: none; padding: 0; margin: 0; }
 .tile { padding: 16px; border-radius: 16px; background: var(--card); border: 1.5px solid var(--line); text-align: left; min-height: 112px; display: flex; flex-direction: column; justify-content: space-between; gap: 6px; transition: 0.12s; position: relative; }
 .goalrow { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) auto; gap: 10px; align-items: end; margin-top: 8px; }
 @media (max-width: 640px) { .goalrow { grid-template-columns: 1fr 1fr; } .goalrow > :first-child { grid-column: 1 / -1; } }
+.more-box { margin-top: 8px; padding: 12px; border-radius: 12px; background: var(--card); border: 1px dashed var(--line); }
+.done-banner { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
+.banner-actions { display: flex; gap: 10px; }
+.mapview { position: relative; line-height: 0; border-radius: 12px; overflow: hidden; touch-action: manipulation; background: var(--line); }
+.mapview.drawing { cursor: crosshair; touch-action: none; }
+.mapview img { width: 100%; height: auto; display: block; user-select: none; -webkit-user-drag: none; }
+.maparea { position: absolute; border: 2px solid rgba(31, 59, 45, 0.85); background: rgba(243, 226, 191, 0.28); border-radius: 6px; display: flex; align-items: flex-start; justify-content: flex-start; padding: 0; line-height: 1.15; text-align: left; }
+.maparea span { background: rgba(31, 59, 45, 0.92); color: #f6f2e3; font: 700 11px Figtree, system-ui, sans-serif; padding: 2px 6px; border-radius: 4px 0 6px 0; max-width: 100%; overflow-wrap: anywhere; }
+button.maparea:hover { background: rgba(243, 226, 191, 0.45); }
+.maparea.on { border-color: #c98a2b; border-width: 3px; background: rgba(201, 138, 43, 0.35); }
+.maparea.on span { background: #8a5a0e; }
+.maparea.draft { border-style: dashed; background: rgba(201, 138, 43, 0.25); }
 .weightrow { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 10px; align-items: end; }
 .addpanel { background: var(--sagel); border: 1.5px dashed var(--forest); border-radius: 16px; padding: 16px; }
 .addpanel h2 { margin-top: 0; }

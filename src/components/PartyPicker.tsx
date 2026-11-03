@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { friendlyError, rpc } from '../lib/post';
 import { useStock } from '../lib/stock';
 import type { Party } from '../lib/types';
@@ -16,6 +16,8 @@ export function PartyPicker(props: {
   optional?: boolean;
   help?: string;
   noContact?: boolean;
+  // Opens the email and phone fields on its own, for example once something has been added to a donation
+  autoOpenContact?: boolean;
 }) {
   const { org, data, refresh } = useStock();
   const toast = useToast();
@@ -26,6 +28,9 @@ export function PartyPicker(props: {
   const [busy, setBusy] = useState(false);
   const id = useMemo(() => `party-${Math.random().toString(36).slice(2, 8)}`, []);
   const selected = data.parties.find((p) => p.id === props.value);
+  useEffect(() => {
+    if (props.autoOpenContact) setContact(true);
+  }, [props.autoOpenContact]);
 
   const matches = useMemo(() => {
     const s = q.trim().toLowerCase();

@@ -77,10 +77,22 @@ export interface ItemLevel {
   source: string | null;
 }
 
+export interface LocationArea {
+  id: string;
+  location_id: string;
+  name: string;
+  // A box on the place's picture, as percentages of its width and height
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
 export interface LocationNote {
   item_id: string;
   location_id: string;
   note: string;
+  area_id: string | null;
   observed_at: string;
 }
 
