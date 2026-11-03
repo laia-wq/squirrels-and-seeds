@@ -30,11 +30,13 @@ export interface Template {
 }
 
 export const templates: Template[] = [
-  { id: 'food', name: 'Food', unit: 'items', attributes: ['type'] },
+  { id: 'food', name: 'Food', unit: 'items', attributes: ['brand', 'type'] },
   { id: 'clothing', name: 'Clothing', unit: 'pieces', attributes: ['size'] },
   { id: 'household', name: 'Household goods', unit: 'items', attributes: [] },
   { id: 'hygiene', name: 'Hygiene supplies', unit: 'packs', attributes: ['brand'] },
   { id: 'baby', name: 'Baby supplies', unit: 'packages', attributes: ['brand', 'size'] },
+  { id: 'diapers', name: 'Diapers', unit: 'packages', attributes: ['brand', 'size'] },
+  { id: 'formula', name: 'Formula', unit: 'cans', attributes: ['brand', 'type', 'stage'] },
   { id: 'animal', name: 'Animal care', unit: 'items', attributes: ['type'] },
 ];
 

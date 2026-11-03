@@ -127,6 +127,9 @@ export function MapScreen() {
               <p className="sub" style={{ fontSize: 13 }}>
                 On a phone this can open the camera. Stand where the whole space shows, and hold the phone sideways.
               </p>
+              <p className="sub" style={{ fontSize: 13 }}>
+                Prefer to have it done for you? We offer a personalized map service: we turn photos or a sketch of your space into a clean plan with every area labeled. Ask us.
+              </p>
             </>
           ) : (
             <p className="sub">A staff member can add one</p>

@@ -48,7 +48,8 @@ function Icon({ k }: { k: NavKey }) {
 function navFor(org: OrgContext): NavKey[] {
   const has = (c: string) => org.capabilities.includes(c as never);
   const keys: NavKey[] = ['home'];
-  if (has('stock')) keys.push('inventory', 'map');
+  if (has('stock')) keys.push('inventory');
+  if (has('stock') && has('maps')) keys.push('map');
   if (has('stock') || has('drives')) keys.push('receive');
   if (has('stock') && has('giveout')) keys.push('give');
   if (has('needs') || has('drives')) keys.push('needs');

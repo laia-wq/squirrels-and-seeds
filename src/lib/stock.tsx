@@ -75,11 +75,12 @@ export function StockProvider(props: {
   const [data, setData] = useState<StockData | null>(null);
   const [error, setError] = useState('');
 
+  const mapsOn = org.capabilities.includes('maps');
   const refresh = useCallback(async () => {
     try {
       const [l, c, i, p, s, lv, n, nd, pa, dr, pl, fu, ps, ar] = await Promise.all([
         supabase.from('locations').select('id,name,holds_stock,is_collection_point,distributable,visibility').is('archived_at', null).order('name'),
-        supabase.from('categories').select('id,name,default_mode,default_unit,recheck_days').is('archived_at', null).order('name'),
+        supabase.from('categories').select('id,name,default_mode,default_unit,recheck_days,attribute_names').is('archived_at', null).order('name'),
         supabase.from('items').select('id,category_id,name,attributes,unit,mode_override,is_kit,minimum,piece_weight,piece_weight_unit').is('archived_at', null).order('name'),
         supabase.from('stock_positions').select('*'),
         supabase.from('item_state').select('*'),
@@ -109,13 +110,14 @@ export function StockProvider(props: {
         pledges: (pl.data ?? []) as Pledge[],
         followUps: (fu.data ?? []) as FollowUp[],
         partySummaries: (ps.data ?? []) as PartySummary[],
-        areas: ((ar.data ?? []) as LocationArea[]).map((a) => ({ ...a, x: Number(a.x), y: Number(a.y), w: Number(a.w), h: Number(a.h) })),
+        // Areas only appear when the Map feature is switched on
+        areas: (mapsOn ? ((ar.data ?? []) as LocationArea[]) : []).map((a) => ({ ...a, x: Number(a.x), y: Number(a.y), w: Number(a.w), h: Number(a.h) })),
       });
       setError('');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not load stock.');
     }
-  }, []);
+  }, [mapsOn]);
 
   useEffect(() => {
     void refresh();

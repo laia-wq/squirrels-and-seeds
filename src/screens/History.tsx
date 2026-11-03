@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase';
-import { friendlyError } from '../lib/post';
-import { fmtQty, useStock } from '../lib/stock';
+import { friendlyError, rpc } from '../lib/post';
+import { fmtQty, isWeightUnit, useStock } from '../lib/stock';
 import { rangeLabels, rangeStart, type RangeKey } from '../lib/range';
 import type { Txn } from '../lib/types';
 import { Pill, useToast } from '../components/ui';
@@ -48,13 +48,15 @@ export function History() {
   const [kind, setKind] = useState<KindFilter>('all');
   const [rows, setRows] = useState<Row[] | null>(null);
   // Deleted items still appear in the history under their own name, so look up every item.
-  const [everyItem, setEveryItem] = useState<{ id: string; name: string; category_id: string }[]>([]);
+  const [everyItem, setEveryItem] = useState<EveryItem[]>([]);
+  // Estimated worth of donations, for staff only and only when the Value feature is on
+  const [values, setValues] = useState<{ currency: string; total: number; lines: number }[]>([]);
   const [shown, setShown] = useState(40);
   const isStaff = org.role === 'admin' || org.role === 'staff';
 
   const load = useCallback(async () => {
-    const { data: itemRows } = await supabase.from('items').select('id, name, category_id');
-    setEveryItem(itemRows ?? []);
+    const { data: itemRows } = await supabase.from('items').select('id, name, category_id, unit, piece_weight, piece_weight_unit');
+    setEveryItem((itemRows ?? []) as EveryItem[]);
     let start = rangeStart(range);
     let end: Date | null = null;
     if (range === 'custom') {
@@ -78,11 +80,19 @@ export function History() {
         if ((page ?? []).length < 1000) break;
       }
       setRows(all);
+      if (isStaff && org.capabilities.includes('value')) {
+        const v = await rpc<{ currency: string; total: number; lines: number }[]>('value_summary', {
+          org: org.organizationId,
+          since: start ? start.toISOString() : null,
+          until: end ? end.toISOString() : null,
+        });
+        setValues(v);
+      }
     } catch (e) {
       toast('Could not load the history. ' + friendlyError(e));
       setRows([]);
     }
-  }, [range, from, to, org.organizationId, toast]);
+  }, [range, from, to, org.organizationId, org.capabilities, isStaff, toast]);
 
   useEffect(() => {
     setRows(null);
@@ -111,6 +121,28 @@ export function History() {
     return [...map.values()].sort((a, b) => a.category.localeCompare(b.category));
   }, [rows, undone, everyItem, data.categories]);
 
+  // Total weight in pounds, for items whose weight is known: counted by weight, or in pieces with a
+  // known piece weight. Other items are left out rather than guessed.
+  const weights = useMemo(() => {
+    let inLb = 0;
+    let outLb = 0;
+    for (const t of rows ?? []) {
+      if (t.reverses_id || undone.has(t.id) || (t.kind !== 'receive' && t.kind !== 'give')) continue;
+      for (const l of t.transaction_lines) {
+        if (l.quantity === null || !l.unit) continue;
+        const item = everyItem.find((i) => i.id === l.item_id);
+        let lb: number | null = null;
+        if (isWeightUnit(l.unit)) lb = toPounds(l.quantity, l.unit);
+        else if (item?.piece_weight && item.piece_weight_unit && item.unit === l.unit && isWeightUnit(item.piece_weight_unit))
+          lb = toPounds(l.quantity * item.piece_weight, item.piece_weight_unit);
+        if (lb === null) continue;
+        if (t.kind === 'receive') inLb += lb;
+        else outLb += lb;
+      }
+    }
+    return { inLb: Math.round(inLb), outLb: Math.round(outLb) };
+  }, [rows, undone, everyItem]);
+
   const counts = useMemo(() => {
     const live = (rows ?? []).filter((t) => !t.reverses_id && !undone.has(t.id));
     return {
@@ -132,6 +164,7 @@ export function History() {
   const periodText = range === 'custom' ? `${from || 'the start'} to ${to || 'today'}` : rangeLabels[range].toLowerCase();
   const summaryText =
     `${org.organizationName}, ${periodText}\n` +
+    (weights.inLb > 0 || weights.outLb > 0 ? `About ${fmtQty(weights.inLb)} lb received and ${fmtQty(weights.outLb)} lb given out (items with a known weight)\n` : '') +
     totals.map((r) => `${r.category}: ${fmtQty(r.inQty)} ${r.unit} received, ${fmtQty(r.outQty)} ${r.unit} given out`).join('\n');
 
   return (
@@ -181,6 +214,18 @@ export function History() {
                 {counts.donations} {counts.donations === 1 ? 'donation' : 'donations'} and {counts.giveOuts}{' '}
                 {counts.giveOuts === 1 ? 'give-out' : 'give-outs'}. Different units are listed separately, never added together.
               </p>
+              {(weights.inLb > 0 || weights.outLb > 0) && (
+                <p style={{ margin: '4px 0' }}>
+                  <b>About {fmtQty(weights.inLb)} lb</b> received and <b>{fmtQty(weights.outLb)} lb</b> given out
+                  <small style={{ display: 'block', color: 'var(--mute)' }}>Counts items whose weight is known, in pounds</small>
+                </p>
+              )}
+              {values.length > 0 && (
+                <p style={{ margin: '4px 0' }}>
+                  <b>Estimated value received: {values.map((v) => `$${Math.round(v.total).toLocaleString()} ${v.currency}`).join(', ')}</b>
+                  <small style={{ display: 'block', color: 'var(--mute)' }}>Staff estimates, shown to staff only. Not a tax receipt</small>
+                </p>
+              )}
               <table className="plain">
                 <caption className="sr-only">Received and given out by category</caption>
                 <thead>
@@ -267,4 +312,21 @@ export function History() {
       </div>
     </>
   );
+}
+
+interface EveryItem {
+  id: string;
+  name: string;
+  category_id: string;
+  unit: string;
+  piece_weight: number | null;
+  piece_weight_unit: string | null;
+}
+
+function toPounds(qty: number, unit: string): number {
+  const u = unit.trim().toLowerCase().replace(/\.$/, '');
+  if (/^(kg|kgs|kilo|kilos|kilogram|kilograms)$/.test(u)) return qty * 2.20462;
+  if (/^(g|gram|grams)$/.test(u)) return qty / 453.592;
+  if (/^(oz|ounce|ounces)$/.test(u)) return qty / 16;
+  return qty;
 }

@@ -15,6 +15,8 @@ export interface Category {
   default_mode: Mode;
   default_unit: string | null;
   recheck_days: number | null;
+  // The details this category cares about, such as brand, size or type
+  attribute_names: string[];
 }
 
 export interface Item {

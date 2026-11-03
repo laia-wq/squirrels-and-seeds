@@ -1,7 +1,7 @@
 import { supabase } from './supabase';
 
 export type Role = 'admin' | 'staff' | 'volunteer' | 'station';
-export type Capability = 'stock' | 'giveout' | 'needs' | 'drives' | 'supporters' | 'value' | 'kits';
+export type Capability = 'stock' | 'giveout' | 'needs' | 'drives' | 'supporters' | 'value' | 'kits' | 'maps';
 
 export interface OrgContext {
   organizationId: string;

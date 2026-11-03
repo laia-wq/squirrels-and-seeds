@@ -3,7 +3,7 @@ import { supabase } from '../lib/supabase';
 import { ago, fmtQty, hasManyPlaces, itemMode, levelLabels, singular, useStock, variantText, weightNote, weightUnits, isWeightUnit } from '../lib/stock';
 import { friendlyError, rpc } from '../lib/post';
 import type { Item, Level, Location, Txn } from '../lib/types';
-import { AddCategory, AddLocation } from '../components/Catalog';
+import { AddCategory, AddLocation, AttributeFields, cleanAttributes } from '../components/Catalog';
 import { Drawer, LevelPill, Modal, Pill, StockPill, useToast } from '../components/ui';
 import { MapView, useMapImage } from '../components/MapView';
 
@@ -283,6 +283,8 @@ export function ItemDrawer({ itemId, onClose }: { itemId: string; onClose: () =>
         {` · counted in ${item.unit}`}
       </p>
 
+      {canEditCatalog && <DetailsEditor item={item} />}
+
       <>
         <h3>How full is it?</h3>
         <p className="sub" style={{ marginTop: 4 }}>
@@ -518,6 +520,34 @@ function MinimumEditor({ item, onSaved }: { item: Item; onSaved: () => void }) {
       {value !== (item.minimum === null ? '' : String(item.minimum)) && (
         <button className="btn alt sm" style={{ marginTop: 10 }} disabled={!valid} onClick={() => void save()}>
           Save goal
+        </button>
+      )}
+    </>
+  );
+}
+
+// Brand, size, type and the like, for the category this item belongs to
+function DetailsEditor({ item }: { item: Item }) {
+  const { data, refresh } = useStock();
+  const toast = useToast();
+  const cat = data.categories.find((c) => c.id === item.category_id);
+  const [values, setValues] = useState<Record<string, string>>(item.attributes ?? {});
+  const changed = JSON.stringify(cleanAttributes(values)) !== JSON.stringify(cleanAttributes(item.attributes ?? {}));
+
+  async function save() {
+    const { error } = await supabase.from('items').update({ attributes: cleanAttributes(values) }).eq('id', item.id);
+    if (error) return toast('Could not save. ' + error.message);
+    await refresh();
+    toast('Details saved');
+  }
+
+  return (
+    <>
+      <h3 style={{ marginTop: 6 }}>Details</h3>
+      <AttributeFields names={cat?.attribute_names ?? []} values={values} onChange={setValues} idPrefix="dd" />
+      {changed && (
+        <button className="btn alt sm" style={{ marginTop: 10 }} onClick={() => void save()}>
+          Save details
         </button>
       )}
     </>

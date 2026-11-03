@@ -52,6 +52,16 @@ export function Settings() {
   );
 }
 
+const capabilityLabels: Record<string, string> = {
+  stock: 'Supplies: receiving and keeping track',
+  giveout: 'Giving supplies out',
+  needs: 'Needs: what would help most',
+  drives: 'Drives: promises, drop-off points and progress',
+  supporters: 'Supporters: who helped before, contact details and reminders',
+  value: 'Value: estimated worth of donations',
+  maps: 'Map: where things are kept',
+};
+
 function OrgSettings() {
   const { org, refresh, reloadOrg } = useStock();
   const toast = useToast();
@@ -93,21 +103,24 @@ function OrgSettings() {
       <h2>Your organization</h2>
       <fieldset style={{ border: 0, padding: 0, margin: '8px 0 0' }}>
         <legend style={{ fontWeight: 600, fontSize: 13 }}>What is switched on</legend>
-        {(['stock', 'giveout', 'needs', 'drives', 'supporters'] as Capability[]).map((c) => (
+        {(['stock', 'giveout', 'needs', 'drives', 'supporters', 'value', 'maps'] as Capability[]).map((c) => (
           <label key={c} className="sw">
             <input type="checkbox" checked={caps.includes(c)} onChange={() => toggle(c)} />
-            {c === 'stock'
-              ? 'Supplies: receiving and keeping track'
-              : c === 'giveout'
-                ? 'Giving supplies out'
-                : c === 'needs'
-                  ? 'Needs: what would help most'
-                  : c === 'drives'
-                    ? 'Drives: promises, drop-off points and progress'
-                    : 'Supporters: who helped before, contact details and reminders'}
+            <span>
+              {capabilityLabels[c]}
+              {c === 'maps' && (
+                <small style={{ display: 'block', fontWeight: 500, color: 'var(--mute)' }}>
+                  A picture of your space with named areas. Want one made for you? Ask us about our personalized map service.
+                </small>
+              )}
+              {c === 'value' && (
+                <small style={{ display: 'block', fontWeight: 500, color: 'var(--mute)' }}>
+                  Estimates only, visible to staff and admins. Not a tax receipt.
+                </small>
+              )}
+            </span>
           </label>
-        ))}
-        <p className="sub">Switching something off only hides it. Nothing is deleted.</p>
+        ))}        <p className="sub">Switching something off only hides it. Nothing is deleted.</p>
       </fieldset>
       <label htmlFor="s-label">What do you call handing things out?</label>
       <input id="s-label" value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Give out" />
@@ -160,15 +173,28 @@ function Categories() {
   return (
     <div className="card">
       <h2>Categories</h2>
-      <p className="sub">How long a count stays trusted can be set per category. Leave it blank to use the organization’s default.</p>
+      <p className="sub">Each category can ask for its own details, like brand, size or type, and can have its own count age.</p>
       <ul>
         {data.categories.map((c) => (
-          <li key={c.id} className="line" style={{ gridTemplateColumns: '1fr 140px' }}>
+          <li key={c.id} className="line" style={{ gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1.4fr) 140px' }}>
             <div>
               <b>{c.name}</b>
               <small style={{ display: 'block', color: 'var(--mute)' }}>
                 {data.items.filter((i) => i.category_id === c.id).length} items
               </small>
+            </div>
+            <div>
+              <label htmlFor={`ca-${c.id}`}>Details to record</label>
+              <input
+                id={`ca-${c.id}`}
+                defaultValue={c.attribute_names.join(', ')}
+                placeholder="brand, size, type"
+                onBlur={(e) => {
+                  const names = [...new Set(e.target.value.split(',').map((s) => s.trim().toLowerCase()).filter(Boolean))];
+                  if (names.join() === c.attribute_names.join()) return;
+                  void update(c.id, { attribute_names: names });
+                }}
+              />
             </div>
             <div>
               <label htmlFor={`cr-${c.id}`}>Count is old after (days)</label>

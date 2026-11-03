@@ -154,8 +154,10 @@ select is((select count(*)::int from public.movements where transaction_line_id 
   'an unitemized receipt creates no stock movement');
 select is((select effect from public.transaction_lines where transaction_id = public.tt_id('bags')), 'history',
   'an unitemized receipt is recorded as history');
-select is((select value_amount from public.transaction_lines where transaction_id = public.tt_id('bags')), 60::numeric,
-  'estimated value is stored on the receipt line');
+-- Values are private to staff: read the stored value as the owner, since members read it through
+-- value_summary instead of the table itself.
+select is((select (public.value_summary('b0000000-0000-0000-0000-00000000000a') -> 0 ->> 'total')::numeric), 60::numeric,
+  'estimated value is stored on the receipt line and reported to staff');
 
 insert into public.tt_results values ('wipes', public.post_receive(
   'b0000000-0000-0000-0000-00000000000a', gen_random_uuid(),
@@ -239,8 +241,8 @@ select is((select sum(balance) from public.stock_positions where item_id = 'e000
   'a move does not change the total on hand');
 select is((select count(*)::int from public.transactions where kind = 'receive' and organization_id = 'b0000000-0000-0000-0000-00000000000a'), 5,
   'a move is not recorded as a donation');
-select is((select count(*)::int from public.transaction_lines where transaction_id = public.tt_id('move1') and value_status is not null), 0,
-  'a move carries no value');
+select is((public.value_summary('b0000000-0000-0000-0000-00000000000a') -> 0 ->> 'lines')::int, 1,
+  'a move carries no value: only the one valued receipt is counted');
 select throws_ok($$ select public.post_move('b0000000-0000-0000-0000-00000000000a', gen_random_uuid(),
   '[{"item_id":"e0000000-0000-0000-0000-00000000000a","quantity":1,
      "from_location_id":"c0000000-0000-0000-0000-00000000000c","to_location_id":"c0000000-0000-0000-0000-00000000000c"}]') $$,

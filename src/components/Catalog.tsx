@@ -106,7 +106,7 @@ export function NewItemForm(props: { initialName: string; onCreated: (item: Item
   const [name, setName] = useState(props.initialName);
   const [categoryId, setCategoryId] = useState(data.categories[0]?.id ?? '');
   const [unit, setUnit] = useState(data.categories[0]?.default_unit ?? '');
-  const [variant, setVariant] = useState('');
+  const [attrs, setAttrs] = useState<Record<string, string>>({});
   const [minimum, setMinimum] = useState('');
   const [pieceWeight, setPieceWeight] = useState('');
   const [pieceUnit, setPieceUnit] = useState('lb');
@@ -142,7 +142,10 @@ export function NewItemForm(props: { initialName: string; onCreated: (item: Item
     e.preventDefault();
     setBusy(true);
     const min = minimum.trim() === '' ? null : Number(minimum);
-    if (byWeight && !weightOk) return toast('Say how much one piece weighs.');
+    if (byWeight && !weightOk) {
+      setBusy(false);
+      return toast('Say how much one piece weighs.');
+    }
     const { data: created, error } = await supabase
       .from('items')
       .insert({
@@ -150,7 +153,7 @@ export function NewItemForm(props: { initialName: string; onCreated: (item: Item
         category_id: categoryId,
         name: name.trim(),
         unit: unit.trim(),
-        attributes: variant.trim() ? { variant: variant.trim() } : {},
+        attributes: cleanAttributes(attrs),
         minimum: min !== null && Number.isFinite(min) && min >= 0 ? min : null,
         piece_weight: pieceWeight.trim() === '' ? null : Number(pieceWeight.replace(',', '.')),
         piece_weight_unit: pieceWeight.trim() === '' ? null : byWeight ? unit.trim() : pieceUnit,
@@ -168,8 +171,6 @@ export function NewItemForm(props: { initialName: string; onCreated: (item: Item
       <h2>Add a new item</h2>
       <label htmlFor="ni-name">Name</label>
       <input id="ni-name" required value={name} onChange={(e) => setName(e.target.value)} />
-      <label htmlFor="ni-variant">Brand, size or type (optional)</label>
-      <input id="ni-variant" value={variant} onChange={(e) => setVariant(e.target.value)} placeholder="Size 3" />
       <label htmlFor="ni-cat">Category</label>
       <select
         id="ni-cat"
@@ -185,6 +186,7 @@ export function NewItemForm(props: { initialName: string; onCreated: (item: Item
           </option>
         ))}
       </select>
+      <AttributeFields names={data.categories.find((c) => c.id === categoryId)?.attribute_names ?? []} values={attrs} onChange={setAttrs} idPrefix="ni" />
       <label htmlFor="ni-unit">Counted in (unit)</label>
       <input id="ni-unit" required list="unit-presets" value={unit} onChange={(e) => setUnit(e.target.value)} placeholder="packages, lb, kg…" />
       <datalist id="unit-presets">
@@ -230,5 +232,41 @@ export function NewItemForm(props: { initialName: string; onCreated: (item: Item
         </button>
       </div>
     </form>
+  );
+}
+
+const prettyName = (n: string) => (n === 'variant' ? 'Details' : n.charAt(0).toUpperCase() + n.slice(1));
+
+// Drops empty values so only what was filled in is stored
+export function cleanAttributes(values: Record<string, string>): Record<string, string> {
+  return Object.fromEntries(Object.entries(values).map(([k, v]) => [k, v.trim()]).filter(([, v]) => v !== ''));
+}
+
+// Brand, size, type and so on: whatever details this category cares about. A category with none
+// listed gets a single free-text field, so any organization can add a detail without setup.
+export function AttributeFields(props: {
+  names: string[];
+  values: Record<string, string>;
+  onChange: (values: Record<string, string>) => void;
+  idPrefix: string;
+}) {
+  const names = props.names.length > 0 ? props.names : ['variant'];
+  // Keep any detail already on the item even if the category no longer lists it
+  const extra = Object.keys(props.values).filter((k) => !names.includes(k));
+  const all = [...names, ...extra];
+  return (
+    <div className="bagrow" style={{ marginTop: 4 }}>
+      {all.map((n) => (
+        <div key={n}>
+          <label htmlFor={`${props.idPrefix}-attr-${n}`}>{n === 'variant' ? 'Brand, size or type (optional)' : `${prettyName(n)} (optional)`}</label>
+          <input
+            id={`${props.idPrefix}-attr-${n}`}
+            value={props.values[n] ?? ''}
+            placeholder={n === 'size' ? 'Size 3' : n === 'brand' ? 'Pampers' : ''}
+            onChange={(e) => props.onChange({ ...props.values, [n]: e.target.value })}
+          />
+        </div>
+      ))}
+    </div>
   );
 }
