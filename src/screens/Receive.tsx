@@ -35,7 +35,17 @@ interface Line {
   categoryId: string;
   ownDonor: boolean;
   donorId: string;
+  // Name, email and phone typed for this line's own donor, saved when the donation is
+  donorDraft: DonorDraft;
 }
+
+interface DonorDraft {
+  name: string;
+  email: string;
+  phone: string;
+}
+const noDraft: DonorDraft = { name: '', email: '', phone: '' };
+const hasDraft = (d: DonorDraft) => d.name.trim() !== '' || d.email.trim() !== '' || d.phone.trim() !== '';
 
 export function Receive() {
   const { org, data, refresh, go, params, canEditCatalog } = useStock();
@@ -45,6 +55,9 @@ export function Receive() {
   const hasDrives = org.capabilities.includes('drives');
   const hasStock = org.capabilities.includes('stock');
   const [donorId, setDonorId] = useState('');
+  const [donorDraft, setDonorDraft] = useState<DonorDraft>(noDraft);
+  // Changes after each saved donation, so the donor box starts empty again
+  const [round, setRound] = useState(0);
   const [driveId, setDriveId] = useState(params.driveId ?? '');
   const [pledgeId, setPledgeId] = useState('');
   const [completes, setCompletes] = useState(false);
@@ -109,6 +122,7 @@ export function Receive() {
         categoryId: '',
         ownDonor: false,
         donorId: '',
+        donorDraft: noDraft,
       },
     ]);
     if (qty === '') window.setTimeout(() => qtyRefs.current[key]?.focus(), 30);
@@ -143,6 +157,7 @@ export function Receive() {
           categoryId: bagCat,
           ownDonor: false,
           donorId: '',
+          donorDraft: noDraft,
         },
       ]);
       setBagText('');
@@ -212,15 +227,34 @@ export function Receive() {
   async function save() {
     setBusy(true);
     setError('');
-    // Group the lines by who gave them.
-    const groups = new Map<string, Line[]>();
-    for (const l of lines) {
-      const who = l.ownDonor ? l.donorId : donorId;
-      groups.set(who, [...(groups.get(who) ?? []), l]);
-    }
     const saved: PostResult[] = [];
     const savedKeys = new Set<string>();
+    const groups = new Map<string, Line[]>();
     try {
+      // Anyone with a name, email or phone typed in is saved as a donor, with no extra button. Typing
+      // nothing saves nothing, and the donation is anonymous.
+      const createDonor = async (d: DonorDraft) =>
+        (
+          await rpc<{ party_id: string }>('save_donor', {
+            org: org.organizationId,
+            donor_name: d.name.trim() || null,
+            donor_email: d.email.trim() || null,
+            donor_phone: d.phone.trim() || null,
+            party_kind: 'donor',
+          })
+        ).party_id;
+      let mainId = donorId;
+      let mainName = donorName(donorId) ?? '';
+      if (!mainId && hasDraft(donorDraft)) {
+        mainId = await createDonor(donorDraft);
+        mainName = donorDraft.name.trim();
+      }
+      // Group the lines by who gave them.
+      for (const l of lines) {
+        let who = l.ownDonor ? l.donorId : mainId;
+        if (l.ownDonor && !who && hasDraft(l.donorDraft)) who = await createDonor(l.donorDraft);
+        groups.set(who, [...(groups.get(who) ?? []), l]);
+      }
       // Remember what one piece weighs (an average when more of it arrives at a different weight),
       // and any item details typed on the line, so the next donation is already filled in.
       if (canEditCatalog) {
@@ -284,8 +318,8 @@ export function Receive() {
       if (lastItem) setLastLocation(lastItem.locationId);
       setSaved({
         driveId: driveId || null,
-        donor: donorName(donorId) ?? '',
-        partyId: donorId,
+        donor: mainName,
+        partyId: mainId,
         gifts: lines.map((l) => ({
           name: l.kind === 'item' ? (itemById(l.itemId)?.name ?? 'items') : l.description,
           qty: l.unknown ? null : parseQty(l.qty),
@@ -293,6 +327,8 @@ export function Receive() {
         })),
       });      setLines([]);
       setDonorId('');
+      setDonorDraft(noDraft);
+      setRound((r) => r + 1);
       setPledgeId('');
       setCompletes(false);
       await refresh();
@@ -606,6 +642,8 @@ export function Receive() {
                               label="Donor for this line"
                               value={l.donorId}
                               onChange={(id) => patch(l.key, { donorId: id })}
+                              autoSave
+                              onDraft={(d) => patch(l.key, { donorDraft: d })}
                               optional
                               help="Type a name, or leave blank for anonymous"
                             />
@@ -631,7 +669,20 @@ export function Receive() {
 
         <div className="card sticky">
           <h2>Where it came from</h2>
-          <PartyPicker label="Donor" value={donorId} onChange={setDonorId} optional help="Type a name, or leave blank for anonymous" autoOpenContact={lines.length > 0} />
+          <PartyPicker
+            key={round}
+            label="Donor"
+            value={donorId}
+            onChange={setDonorId}
+            optional
+            help="Type a name, or leave blank for anonymous"
+            autoOpenContact={lines.length > 0}
+            autoSave
+            onDraft={setDonorDraft}
+          />
+          <p className="sub" style={{ marginTop: 6 }}>
+            Anything you type here is saved with the donation. Leave it blank to keep the gift anonymous
+          </p>
           <p className="sub" style={{ marginBottom: 0 }}>
             This applies to every line unless you pick someone else on that line
           </p>

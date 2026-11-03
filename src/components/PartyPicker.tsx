@@ -18,6 +18,10 @@ export function PartyPicker(props: {
   noContact?: boolean;
   // Opens the email and phone fields on its own, for example once something has been added to a donation
   autoOpenContact?: boolean;
+  // The screen saves the donor itself: anything typed here (a name, an email or a phone) is saved with
+  // the donation, and typing nothing saves nothing. The screen reads what was typed through onDraft.
+  autoSave?: boolean;
+  onDraft?: (draft: { name: string; email: string; phone: string }) => void;
 }) {
   const { org, data, refresh } = useStock();
   const toast = useToast();
@@ -31,6 +35,10 @@ export function PartyPicker(props: {
   useEffect(() => {
     if (props.autoOpenContact) setContact(true);
   }, [props.autoOpenContact]);
+  useEffect(() => {
+    props.onDraft?.({ name: q, email, phone });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [q, email, phone]);
 
   const matches = useMemo(() => {
     const s = q.trim().toLowerCase();
@@ -111,7 +119,7 @@ export function PartyPicker(props: {
               </button>
             </li>
           ))}
-          {!exact && !contact && (
+          {!exact && !contact && !props.autoSave && (
             <li>
               <button type="button" className="row click" disabled={busy} onClick={() => void create()}>
                 <span className="grow">
@@ -138,9 +146,11 @@ export function PartyPicker(props: {
               <p className="sub" style={{ margin: '6px 0' }}>
                 Only staff can see contact details. Use them only for thanking and following up, as the donor expects.
               </p>
-              <button type="button" className="btn alt sm" disabled={busy || !hasDetails} onClick={() => void create()}>
-                Save this donor
-              </button>
+              {!props.autoSave && (
+                <button type="button" className="btn alt sm" disabled={busy || !hasDetails} onClick={() => void create()}>
+                  Save this donor
+                </button>
+              )}
             </div>
           )}
         </>
