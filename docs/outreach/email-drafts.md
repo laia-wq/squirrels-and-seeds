@@ -12,7 +12,7 @@ Because multi-site lookup was the feature your team liked most, you can now see 
 To get you set up, could you send me:
 1. The email addresses of the people who will use it first
 2. The names of your three sites
-3. A few times this week or next for a 20-minute call
+3. Which of these times works for a 20-minute call (Eastern Time): Mon Nov 9 between 3:00 and 5:00 PM, or Sun Nov 8 any time. Or suggest another time
 
 I'll create your categories before you log in, so it's ready when you are.
 
@@ -35,7 +35,7 @@ You asked about diapers and formula, so those now record brand and size (and typ
 If you're still happy to try it, could you send me:
 1. The emails of the volunteers who'd use it
 2. The diaper brands and sizes you carry most
-3. A time for a short call this week or next
+3. A time for a short call. I am free Tue Nov 10 11:30 AM to 1:00 PM, or Sat Nov 14 10:00 AM to 1:00 PM (Eastern), or suggest another
 
 I'll set up your categories ahead of time.
 
@@ -55,7 +55,7 @@ Thank you for your time and your thoughtful answers. I took your list seriously,
 
 It now has low-stock flags with a number you set for each item, an optional estimated value for donations (visible only to staff), and brand and size for diapers. After each donation you can print a short receipt with a tear-off thank-you slip, or copy a thank-you message. Staff can enter everything from a phone or tablet.
 
-Would you like to try it? If so, could you send me the emails of the staff who would use it, and a time for a 20-minute call? I'll set up your categories beforehand.
+Would you like to try it? If so, could you send me the emails of the staff who would use it, and a time for a 20-minute call? I am free Thu Nov 12 11:30 AM to 1:00 PM, or Fri Nov 13 11:30 AM to 12:30 PM (Eastern). I will set up your categories beforehand.
 
 Thanks,
 Laia
