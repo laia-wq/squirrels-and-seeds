@@ -1,5 +1,6 @@
 import { FormEvent, useState } from 'react';
 import { createOrganization } from '../lib/org';
+import { supabase } from '../lib/supabase';
 import { rpc, friendlyError } from '../lib/post';
 import { capabilitiesFor, goals, homeCardsFor, templates } from '../lib/presets';
 import { en } from '../i18n/en';
@@ -156,6 +157,12 @@ export function Onboarding({ onCreated }: { onCreated: () => void }) {
             {error}
           </p>
         )}
+        <p className="sub" style={{ marginTop: 16 }}>
+          Signed in with the wrong address?{' '}
+          <button type="button" className="linkbtn" onClick={() => void supabase.auth.signOut()}>
+            Sign out
+          </button>
+        </p>
       </form>
     </main>
   );
