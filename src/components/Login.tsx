@@ -97,7 +97,7 @@ export function Login({ onStation }: { onStation: () => void }) {
               {en.login.sent}
             </p>
             <form onSubmit={checkCode}>
-              <label htmlFor="code">Or type the code from the email</label>
+              <label htmlFor="code">Code from the email</label>
               <input id="code" inputMode="numeric" autoComplete="one-time-code" maxLength={10} value={code} onChange={(e) => setCode(e.target.value)} />
               <button className="btn alt" style={{ width: '100%', marginTop: 12 }} disabled={checking || code.trim().length < 6}>
                 Sign in with the code

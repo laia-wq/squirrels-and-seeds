@@ -15,10 +15,10 @@ export const en = {
   },
   login: {
     title: 'Welcome back',
-    lead: 'Enter your email and we will send you a sign-in link. No password needed.',
+    lead: 'Enter your email and we will email you a code to sign in. No password needed.',
     email: 'Email address',
     send: 'Send sign-in link',
-    sent: 'Check your email for the sign-in link.',
+    sent: 'Check your email for the code, then type it below.',
   },
   onboarding: {
     title: 'Set up your organization',
