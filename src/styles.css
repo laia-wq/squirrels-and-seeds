@@ -90,7 +90,10 @@ aside {
   display: flex; flex-direction: column; gap: 6px;
   /* On a short window the menu scrolls, so Sign out is always reachable */
   overflow-y: auto; overscroll-behavior: contain;
+  /* Hide the scroll bar but keep scrolling with the wheel, touch or keyboard */
+  scrollbar-width: none; -ms-overflow-style: none;
 }
+aside::-webkit-scrollbar { display: none; }
 aside .pouch { flex: none; }
 .brand {
   display: flex; gap: 10px; align-items: center; padding: 4px 10px 22px;
