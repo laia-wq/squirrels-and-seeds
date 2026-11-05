@@ -1,4 +1,4 @@
-import { FormEvent, useState } from 'react';
+import { FormEvent, useEffect, useState } from 'react';
 import { supabase, isConfigured } from '../lib/supabase';
 import { en } from '../i18n/en';
 import { Logo } from './Logo';
@@ -7,6 +7,33 @@ export function Login({ onStation }: { onStation: () => void }) {
   const [email, setEmail] = useState('');
   const [status, setStatus] = useState<'idle' | 'sending' | 'sent' | 'error'>('idle');
   const [message, setMessage] = useState('');
+  const [code, setCode] = useState('');
+  const [checking, setChecking] = useState(false);
+
+  // Some email systems (universities, companies) open links automatically to scan them, which uses
+  // up the one-time link. When that happens Supabase sends the person back here with an error, so say
+  // what happened and offer the code from the same email instead.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+    if (params.get('error_code') || params.get('error')) {
+      setStatus('error');
+      setMessage(
+        'That sign-in link was already used or has expired. Some email systems open links automatically, which uses them up. Request a new link, then type the 6-digit code from the email instead.',
+      );
+      window.history.replaceState(null, '', window.location.pathname);
+    }
+  }, []);
+
+  async function checkCode(e: FormEvent) {
+    e.preventDefault();
+    setChecking(true);
+    const { error } = await supabase.auth.verifyOtp({ email, token: code.trim(), type: 'email' });
+    setChecking(false);
+    if (error) {
+      setStatus('error');
+      setMessage('That code did not work. Check the newest email, or request a new one.');
+    }
+  }
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -55,9 +82,18 @@ export function Login({ onStation }: { onStation: () => void }) {
           </button>
         </p>
         {status === 'sent' && (
-          <p className="notice" role="status">
-            {en.login.sent}
-          </p>
+          <>
+            <p className="notice" role="status">
+              {en.login.sent}
+            </p>
+            <form onSubmit={checkCode}>
+              <label htmlFor="code">Or type the 6-digit code from the email</label>
+              <input id="code" inputMode="numeric" autoComplete="one-time-code" maxLength={8} value={code} onChange={(e) => setCode(e.target.value)} />
+              <button className="btn alt" style={{ width: '100%', marginTop: 12 }} disabled={checking || code.trim().length < 6}>
+                Sign in with the code
+              </button>
+            </form>
+          </>
         )}
         {status === 'error' && (
           <p className="notice error" role="alert">
