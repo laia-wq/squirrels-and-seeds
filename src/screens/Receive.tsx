@@ -371,7 +371,6 @@ export function Receive() {
       <div className="head">
         <div>
           <h1>Receive a donation</h1>
-          <p className="sub">Add what came in, line by line</p>
         </div>
       </div>
 
@@ -680,12 +679,6 @@ export function Receive() {
             autoSave
             onDraft={setDonorDraft}
           />
-          <p className="sub" style={{ marginTop: 6 }}>
-            Anything you type here is saved with the donation. Leave it blank to keep the gift anonymous
-          </p>
-          <p className="sub" style={{ marginBottom: 0 }}>
-            This applies to every line unless you pick someone else on that line
-          </p>
           {hasDrives && openDrives.length > 0 && (
             <>
               <label htmlFor="r-drive">Part of a drive?</label>

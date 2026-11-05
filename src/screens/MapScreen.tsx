@@ -85,7 +85,6 @@ export function MapScreen() {
       <div className="head">
         <div>
           <h1>Map</h1>
-          <p className="sub">Where things are kept</p>
         </div>
         {canEditCatalog && image && (
           <button className="btn alt" aria-pressed={drawing} onClick={() => setDrawing((d) => !d)}>

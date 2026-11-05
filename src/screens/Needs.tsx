@@ -39,7 +39,6 @@ export function Needs() {
       <div className="head">
         <div>
           <h1>Needs</h1>
-          <p className="sub">What would help most</p>
         </div>
         {canEditCatalog && (
           <button className="btn" onClick={() => setAdding((a) => !a)} aria-expanded={adding}>

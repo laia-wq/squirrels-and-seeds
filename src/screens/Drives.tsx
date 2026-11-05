@@ -48,7 +48,6 @@ export function Drives() {
       <div className="head">
         <div>
           <h1>Drives</h1>
-          <p className="sub">Plan a drive, record promises, and see how much has really come in</p>
         </div>
         {canEditCatalog && (
           <button className="btn" aria-expanded={adding} onClick={() => setAdding((a) => !a)}>

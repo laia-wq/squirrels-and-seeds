@@ -68,7 +68,6 @@ export function Home() {
             <span>{org.organizationName}</span>
           </div>
           <h1>{en.home.greeting(org.displayName ?? '')}</h1>
-          <p className="sub">{en.home.lead}</p>
         </div>
       </div>
 

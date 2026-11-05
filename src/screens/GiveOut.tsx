@@ -129,7 +129,6 @@ export function GiveOut() {
       <div className="head">
         <div>
           <h1>{giveLabel}</h1>
-          <p className="sub">Tap to add. Tap again for more. Nothing changes until you finish.</p>
         </div>
       </div>
       <div className="co">

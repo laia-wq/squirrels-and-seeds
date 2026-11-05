@@ -49,7 +49,6 @@ export function Inventory() {
       <div className="head">
         <div>
           <h1>Inventory</h1>
-          <p className="sub">Tap an item for details</p>
         </div>
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
           {hasExact && (
@@ -287,9 +286,6 @@ export function ItemDrawer({ itemId, onClose }: { itemId: string; onClose: () =>
 
       <>
         <h3>How full is it?</h3>
-        <p className="sub" style={{ marginTop: 4 }}>
-          A quick look is enough. Kept separate from the count above, so it never changes a number
-        </p>
         {stockLocs.length === 0 && <p className="sub">Add a place first</p>}
         {stockLocs.map((l) => {
           const lv = data.levels.find((x) => x.item_id === itemId && x.location_id === l.id);
