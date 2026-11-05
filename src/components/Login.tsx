@@ -9,6 +9,7 @@ export function Login({ onStation }: { onStation: () => void }) {
   const [message, setMessage] = useState('');
   const [code, setCode] = useState('');
   const [checking, setChecking] = useState(false);
+  const [codeError, setCodeError] = useState('');
 
   // Some email systems (universities, companies) open links automatically to scan them, which uses
   // up the one-time link. When that happens Supabase sends the person back here with an error, so say
@@ -27,17 +28,26 @@ export function Login({ onStation }: { onStation: () => void }) {
   async function checkCode(e: FormEvent) {
     e.preventDefault();
     setChecking(true);
-    const { error } = await supabase.auth.verifyOtp({ email, token: code.trim(), type: 'email' });
-    setChecking(false);
-    if (error) {
-      setStatus('error');
-      setMessage('That code did not work. Check the newest email, or request a new one.');
+    setCodeError('');
+    const token = code.replace(/\s+/g, '');
+    // A brand-new address is confirmed as a sign-up, an existing one as a magic link; try each.
+    let lastMessage = '';
+    for (const type of ['email', 'signup', 'magiclink'] as const) {
+      const { error } = await supabase.auth.verifyOtp({ email: email.trim(), token, type });
+      if (!error) return; // signed in; the app takes over
+      lastMessage = error.message;
     }
+    setChecking(false);
+    setCodeError(
+      `That code did not work (${lastMessage}). Use the newest email only, and type all of the digits. Each time you press Send, older codes stop working.`,
+    );
   }
 
   async function submit(e: FormEvent) {
     e.preventDefault();
     setStatus('sending');
+    setCodeError('');
+    setCode('');
     const { error } = await supabase.auth.signInWithOtp({
       email,
       options: { emailRedirectTo: window.location.origin },
@@ -92,6 +102,11 @@ export function Login({ onStation }: { onStation: () => void }) {
               <button className="btn alt" style={{ width: '100%', marginTop: 12 }} disabled={checking || code.trim().length < 6}>
                 Sign in with the code
               </button>
+              {codeError && (
+                <p className="notice error" role="alert">
+                  {codeError}
+                </p>
+              )}
             </form>
           </>
         )}
