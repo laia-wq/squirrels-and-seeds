@@ -28,6 +28,7 @@ export function FeedbackButton(props: { org: OrgContext; page: string; className
 function FeedbackForm({ org, page, onClose }: { org: OrgContext; page: string; onClose: () => void }) {
   const toast = useToast();
   const [kind, setKind] = useState<Kind>('idea');
+  const [audience, setAudience] = useState<'organization' | 'builder'>('organization');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -36,7 +37,7 @@ function FeedbackForm({ org, page, onClose }: { org: OrgContext; page: string; o
     setBusy(true);
     const { error } = await supabase
       .from('feedback')
-      .insert({ organization_id: org.organizationId, kind, message: message.trim(), page, role: org.role });
+      .insert({ organization_id: org.organizationId, kind, audience, message: message.trim(), page, role: org.role });
     setBusy(false);
     if (error) return toast('Could not send it. ' + error.message);
     toast('Thank you, that was sent');
@@ -47,6 +48,23 @@ function FeedbackForm({ org, page, onClose }: { org: OrgContext; page: string; o
     <Modal title="Send feedback" onClose={onClose}>
       <form onSubmit={send}>
         <fieldset style={{ border: 0, padding: 0, margin: 0 }}>
+          <legend>Who is this for?</legend>
+          <label className="sw">
+            <input type="radio" name="fb-audience" checked={audience === 'organization'} onChange={() => setAudience('organization')} />
+            <span>
+              My organization
+              <small style={{ display: 'block', fontWeight: 500, color: 'var(--mute)' }}>Your admins will read it</small>
+            </span>
+          </label>
+          <label className="sw">
+            <input type="radio" name="fb-audience" checked={audience === 'builder'} onChange={() => setAudience('builder')} />
+            <span>
+              The app's builder
+              <small style={{ display: 'block', fontWeight: 500, color: 'var(--mute)' }}>Your admins will not see it</small>
+            </span>
+          </label>
+        </fieldset>
+        <fieldset style={{ border: 0, padding: 0, margin: '12px 0 0' }}>
           <legend className="sr-only">What kind of feedback</legend>
           {kinds.map((k) => (
             <label key={k.id} className="sw">
@@ -96,6 +114,7 @@ export function FeedbackInbox() {
     const { data } = await supabase
       .from('feedback')
       .select('id,kind,message,page,role,status,created_at')
+      .eq('audience', 'organization')
       .order('created_at', { ascending: false })
       .limit(200);
     setRows((data ?? []) as FeedbackRow[]);
