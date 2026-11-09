@@ -101,7 +101,7 @@ export function Team() {
   }
 
   const message = (email: string, role: string) =>
-    `You have been invited to ${org.organizationName} on Squirrels & Seeds as ${role}. Open ${window.location.origin} and sign in with ${email}. You will get a sign-in link by email, so no password is needed.`;
+    `You have been invited to ${org.organizationName} on Squirrels & Seeds as ${role}. Open ${window.location.origin} and sign in with ${email}. You will get a sign-in code by email, so no password is needed.`;
 
   return (
     <>

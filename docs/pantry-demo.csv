@@ -1,0 +1,15 @@
+category,name,variant,unit,minimum,location,quantity
+Food,Canned beans,,cans,40,Main pantry,180
+Food,Canned tomatoes,,cans,40,Main pantry,22
+Food,Pasta,,packages,30,Main pantry,95
+Food,Rice,,lb,50,Main pantry,140
+Food,Peanut butter,,jars,20,Main pantry,12
+Food,Cereal,,boxes,25,Main pantry,64
+Food,Canned soup,,cans,40,Main pantry,210
+Food,Oatmeal,,boxes,15,Main pantry,8
+Hygiene supplies,Toothpaste,,tubes,20,Main pantry,48
+Hygiene supplies,Shampoo,,bottles,15,Main pantry,30
+Hygiene supplies,Soap,,bars,30,Main pantry,5
+Clothing,Winter coats,,pieces,10,Main pantry,16
+Clothing,Mittens and hats,,pieces,20,Main pantry,35
+Clothing,Boots,,pairs,8,Main pantry,3
