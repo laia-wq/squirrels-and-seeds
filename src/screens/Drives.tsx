@@ -30,18 +30,38 @@ interface ReceivedLine {
   unit: string | null;
 }
 
+const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+// The month a drive starts in, 0 to 11, or null when it has no date yet
+const monthOf = (d: Drive) => (d.starts_on ? Number(d.starts_on.slice(5, 7)) - 1 : null);
+
 export function Drives() {
   const { data, params, canEditCatalog } = useStock();
   const [selected, setSelected] = useState<string | null>(params.driveId ?? null);
   const [adding, setAdding] = useState(false);
+  const [month, setMonth] = useState<number | null>(null);
 
   if (selected && data.drives.some((d) => d.id === selected)) {
     return <DriveDetail driveId={selected} onBack={() => setSelected(null)} onOpen={setSelected} />;
   }
 
-  const current = data.drives.filter((d) => d.status !== 'closed');
-  const past = data.drives.filter((d) => d.status === 'closed');
+  const inMonth = (d: Drive) => month === null || monthOf(d) === month;
+  const current = data.drives.filter((d) => d.status !== 'closed').filter(inMonth);
+  const past = data.drives.filter((d) => d.status === 'closed').filter(inMonth);
   const organizer = (d: Drive) => data.parties.find((p) => p.id === d.organizer_id)?.name;
+
+  // Months that have at least one drive, so "how many drives in April" is one tap
+  const usedMonths = [...new Set(data.drives.map(monthOf).filter((m): m is number => m !== null))].sort((a, b) => a - b);
+
+  // Who runs drives for us, how often, and when they usually do
+  const regulars = data.parties
+    .map((p) => {
+      const mine = data.drives.filter((d) => d.organizer_id === p.id);
+      const months = [...new Set(mine.map(monthOf).filter((m): m is number => m !== null))].sort((a, b) => a - b);
+      const last = mine.map((d) => d.starts_on).filter((s): s is string => !!s).sort().pop() ?? null;
+      return { party: p, count: mine.length, months, last };
+    })
+    .filter((r) => r.count > 0)
+    .sort((a, b) => b.count - a.count || a.party.name.localeCompare(b.party.name));
 
   return (
     <>
@@ -58,9 +78,22 @@ export function Drives() {
 
       {adding && <NewDrive onDone={(id) => { setAdding(false); if (id) setSelected(id); }} />}
 
+      {usedMonths.length > 1 && (
+        <div role="group" aria-label="Show drives from" className="chips" style={{ marginBottom: 16 }}>
+          <button type="button" className="chip" aria-pressed={month === null} onClick={() => setMonth(null)}>
+            All year
+          </button>
+          {usedMonths.map((m) => (
+            <button key={m} type="button" className="chip" aria-pressed={month === m} onClick={() => setMonth(month === m ? null : m)}>
+              {MONTH_NAMES[m]}
+            </button>
+          ))}
+        </div>
+      )}
+
       <div className="card" style={{ marginBottom: 16 }}>
         <h2>Coming up and open</h2>
-        {current.length === 0 && <p className="sub">No drives planned</p>}
+        {current.length === 0 && <p className="sub">{month === null ? 'No drives planned' : `No open drives starting in ${MONTH_NAMES[month]}`}</p>}
         <ul>
           {current.map((d) => (
             <li key={d.id}>
@@ -84,8 +117,15 @@ export function Drives() {
         </ul>
       </div>
 
+      {past.length === 0 && month !== null && (
+        <div className="card" style={{ marginBottom: 16 }}>
+          <h2>Finished</h2>
+          <p className="sub">No finished drives from {MONTH_NAMES[month]}</p>
+        </div>
+      )}
+
       {past.length > 0 && (
-        <div className="card">
+        <div className="card" style={{ marginBottom: 16 }}>
           <h2>Finished</h2>
           <ul>
             {past.map((d) => (
@@ -99,6 +139,29 @@ export function Drives() {
                     </small>
                   </span>
                 </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {regulars.length > 0 && (
+        <div className="card">
+          <h2>Who organizes drives</h2>
+          <p className="sub" style={{ marginTop: 4 }}>
+            A reminder of who to contact ahead of the busy months
+          </p>
+          <ul>
+            {regulars.map((r) => (
+              <li key={r.party.id} className="row">
+                <span className="grow">
+                  <b>{r.party.name}</b>
+                  <small>
+                    {r.count} {r.count === 1 ? 'drive' : 'drives'}
+                    {r.months.length > 0 ? ` · ${r.count > 1 ? 'usually' : 'in'} ${r.months.map((m) => MONTH_NAMES[m]).join(', ')}` : ''}
+                    {r.last ? ` · last ${fmtDate(r.last)}` : ''}
+                  </small>
+                </span>
               </li>
             ))}
           </ul>
