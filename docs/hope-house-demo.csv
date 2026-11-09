@@ -1,0 +1,11 @@
+category,name,variant,unit,minimum,location,quantity
+Food,Canned beans,,cans,40,Food Market,26
+Food,Canned tomatoes,,cans,40,Food Market,120
+Food,Pasta,,packages,30,Food Market,85
+Food,Rice,,lb,50,Food Market,200
+Food,Peanut butter,,jars,20,Food Market,8
+Food,Cereal,,boxes,25,Food Market,60
+Hygiene supplies,Toothpaste,,tubes,20,Food Market,45
+Hygiene supplies,Shampoo,,bottles,15,Food Market,6
+Clothing,Winter coats,,pieces,10,Food Market,4
+Clothing,Mittens and hats,,pieces,20,Food Market,35
