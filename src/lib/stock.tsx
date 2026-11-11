@@ -88,7 +88,7 @@ export function StockProvider(props: {
         supabase.from('location_notes').select('item_id,location_id,note,area_id,observed_at'),
         supabase.from('needs').select('*').eq('status', 'open').order('created_at', { ascending: false }),
         supabase.from('parties').select('id,name,type,tags,external_ref').order('name'),
-        supabase.from('drives').select('id,series_id,name,organizer_id,starts_on,ends_on,status,note').order('starts_on', { ascending: false, nullsFirst: true }),
+        supabase.from('drives').select('id,series_id,name,organizer_id,starts_on,ends_on,status,note,link').order('starts_on', { ascending: false, nullsFirst: true }),
         supabase.from('pledges').select('id,drive_id,party_id,description,quantity,unit,quantity_approximate,expected_on,status').eq('status', 'promised'),
         supabase.from('follow_ups').select('id,party_id,drive_id,due_on,body,status,origin').eq('status', 'open').order('due_on'),
         supabase.from('party_summary').select('party_id,last_gift_at,gifts,drives_organized,open_promises,next_follow_up,has_contact'),

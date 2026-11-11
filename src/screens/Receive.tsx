@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { fmtQty, getLastLocation, hasManyPlaces, isWeightUnit, levelLabels, parseQty, setLastLocation, storagePlaces, useStock, variantText, weightUnits } from '../lib/stock';
 import { friendlyError, rpc, type PostResult } from '../lib/post';
@@ -26,6 +26,8 @@ interface Line {
   // Details that belong to the item rather than this donation. Required ones always show; the rest
   // open from a small "+ Add" link, which is remembered here.
   shown: string[];
+  // An item added for the first time in this donation: only then is the lowest amount to keep asked
+  isNew: boolean;
   level: string;
   note: string;
   areaId: string;
@@ -47,6 +49,23 @@ interface DonorDraft {
   phone: string;
 }
 const noDraft: DonorDraft = { name: '', email: '', phone: '' };
+
+// What has been typed on this screen is kept while someone looks at another screen and comes back, so
+// a half-entered donation is not lost. It is cleared by saving, or with the Clear button.
+const drafts = new Map<string, unknown>();
+function useDraft<T>(key: string, initial: T): [T, (next: T | ((cur: T) => T)) => void] {
+  const [value, setValue] = useState<T>(() => (drafts.has(key) ? (drafts.get(key) as T) : initial));
+  const set = useCallback(
+    (next: T | ((cur: T) => T)) =>
+      setValue((cur) => {
+        const v = typeof next === 'function' ? (next as (c: T) => T)(cur) : next;
+        drafts.set(key, v);
+        return v;
+      }),
+    [key],
+  );
+  return [value, set];
+}
 const tagOf = (mode: FieldMode) => (mode === 'optional' ? ' (optional)' : '');
 const hasDraft = (d: DonorDraft) => d.name.trim() !== '' || d.email.trim() !== '' || d.phone.trim() !== '';
 
@@ -58,13 +77,18 @@ export function Receive() {
   const hasDrives = org.capabilities.includes('drives');
   const hasStock = org.capabilities.includes('stock');
   const rf = org.receiveFields;
-  const [donorId, setDonorId] = useState('');
-  const [donorDraft, setDonorDraft] = useState<DonorDraft>(noDraft);
+  const dk = (name: string) => `${org.organizationId}:${name}`;
+  const [donorId, setDonorId] = useDraft(dk('donorId'), '');
+  const [donorDraft, setDonorDraft] = useDraft<DonorDraft>(dk('donorDraft'), noDraft);
   // Changes after each saved donation, so the donor box starts empty again
   const [round, setRound] = useState(0);
-  const [driveId, setDriveId] = useState(params.driveId ?? '');
-  const [pledgeId, setPledgeId] = useState('');
-  const [completes, setCompletes] = useState(false);
+  const [driveId, setDriveId] = useDraft(dk('driveId'), params.driveId ?? '');
+  useEffect(() => {
+    // Arriving from a drive's "Receive for this drive" button chooses that drive
+    if (params.driveId) setDriveId(params.driveId);
+  }, [params.driveId, setDriveId]);
+  const [pledgeId, setPledgeId] = useDraft(dk('pledgeId'), '');
+  const [completes, setCompletes] = useDraft(dk('completes'), false);
   const openDrives = data.drives.filter((d) => d.status !== 'closed');
   const pledgeChoices = data.pledges.filter(
     (p) => (!driveId || p.drive_id === driveId) && (!donorId || p.party_id === donorId),
@@ -76,21 +100,21 @@ export function Receive() {
   };
   const itemById = (id: string) => data.items.find((i) => i.id === id);
 
-  const [lines, setLines] = useState<Line[]>([]);
-  const [adding, setAdding] = useState<'item' | 'bag'>(hasStock ? 'item' : 'bag');
+  const [lines, setLines] = useDraft<Line[]>(dk('lines'), []);
+  const [adding, setAdding] = useDraft<'item' | 'bag'>(dk('adding'), hasStock ? 'item' : 'bag');
   const [newName, setNewName] = useState<string | null>(null);
-  const [bagText, setBagText] = useState('');
-  const [bagQty, setBagQty] = useState('');
-  const [bagUnit, setBagUnit] = useState('bags');
-  const [bagWeight, setBagWeight] = useState('');
-  const [bagWeightUnit, setBagWeightUnit] = useState('lb');
-  const [bagSize, setBagSize] = useState('');
-  const [bagCat, setBagCat] = useState(canEditCatalog ? (data.categories[0]?.id ?? '') : '');
+  const [bagText, setBagText] = useDraft(dk('bagText'), '');
+  const [bagQty, setBagQty] = useDraft(dk('bagQty'), '');
+  const [bagUnit, setBagUnit] = useDraft(dk('bagUnit'), 'bags');
+  const [bagWeight, setBagWeight] = useDraft(dk('bagWeight'), '');
+  const [bagWeightUnit, setBagWeightUnit] = useDraft(dk('bagWeightUnit'), 'lb');
+  const [bagSize, setBagSize] = useDraft(dk('bagSize'), '');
+  const [bagCat, setBagCat] = useDraft(dk('bagCat'), canEditCatalog ? (data.categories[0]?.id ?? '') : '');
   // Details given up front, before the bag is added to the donation (staff)
-  const [bagLevel, setBagLevel] = useState('');
-  const [bagNote, setBagNote] = useState('');
-  const [bagMin, setBagMin] = useState('');
-  const [bagValue, setBagValue] = useState('');
+  const [bagLevel, setBagLevel] = useDraft(dk('bagLevel'), '');
+  const [bagNote, setBagNote] = useDraft(dk('bagNote'), '');
+  const [bagMin, setBagMin] = useDraft(dk('bagMin'), '');
+  const [bagValue, setBagValue] = useDraft(dk('bagValue'), '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   // After saving a donation made for a drive, offer a way back to that drive
@@ -107,6 +131,30 @@ export function Receive() {
     setLines((cur) => cur.map((x) => (x.key === key ? { ...x, ...change } : x)));
   }
 
+  // Start over: empties everything typed on this screen
+  function clearAll() {
+    setLines([]);
+    setDonorId('');
+    setDonorDraft(noDraft);
+    setDriveId('');
+    setPledgeId('');
+    setCompletes(false);
+    setBagText('');
+    setBagQty('');
+    setBagWeight('');
+    setBagSize('');
+    setBagLevel('');
+    setBagNote('');
+    setBagMin('');
+    setBagValue('');
+    setNewName(null);
+    setError('');
+    setSaved(null);
+    setRound((r) => r + 1);
+  }
+  const anythingEntered =
+    lines.length > 0 || donorId !== '' || hasDraft(donorDraft) || bagText.trim() !== '' || driveId !== '';
+
   function addItem(item: Item, qty = '', each?: { weight: string; unit: string }, extra?: Partial<Line>) {
     const key = crypto.randomUUID();
     setLines((cur) => [
@@ -121,6 +169,7 @@ export function Receive() {
         eachWeight: each && each.weight.trim() !== '' ? each.weight : item.piece_weight ? String(item.piece_weight) : '',
         eachUnit: each && each.weight.trim() !== '' ? each.unit : (item.piece_weight_unit ?? (isWeightUnit(item.unit) ? item.unit : 'lb')),
         shown: [],
+        isNew: false,
         level: '',
         note: '',
         areaId: '',
@@ -157,6 +206,7 @@ export function Receive() {
           eachWeight: '',
           eachUnit: 'lb',
           shown: [],
+          isNew: false,
           level: '',
           note: '',
           areaId: '',
@@ -206,7 +256,8 @@ export function Receive() {
       item,
       bagQty,
       { weight: bagWeight, unit: isWeightUnit(unit) ? unit : bagWeightUnit },
-      { level: bagLevel, note: bagNote, value: bagValue, ...(bagMin.trim() !== '' ? { minimum: bagMin } : {}) },
+      // The lowest amount to keep is only used when the item is new; an existing item keeps its own
+      { isNew: !existing, level: bagLevel, note: bagNote, value: bagValue, ...(!existing && bagMin.trim() !== '' ? { minimum: bagMin } : {}) },
     );
     setBagText('');
     setBagQty('');
@@ -226,12 +277,14 @@ export function Receive() {
     if (l.kind === 'item') {
       if (rf.level === 'required' && !l.level) extra = 'Choose how full.';
       else if (rf.where === 'required' && !l.note.trim() && !l.areaId) extra = 'Say which shelf or spot.';
-      else if (rf.minimum === 'required' && canEditCatalog && l.minimum.trim() === '') extra = 'Say the lowest amount to keep.';
+      else if (rf.minimum === 'required' && canEditCatalog && l.isNew && l.minimum.trim() === '') extra = 'Say the lowest amount to keep.';
     }
     if (l.unknown) return extra;
     const n = parseQty(l.qty);
     if (l.qty.trim() === '') return 'Enter how many, or tick Don’t know how many.';
     if (n === null || n <= 0) return 'Enter a number above zero.';
+    // Things counted in whole units (jars, cans, boxes) are not split; only weights can have a fraction
+    if (!Number.isInteger(n) && !isWeightUnit(l.kind === 'item' ? (itemById(l.itemId)?.unit ?? '') : l.unit)) return 'Use a whole number.';
     if (l.kind === 'item' && n !== null && !l.locationId) return 'Choose where it is stored.';
     if (l.kind === 'item' && canEditCatalog && isWeightUnit(itemById(l.itemId)?.unit ?? '') && !(Number(l.eachWeight.replace(',', '.')) > 0))
       return 'Say how much one piece weighs.';
@@ -399,11 +452,22 @@ export function Receive() {
   // The details of an item that are not about how many: how full, which shelf, the lowest amount to keep
   // and what it is worth. Required ones are always shown. The others start as small "+ Add" links, like
   // "+ Add what one weighs", and open in place. A detail set to "Do not ask" is never shown.
+  // "18 now, 43 with this, goal 40": how much there is, and how much there will be after this donation
+  function stockContext(l: Line, item: Item): string {
+    const have = onHand(item.id);
+    const adding = l.unknown ? null : parseQty(l.qty);
+    const parts = [`${fmtQty(have)} now`];
+    if (adding !== null && adding > 0) parts.push(`${fmtQty(have + adding)} with this`);
+    if (item.minimum !== null) parts.push(`goal ${fmtQty(item.minimum)}`);
+    return ` · ${parts.join(', ')}`;
+  }
+
   function renderDetails(l: Line, item: Item) {
     const areas = data.areas.filter((a) => a.location_id === (l.locationId || defaultLoc()));
     const all = l.shown.includes('all');
     const tag = tagOf;
-    const minMode: FieldMode = canEditCatalog ? rf.minimum : 'off';
+    // The lowest amount to keep belongs to the item, so it is only asked when the item is first added
+    const minMode: FieldMode = canEditCatalog && l.isNew ? rf.minimum : 'off';
     const valueMode: FieldMode = showValue ? 'optional' : 'off';
     const minGiven = l.minimum.trim() !== '' && l.minimum !== (item.minimum === null ? '' : String(item.minimum));
     const open = (mode: FieldMode, given: boolean) => mode !== 'off' && (mode === 'required' || all || given);
@@ -419,7 +483,10 @@ export function Receive() {
           <div className="more-box" style={{ marginTop: 10 }}>
             {showLevel && (
               <div role="group" aria-label={`How full is ${item.name}${rf.level === 'required' ? ', required' : ''}`}>
-                <span style={{ display: 'block', fontWeight: 600, fontSize: 13, marginBottom: 6 }}>How full{tag(rf.level)}</span>
+                <span style={{ display: 'block', fontWeight: 600, fontSize: 13, marginBottom: 6 }}>
+                  How full{tag(rf.level)}
+                  <span style={{ fontWeight: 500, color: 'var(--mute)' }}>{stockContext(l, item)}</span>
+                </span>
                 <div className="chips">
                   {(['out', 'low', 'okay', 'plenty'] as const).map((lv) => (
                     <button key={lv} type="button" className="chip" aria-pressed={l.level === lv} onClick={() => patch(l.key, { level: l.level === lv ? '' : lv })}>
@@ -541,7 +608,7 @@ export function Receive() {
                   onCancel={() => setNewName(null)}
                   onCreated={(item) => {
                     setNewName(null);
-                    addItem(item);
+                    addItem(item, '', undefined, { isNew: true });
                   }}
                 />
               ) : (
@@ -684,7 +751,9 @@ export function Receive() {
                       />
                     </div>
                     <div className="wide">
-                      {l.kind === 'item' && item && (
+                      {/* What one piece weighs is set when an item is first added, and is assumed to stay the same.
+                          It is only asked again for things sold by weight, where it turns pounds into pieces. */}
+                      {l.kind === 'item' && item && isWeightUnit(item.unit) && (
                         <EachWeight
                           item={item}
                           weight={l.eachWeight}
@@ -739,6 +808,7 @@ export function Receive() {
                             <PartyPicker
                               label="Donor for this line"
                               value={l.donorId}
+                              initialDraft={l.donorDraft}
                               onChange={(id) => patch(l.key, { donorId: id })}
                               autoSave
                               onDraft={(d) => patch(l.key, { donorDraft: d })}
@@ -771,6 +841,7 @@ export function Receive() {
             key={round}
             label="Donor"
             value={donorId}
+            initialDraft={donorDraft}
             onChange={setDonorId}
             optional={rf.donor !== 'required'}
             help={rf.donor === 'required' ? 'Type a name, email or phone' : 'Type a name, or leave blank for anonymous'}
@@ -841,6 +912,11 @@ export function Receive() {
           <button className="btn seed" style={{ width: '100%', marginTop: 14, minHeight: 54, fontSize: 17 }} disabled={!canSave} onClick={() => void save()}>
             Save donation
           </button>
+          {anythingEntered && (
+            <button className="btn alt" style={{ width: '100%', marginTop: 10 }} onClick={clearAll}>
+              Clear everything
+            </button>
+          )}
           <button className="btn alt" style={{ width: '100%', marginTop: 10 }} onClick={() => go('inventory')}>
             Back to inventory
           </button>

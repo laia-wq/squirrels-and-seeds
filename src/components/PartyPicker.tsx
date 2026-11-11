@@ -22,13 +22,15 @@ export function PartyPicker(props: {
   // the donation, and typing nothing saves nothing. The screen reads what was typed through onDraft.
   autoSave?: boolean;
   onDraft?: (draft: { name: string; email: string; phone: string }) => void;
+  // What was typed before, so it can be restored when the screen is opened again
+  initialDraft?: { name: string; email: string; phone: string };
 }) {
   const { org, data, refresh } = useStock();
   const toast = useToast();
-  const [q, setQ] = useState('');
-  const [email, setEmail] = useState('');
-  const [phone, setPhone] = useState('');
-  const [contact, setContact] = useState(false);
+  const [q, setQ] = useState(props.initialDraft?.name ?? '');
+  const [email, setEmail] = useState(props.initialDraft?.email ?? '');
+  const [phone, setPhone] = useState(props.initialDraft?.phone ?? '');
+  const [contact, setContact] = useState(Boolean(props.initialDraft?.email || props.initialDraft?.phone));
   const [busy, setBusy] = useState(false);
   const id = useMemo(() => `party-${Math.random().toString(36).slice(2, 8)}`, []);
   const selected = data.parties.find((p) => p.id === props.value);

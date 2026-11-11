@@ -96,7 +96,8 @@ aside {
 aside::-webkit-scrollbar { display: none; }
 aside .pouch { flex: none; }
 .brand {
-  display: flex; gap: 10px; align-items: center; padding: 4px 10px 22px;
+  /* The squirrel gets more room and sits further left; the name goes to its right */
+  display: flex; gap: 6px; align-items: center; padding: 4px 6px 22px 0; margin-left: -6px;
   font-family: Fraunces, serif; font-weight: 700; font-size: 19px; line-height: 1.05;
 }
 table.plain { width: 100%; border-collapse: collapse; margin: 12px 0; }
@@ -105,8 +106,9 @@ table.plain thead th { font-weight: 700; color: var(--mute); font-size: 13px; }
 table.plain tbody th { font-weight: 700; }
 .tag.done { background: var(--line); color: var(--mute); }
 .tag { display: inline-block; font-size: 12px; font-weight: 700; padding: 1px 8px; border-radius: 99px; background: var(--sagel); color: var(--forest); margin-left: 6px; }
+.brand svg { flex: none; }
 .brand-text { display: flex; flex-direction: column; min-width: 0; gap: 3px; }
-.brand-org { font-size: 23px; line-height: 1.05; letter-spacing: -0.01em; overflow-wrap: anywhere; color: #f4f1e4; }
+.brand-org { font-size: 21px; line-height: 1.05; letter-spacing: -0.01em; overflow-wrap: anywhere; color: #f4f1e4; }
 .brand-app { font: 700 10.5px Figtree, system-ui, sans-serif; color: #b9c9ae; letter-spacing: 0.14em; text-transform: uppercase; margin-top: 6px; }
 .setup { background: transparent; border-style: dashed; box-shadow: none; }
 .setup-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }

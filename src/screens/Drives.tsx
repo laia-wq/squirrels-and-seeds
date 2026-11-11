@@ -261,6 +261,7 @@ function NewDrive({ onDone }: { onDone: (id?: string) => void }) {
   const [organizerId, setOrganizerId] = useState('');
   const [starts, setStarts] = useState('');
   const [ends, setEnds] = useState('');
+  const [link, setLink] = useState('');
   const [points, setPoints] = useState<string[]>([]);
   const [goals, setGoals] = useState<DraftTarget[]>([newRow()]);
   const [busy, setBusy] = useState(false);
@@ -278,6 +279,7 @@ function NewDrive({ onDone }: { onDone: (id?: string) => void }) {
         organizer_id: organizerId || null,
         starts_on: starts || null,
         ends_on: ends || null,
+        link: link.trim() || null,
         status: 'planned',
       })
       .select('id')
@@ -318,6 +320,8 @@ function NewDrive({ onDone }: { onDone: (id?: string) => void }) {
           <input id="d-end" type="date" value={ends} min={starts || undefined} onChange={(e) => setEnds(e.target.value)} />
         </div>
       </div>
+      <label htmlFor="d-link">Link to donate or sign up (optional)</label>
+      <input id="d-link" type="url" value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://" />
       {dropOffs.length > 0 && (
         <fieldset style={{ border: 0, padding: 0, margin: '8px 0 0' }}>
           <legend style={{ fontWeight: 600, fontSize: 13 }}>Drop-off points</legend>
@@ -435,6 +439,28 @@ function DriveDetail({ driveId, onBack, onOpen }: { driveId: string; onBack: () 
     return item ? [item.name, variantText(item)].filter(Boolean).join(' · ') : data.categories.find((c) => c.id === t.category_id)?.name;
   };
 
+  // Plain text for a social media post or an email: what the drive is, what is wanted, where to drop
+  // it off and where to donate. Nothing about donors is included.
+  function copyPost() {
+    const wanted = targets
+      .map((t) => [t.target_quantity ? fmtQty(t.target_quantity) : '', t.unit ?? '', targetName(t) ?? ''].filter(Boolean).join(' '))
+      .filter(Boolean);
+    const dates = drive.starts_on ? `${fmtDate(drive.starts_on)}${drive.ends_on ? ` to ${fmtDate(drive.ends_on)}` : ''}` : '';
+    const dropOff = points.map((id) => data.locations.find((l) => l.id === id)?.name).filter(Boolean);
+    const text = [
+      `${drive.name}${dates ? ` (${dates})` : ''}`,
+      wanted.length > 0 ? `We are collecting: ${wanted.join(', ')}.` : '',
+      dropOff.length > 0 ? `Drop off at: ${dropOff.join(', ')}.` : '',
+      drive.link ? `Donate or sign up: ${drive.link}` : '',
+    ]
+      .filter(Boolean)
+      .join('\n');
+    void navigator.clipboard.writeText(text).then(
+      () => toast('Copied. Paste it into your post.'),
+      () => toast('Could not copy'),
+    );
+  }
+
   async function setStatus(status: Drive['status']) {
     const { error } = await supabase.from('drives').update({ status }).eq('id', driveId);
     if (error) return toast('Could not update it. ' + error.message);
@@ -476,6 +502,18 @@ function DriveDetail({ driveId, onBack, onOpen }: { driveId: string; onBack: () 
               Drop-off: {points.map((id) => data.locations.find((l) => l.id === id)?.name).filter(Boolean).join(', ')}
             </p>
           )}
+          {drive.link && (
+            <p className="sub" style={{ marginTop: 2, overflowWrap: 'anywhere' }}>
+              Donate or sign up:{' '}
+              {/^https?:\/\//i.test(drive.link) ? (
+                <a href={drive.link} target="_blank" rel="noopener noreferrer">
+                  {drive.link}
+                </a>
+              ) : (
+                drive.link
+              )}
+            </p>
+          )}
         </div>
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
           {drive.status !== 'closed' && (
@@ -491,6 +529,11 @@ function DriveDetail({ driveId, onBack, onOpen }: { driveId: string; onBack: () 
           {canEditCatalog && drive.status !== 'closed' && (
             <button className="btn alt" onClick={() => setClosing(true)}>
               Close drive
+            </button>
+          )}
+          {drive.status !== 'closed' && (
+            <button className="btn alt" onClick={copyPost}>
+              Copy a post to share
             </button>
           )}
           {canEditCatalog && drive.status !== 'closed' && (
@@ -669,6 +712,7 @@ function EditDrive(props: {
   const [organizerId, setOrganizerId] = useState(drive.organizer_id ?? '');
   const [starts, setStarts] = useState(drive.starts_on ?? '');
   const [ends, setEnds] = useState(drive.ends_on ?? '');
+  const [link, setLink] = useState(drive.link ?? '');
   const [points, setPoints] = useState<string[]>(props.points);
   const [removed, setRemoved] = useState<string[]>([]);
   const [fresh, setFresh] = useState<DraftTarget[]>([newRow()]);
@@ -683,7 +727,7 @@ function EditDrive(props: {
     try {
       const upd = await supabase
         .from('drives')
-        .update({ name: name.trim(), organizer_id: organizerId || null, starts_on: starts || null, ends_on: ends || null })
+        .update({ name: name.trim(), organizer_id: organizerId || null, starts_on: starts || null, ends_on: ends || null, link: link.trim() || null })
         .eq('id', drive.id);
       if (upd.error) throw upd.error;
       if (points.slice().sort().join() !== props.points.slice().sort().join()) {
@@ -729,6 +773,8 @@ function EditDrive(props: {
             <input id="ed-end" type="date" value={ends} min={starts || undefined} onChange={(e) => setEnds(e.target.value)} />
           </div>
         </div>
+        <label htmlFor="ed-link">Link to donate or sign up (optional)</label>
+        <input id="ed-link" type="url" value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://" />
         {dropOffs.length > 0 && (
           <fieldset style={{ border: 0, padding: 0, margin: '8px 0 0' }}>
             <legend style={{ fontWeight: 600, fontSize: 13 }}>Drop-off points</legend>

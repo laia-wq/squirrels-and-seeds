@@ -64,7 +64,7 @@ const receiveFieldRows: { key: keyof ReceiveFields; label: string; hint: string;
   { key: 'donor', label: 'Donor', hint: 'Who gave the donation. Used for thank-yous and donor history. Anonymous is allowed unless this is required.', canHide: false },
   { key: 'level', label: 'How full', hint: 'Out, low, okay or plenty. Helpful for things you do not count exactly.', canHide: true },
   { key: 'where', label: 'Which shelf or spot', hint: 'A shelf, or a spot on the map, inside the place the item is kept.', canHide: true },
-  { key: 'minimum', label: 'Lowest amount to keep', hint: 'The number below which an item shows as running low. Staff only.', canHide: true },
+  { key: 'minimum', label: 'Lowest amount to keep', hint: 'The number below which an item shows as running low. Asked only when an item is first added. Staff only.', canHide: true },
 ];
 
 // Admins and staff choose what is asked for when a donation is received, and what must be filled in.
@@ -251,6 +251,18 @@ function Categories() {
               <small style={{ display: 'block', color: 'var(--mute)' }}>
                 {data.items.filter((i) => i.category_id === c.id).length} items
               </small>
+              {data.items.filter((i) => i.category_id === c.id).length === 0 && (
+                <button
+                  type="button"
+                  className="linkbtn danger"
+                  onClick={() => {
+                    // Hidden, not erased, so no history is lost
+                    if (window.confirm(`Remove the category “${c.name}”? It has no items.`)) void update(c.id, { archived_at: new Date().toISOString() });
+                  }}
+                >
+                  Remove
+                </button>
+              )}
             </div>
             <div>
               <label htmlFor={`ca-${c.id}`}>Details to record</label>

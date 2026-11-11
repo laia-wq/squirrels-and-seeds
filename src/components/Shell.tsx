@@ -115,7 +115,7 @@ export function Shell({ org, onReload }: { org: OrgContext; onReload: () => Prom
       <div className="app">
         <aside aria-label="Main">
           <div className="brand">
-            <Logo onDark />
+            <Logo onDark size={64} />
             <span className="brand-text">
               <b className="brand-org">{org.organizationName}</b>
               <small className="brand-app">{en.appName}</small>

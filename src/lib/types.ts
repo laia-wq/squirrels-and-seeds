@@ -141,6 +141,8 @@ export interface Drive {
   ends_on: string | null;
   status: 'planned' | 'open' | 'closed';
   note: string | null;
+  // Where people can donate or sign up
+  link: string | null;
 }
 
 export interface Pledge {
