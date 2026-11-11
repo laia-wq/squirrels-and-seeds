@@ -47,6 +47,7 @@ interface DonorDraft {
   phone: string;
 }
 const noDraft: DonorDraft = { name: '', email: '', phone: '' };
+const tagOf = (mode: FieldMode) => (mode === 'optional' ? ' (optional)' : '');
 const hasDraft = (d: DonorDraft) => d.name.trim() !== '' || d.email.trim() !== '' || d.phone.trim() !== '';
 
 export function Receive() {
@@ -85,6 +86,11 @@ export function Receive() {
   const [bagWeightUnit, setBagWeightUnit] = useState('lb');
   const [bagSize, setBagSize] = useState('');
   const [bagCat, setBagCat] = useState(canEditCatalog ? (data.categories[0]?.id ?? '') : '');
+  // Details given up front, before the bag is added to the donation (staff)
+  const [bagLevel, setBagLevel] = useState('');
+  const [bagNote, setBagNote] = useState('');
+  const [bagMin, setBagMin] = useState('');
+  const [bagValue, setBagValue] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   // After saving a donation made for a drive, offer a way back to that drive
@@ -101,7 +107,7 @@ export function Receive() {
     setLines((cur) => cur.map((x) => (x.key === key ? { ...x, ...change } : x)));
   }
 
-  function addItem(item: Item, qty = '', each?: { weight: string; unit: string }) {
+  function addItem(item: Item, qty = '', each?: { weight: string; unit: string }, extra?: Partial<Line>) {
     const key = crypto.randomUUID();
     setLines((cur) => [
       ...cur,
@@ -126,6 +132,7 @@ export function Receive() {
         ownDonor: false,
         donorId: '',
         donorDraft: noDraft,
+        ...extra,
       },
     ]);
     if (qty === '') window.setTimeout(() => qtyRefs.current[key]?.focus(), 30);
@@ -195,11 +202,20 @@ export function Receive() {
       item = created as Item;
       await refresh();
     }
-    addItem(item, bagQty, { weight: bagWeight, unit: isWeightUnit(unit) ? unit : bagWeightUnit });
+    addItem(
+      item,
+      bagQty,
+      { weight: bagWeight, unit: isWeightUnit(unit) ? unit : bagWeightUnit },
+      { level: bagLevel, note: bagNote, value: bagValue, ...(bagMin.trim() !== '' ? { minimum: bagMin } : {}) },
+    );
     setBagText('');
     setBagQty('');
     setBagWeight('');
     setBagSize('');
+    setBagLevel('');
+    setBagNote('');
+    setBagMin('');
+    setBagValue('');
   }
 
   // Every line needs a number. When it really is not known, say so: the item is then flagged for a
@@ -385,22 +401,18 @@ export function Receive() {
   // "+ Add what one weighs", and open in place. A detail set to "Do not ask" is never shown.
   function renderDetails(l: Line, item: Item) {
     const areas = data.areas.filter((a) => a.location_id === (l.locationId || defaultLoc()));
-    const open = (key: string, mode: FieldMode) =>
-      mode !== 'off' && (mode === 'required' || l.shown.includes(key) || (key === 'level' && l.level !== '') || (key === 'where' && (l.note !== '' || l.areaId !== '')));
-    const reveal = (key: string) => patch(l.key, { shown: [...l.shown, key] });
-    const tag = (mode: FieldMode) => (mode === 'optional' ? ' (optional)' : '');
-    const showLevel = open('level', rf.level);
-    const showWhere = open('where', rf.where);
+    const all = l.shown.includes('all');
+    const tag = tagOf;
     const minMode: FieldMode = canEditCatalog ? rf.minimum : 'off';
-    const showMin = open('minimum', minMode);
     const valueMode: FieldMode = showValue ? 'optional' : 'off';
-    const showWorth = open('value', valueMode);
-    const links: { key: string; text: string }[] = [
-      !showLevel && rf.level !== 'off' ? { key: 'level', text: '+ Add how full' } : null,
-      !showWhere && rf.where !== 'off' ? { key: 'where', text: '+ Add which shelf or spot' } : null,
-      !showMin && minMode !== 'off' ? { key: 'minimum', text: '+ Add the lowest amount to keep' } : null,
-      !showWorth && valueMode !== 'off' ? { key: 'value', text: '+ Add what the gift is worth' } : null,
-    ].filter((x): x is { key: string; text: string } => x !== null);
+    const minGiven = l.minimum.trim() !== '' && l.minimum !== (item.minimum === null ? '' : String(item.minimum));
+    const open = (mode: FieldMode, given: boolean) => mode !== 'off' && (mode === 'required' || all || given);
+    const showLevel = open(rf.level, l.level !== '');
+    const showWhere = open(rf.where, l.note !== '' || l.areaId !== '');
+    const showMin = open(minMode, minGiven);
+    const showWorth = open(valueMode, l.value !== '');
+    // One link opens every detail that has not been given yet
+    const hasHidden = (!showLevel && rf.level !== 'off') || (!showWhere && rf.where !== 'off') || (!showMin && minMode !== 'off') || (!showWorth && valueMode !== 'off');
     return (
       <>
         {(showLevel || showWhere || showMin || showWorth) && (
@@ -450,13 +462,11 @@ export function Receive() {
             )}
           </div>
         )}
-        {links.length > 0 && (
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '2px 16px', marginTop: 6 }}>
-            {links.map((x) => (
-              <button key={x.key} type="button" className="linkbtn" onClick={() => reveal(x.key)}>
-                {x.text}
-              </button>
-            ))}
+        {hasHidden && (
+          <div style={{ marginTop: 6 }}>
+            <button type="button" className="linkbtn" onClick={() => patch(l.key, { shown: ['all'] })}>
+              + Add more details
+            </button>
           </div>
         )}
       </>
@@ -593,7 +603,44 @@ export function Receive() {
                       </select>
                     </div>
                   </div>
-                )}                <button className="btn sm" style={{ marginTop: 12 }} disabled={!bagText.trim()}>
+                )}
+                {canEditCatalog && (rf.level !== 'off' || rf.where !== 'off' || rf.minimum !== 'off' || showValue) && (
+                  <div style={{ marginTop: 10 }}>
+                    {rf.level !== 'off' && (
+                      <div role="group" aria-label={`How full${rf.level === 'required' ? ', required' : ''}`}>
+                        <span style={{ display: 'block', fontWeight: 600, fontSize: 13, marginBottom: 6 }}>How full{tagOf(rf.level)}</span>
+                        <div className="chips">
+                          {(['out', 'low', 'okay', 'plenty'] as const).map((lv) => (
+                            <button key={lv} type="button" className="chip" aria-pressed={bagLevel === lv} onClick={() => setBagLevel(bagLevel === lv ? '' : lv)}>
+                              {levelLabels[lv]}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                    <div className="bagrow" style={{ marginTop: 10 }}>
+                      {rf.where !== 'off' && (
+                        <div>
+                          <label htmlFor="bag-note">Which shelf or spot{tagOf(rf.where)}</label>
+                          <input id="bag-note" value={bagNote} placeholder="Closet B, shelf 2" onChange={(e) => setBagNote(e.target.value)} />
+                        </div>
+                      )}
+                      {rf.minimum !== 'off' && (
+                        <div>
+                          <label htmlFor="bag-min">Lowest amount to keep{tagOf(rf.minimum)}</label>
+                          <input id="bag-min" inputMode="decimal" value={bagMin} onChange={(e) => setBagMin(e.target.value)} />
+                        </div>
+                      )}
+                      {showValue && (
+                        <div>
+                          <label htmlFor="bag-value">Worth about (CAD, optional)</label>
+                          <input id="bag-value" inputMode="decimal" value={bagValue} onChange={(e) => setBagValue(e.target.value)} />
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+                <button className="btn sm" style={{ marginTop: 12 }} disabled={!bagText.trim()}>
                   Add to donation
                 </button>
                 <p className="sub" style={{ marginBottom: 0 }}>
