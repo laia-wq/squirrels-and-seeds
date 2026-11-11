@@ -61,10 +61,10 @@ export function Settings() {
 }
 
 const receiveFieldRows: { key: keyof ReceiveFields; label: string; hint: string; canHide: boolean }[] = [
-  { key: 'donor', label: 'Who gave it', hint: 'Needed for thank-yous and donor history. Anonymous is allowed unless this is required.', canHide: false },
-  { key: 'level', label: 'How full it is', hint: 'Out, low, okay or plenty. Helpful for things you do not count exactly.', canHide: true },
-  { key: 'where', label: 'Where to find it', hint: 'A shelf or a spot on the map.', canHide: true },
-  { key: 'minimum', label: 'Keep at least', hint: 'The lowest amount before an item shows as running low. Staff only.', canHide: true },
+  { key: 'donor', label: 'Donor', hint: 'Who gave the donation. Used for thank-yous and donor history. Anonymous is allowed unless this is required.', canHide: false },
+  { key: 'level', label: 'How full', hint: 'Out, low, okay or plenty. Helpful for things you do not count exactly.', canHide: true },
+  { key: 'where', label: 'Which shelf or spot', hint: 'A shelf, or a spot on the map, inside the place the item is kept.', canHide: true },
+  { key: 'minimum', label: 'Lowest amount to keep', hint: 'The number below which an item shows as running low. Staff only.', canHide: true },
 ];
 
 // Admins and staff choose what is asked for when a donation is received, and what must be filled in.
@@ -94,8 +94,9 @@ function ReceiveFieldsCard() {
     <form className="card" onSubmit={save} aria-labelledby="rf-h">
       <h2 id="rf-h">What to ask when a donation comes in</h2>
       <p className="sub" style={{ fontSize: 15 }}>
-        How many and where it is stored are always needed. For the rest, choose what is asked and what must be filled in. Required details
-        slow down a busy drop-off, so keep them for what you really use.
+        The amount and the place the items go into are always needed. For the rest, choose what is asked and what must be filled in.
+        Optional details appear as small “+ Add” links on each item. Required details slow down a busy drop-off, so keep them for what you
+        really use.
       </p>
       {receiveFieldRows.map((r) => (
         <div key={r.key} style={{ marginTop: 12 }}>

@@ -3,6 +3,7 @@ import { supabase } from '../lib/supabase';
 import { fmtQty, getLastLocation, hasManyPlaces, isWeightUnit, levelLabels, parseQty, setLastLocation, storagePlaces, useStock, variantText, weightUnits } from '../lib/stock';
 import { friendlyError, rpc, type PostResult } from '../lib/post';
 import type { Item } from '../lib/types';
+import type { FieldMode } from '../lib/org';
 import { AddLocation, NewItemForm } from '../components/Catalog';
 import { PartyPicker } from '../components/PartyPicker';
 import { ThankYouModal } from '../components/ThankYou';
@@ -22,7 +23,9 @@ interface Line {
   // How much one piece weighs (optional for bags and boxes, needed for things counted by weight)
   eachWeight: string;
   eachUnit: string;
-  // Details that belong to the item rather than this donation (shown or required per Settings)
+  // Details that belong to the item rather than this donation. Required ones always show; the rest
+  // open from a small "+ Add" link, which is remembered here.
+  shown: string[];
   level: string;
   note: string;
   areaId: string;
@@ -111,6 +114,7 @@ export function Receive() {
         unknown: false,
         eachWeight: each && each.weight.trim() !== '' ? each.weight : item.piece_weight ? String(item.piece_weight) : '',
         eachUnit: each && each.weight.trim() !== '' ? each.unit : (item.piece_weight_unit ?? (isWeightUnit(item.unit) ? item.unit : 'lb')),
+        shown: [],
         level: '',
         note: '',
         areaId: '',
@@ -145,6 +149,7 @@ export function Receive() {
           unknown: false,
           eachWeight: '',
           eachUnit: 'lb',
+          shown: [],
           level: '',
           note: '',
           areaId: '',
@@ -203,8 +208,8 @@ export function Receive() {
     // Details the organization has made required in Settings
     let extra = '';
     if (l.kind === 'item') {
-      if (rf.level === 'required' && !l.level) extra = 'Say how full it is.';
-      else if (rf.where === 'required' && !l.note.trim() && !l.areaId) extra = 'Say where to find it.';
+      if (rf.level === 'required' && !l.level) extra = 'Choose how full.';
+      else if (rf.where === 'required' && !l.note.trim() && !l.areaId) extra = 'Say which shelf or spot.';
       else if (rf.minimum === 'required' && canEditCatalog && l.minimum.trim() === '') extra = 'Say the lowest amount to keep.';
     }
     if (l.unknown) return extra;
@@ -374,6 +379,89 @@ export function Receive() {
   }
 
   const donorName = (id: string) => data.parties.find((p) => p.id === id)?.name;
+
+  // The details of an item that are not about how many: how full, which shelf, the lowest amount to keep
+  // and what it is worth. Required ones are always shown. The others start as small "+ Add" links, like
+  // "+ Add what one weighs", and open in place. A detail set to "Do not ask" is never shown.
+  function renderDetails(l: Line, item: Item) {
+    const areas = data.areas.filter((a) => a.location_id === (l.locationId || defaultLoc()));
+    const open = (key: string, mode: FieldMode) =>
+      mode !== 'off' && (mode === 'required' || l.shown.includes(key) || (key === 'level' && l.level !== '') || (key === 'where' && (l.note !== '' || l.areaId !== '')));
+    const reveal = (key: string) => patch(l.key, { shown: [...l.shown, key] });
+    const tag = (mode: FieldMode) => (mode === 'optional' ? ' (optional)' : '');
+    const showLevel = open('level', rf.level);
+    const showWhere = open('where', rf.where);
+    const minMode: FieldMode = canEditCatalog ? rf.minimum : 'off';
+    const showMin = open('minimum', minMode);
+    const valueMode: FieldMode = showValue ? 'optional' : 'off';
+    const showWorth = open('value', valueMode);
+    const links: { key: string; text: string }[] = [
+      !showLevel && rf.level !== 'off' ? { key: 'level', text: '+ Add how full' } : null,
+      !showWhere && rf.where !== 'off' ? { key: 'where', text: '+ Add which shelf or spot' } : null,
+      !showMin && minMode !== 'off' ? { key: 'minimum', text: '+ Add the lowest amount to keep' } : null,
+      !showWorth && valueMode !== 'off' ? { key: 'value', text: '+ Add what the gift is worth' } : null,
+    ].filter((x): x is { key: string; text: string } => x !== null);
+    return (
+      <>
+        {(showLevel || showWhere || showMin || showWorth) && (
+          <div className="more-box" style={{ marginTop: 10 }}>
+            {showLevel && (
+              <div role="group" aria-label={`How full is ${item.name}${rf.level === 'required' ? ', required' : ''}`}>
+                <span style={{ display: 'block', fontWeight: 600, fontSize: 13, marginBottom: 6 }}>How full{tag(rf.level)}</span>
+                <div className="chips">
+                  {(['out', 'low', 'okay', 'plenty'] as const).map((lv) => (
+                    <button key={lv} type="button" className="chip" aria-pressed={l.level === lv} onClick={() => patch(l.key, { level: l.level === lv ? '' : lv })}>
+                      {levelLabels[lv]}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+            {showWhere && (
+              <>
+                {areas.length > 0 && (
+                  <>
+                    <label htmlFor={`a-${l.key}`}>Area on the map{tag(rf.where)}</label>
+                    <select id={`a-${l.key}`} value={l.areaId} onChange={(e) => patch(l.key, { areaId: e.target.value })}>
+                      <option value="">Not on the map</option>
+                      {areas.map((a) => (
+                        <option key={a.id} value={a.id}>
+                          {a.name}
+                        </option>
+                      ))}
+                    </select>
+                  </>
+                )}
+                <label htmlFor={`n-${l.key}`}>Which shelf or spot{tag(rf.where)}</label>
+                <input id={`n-${l.key}`} value={l.note} placeholder="Closet B, shelf 2" onChange={(e) => patch(l.key, { note: e.target.value })} />
+              </>
+            )}
+            {showMin && (
+              <>
+                <label htmlFor={`m-${l.key}`}>Lowest amount to keep ({item.unit}){tag(minMode)}</label>
+                <input id={`m-${l.key}`} inputMode="decimal" value={l.minimum} onChange={(e) => patch(l.key, { minimum: e.target.value })} />
+              </>
+            )}
+            {showWorth && (
+              <>
+                <label htmlFor={`v-${l.key}`}>Worth about (CAD, optional)</label>
+                <input id={`v-${l.key}`} inputMode="decimal" value={l.value} onChange={(e) => patch(l.key, { value: e.target.value })} />
+              </>
+            )}
+          </div>
+        )}
+        {links.length > 0 && (
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '2px 16px', marginTop: 6 }}>
+            {links.map((x) => (
+              <button key={x.key} type="button" className="linkbtn" onClick={() => reveal(x.key)}>
+                {x.text}
+              </button>
+            ))}
+          </div>
+        )}
+      </>
+    );
+  }
 
   return (
     <>
@@ -559,7 +647,8 @@ export function Receive() {
                           idKey={l.key}
                           canEdit={canEditCatalog}
                         />
-                      )}                      {l.kind === 'item' && manyPlaces && n !== null && (
+                      )}
+                      {l.kind === 'item' && item && renderDetails(l, item)}                      {l.kind === 'item' && manyPlaces && n !== null && (
                         <>
                           <label htmlFor={`l-${l.key}`}>Stored at</label>
                           <select id={`l-${l.key}`} value={l.locationId} onChange={(e) => patch(l.key, { locationId: e.target.value })}>
@@ -589,57 +678,7 @@ export function Receive() {
                           {p}
                         </span>
                       )}
-                      {l.kind === 'item' && item && (rf.level !== 'off' || rf.where !== 'off' || (rf.minimum !== 'off' && canEditCatalog) || showValue) && (
-                        <div className="more-box" style={{ marginTop: 14 }}>
-                          {rf.level !== 'off' && (
-                            <div role="group" aria-label={`How full is ${item.name}${rf.level === 'required' ? ', required' : ''}`}>
-                              <span style={{ display: 'block', fontWeight: 600, fontSize: 13, marginBottom: 6 }}>
-                                How full is it{rf.level === 'optional' ? ' (optional)' : ''}
-                              </span>
-                              <div className="chips">
-                                {(['out', 'low', 'okay', 'plenty'] as const).map((lv) => (
-                                  <button key={lv} type="button" className="chip" aria-pressed={l.level === lv} onClick={() => patch(l.key, { level: l.level === lv ? '' : lv })}>
-                                    {levelLabels[lv]}
-                                  </button>
-                                ))}
-                              </div>
-                            </div>
-                          )}
-                          {rf.where !== 'off' && (
-                            <>
-                              {data.areas.some((a) => a.location_id === (l.locationId || defaultLoc())) && (
-                                <>
-                                  <label htmlFor={`a-${l.key}`}>Area on the map{rf.where === 'optional' ? ' (optional)' : ''}</label>
-                                  <select id={`a-${l.key}`} value={l.areaId} onChange={(e) => patch(l.key, { areaId: e.target.value })}>
-                                    <option value="">Not on the map</option>
-                                    {data.areas
-                                      .filter((a) => a.location_id === (l.locationId || defaultLoc()))
-                                      .map((a) => (
-                                        <option key={a.id} value={a.id}>
-                                          {a.name}
-                                        </option>
-                                      ))}
-                                  </select>
-                                </>
-                              )}
-                              <label htmlFor={`n-${l.key}`}>Where to find it{rf.where === 'optional' ? ' (optional)' : ''}</label>
-                              <input id={`n-${l.key}`} value={l.note} placeholder="Closet B, shelf 2" onChange={(e) => patch(l.key, { note: e.target.value })} />
-                            </>
-                          )}
-                          {rf.minimum !== 'off' && canEditCatalog && (
-                            <>
-                              <label htmlFor={`m-${l.key}`}>Keep at least ({item.unit}){rf.minimum === 'optional' ? ' (optional)' : ''}</label>
-                              <input id={`m-${l.key}`} inputMode="decimal" value={l.minimum} onChange={(e) => patch(l.key, { minimum: e.target.value })} />
-                            </>
-                          )}
-                          {showValue && (
-                            <>
-                              <label htmlFor={`v-${l.key}`}>Worth about (CAD, optional)</label>
-                              <input id={`v-${l.key}`} inputMode="decimal" value={l.value} onChange={(e) => patch(l.key, { value: e.target.value })} />
-                            </>
-                          )}
-                        </div>
-                      )}                      <div className="line-actions">
+                      <div className="line-actions">
                         {!l.ownDonor ? (
                           <button
                             type="button"
