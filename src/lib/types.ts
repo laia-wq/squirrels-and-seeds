@@ -31,6 +31,8 @@ export interface Item {
   // For items counted by weight: how much one piece weighs, so give-outs can be entered in pieces.
   piece_weight: number | null;
   piece_weight_unit: string | null;
+  // What one is worth in CAD, set once when the item is added (staff only use it)
+  unit_value?: number | null;
 }
 
 export type PositionStatus = 'not_verified' | 'recount_needed' | 'stale' | 'fresh';

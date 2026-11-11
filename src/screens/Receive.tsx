@@ -131,8 +131,36 @@ export function Receive() {
     setLines((cur) => cur.map((x) => (x.key === key ? { ...x, ...change } : x)));
   }
 
+  // An item chosen in the green box, with its details filled in there before it is added to the donation
+  const [staged, setStaged] = useState<{ item: Item; isNew: boolean } | null>(null);
+  const [stQty, setStQty] = useState('');
+  const [stLevel, setStLevel] = useState('');
+  const [stNote, setStNote] = useState('');
+  const [stArea, setStArea] = useState('');
+  const [stValue, setStValue] = useState('');
+  function stage(item: Item, isNew = false) {
+    setStaged({ item, isNew });
+    setStQty('');
+    setStLevel('');
+    setStNote('');
+    setStArea('');
+    setStValue('');
+  }
+  function addStaged() {
+    if (!staged) return;
+    addItem(staged.item, stQty, undefined, {
+      isNew: staged.isNew,
+      level: stLevel,
+      note: stNote,
+      areaId: stArea,
+      ...(staged.isNew ? { value: stValue } : {}),
+    });
+    setStaged(null);
+  }
+
   // Start over: empties everything typed on this screen
   function clearAll() {
+    setStaged(null);
     setLines([]);
     setDonorId('');
     setDonorDraft(noDraft);
@@ -257,7 +285,7 @@ export function Receive() {
       bagQty,
       { weight: bagWeight, unit: isWeightUnit(unit) ? unit : bagWeightUnit },
       // The lowest amount to keep is only used when the item is new; an existing item keeps its own
-      { isNew: !existing, level: bagLevel, note: bagNote, value: bagValue, ...(!existing && bagMin.trim() !== '' ? { minimum: bagMin } : {}) },
+      { isNew: !existing, level: bagLevel, note: bagNote, ...(!existing ? { value: bagValue } : {}), ...(!existing && bagMin.trim() !== '' ? { minimum: bagMin } : {}) },
     );
     setBagText('');
     setBagQty('');
@@ -299,12 +327,15 @@ export function Receive() {
   const canSave = lines.length > 0 && incomplete === 0 && !missingDonor && !busy;
 
   const showValue = canEditCatalog && org.capabilities.includes('value');
-  // An optional estimate of what this line is worth, kept private to staff
+  // What one of an item is worth is set once, when the item is first added, and kept on the item. Every
+  // donation of it is then valued from that, so nobody types a value each time. Kept private to staff.
   const valueOf = (l: Line) => {
-    const amount = Number(l.value.replace(',', '.'));
-    return showValue && l.value.trim() !== '' && amount >= 0
-      ? { value: { status: 'estimated', amount, currency: 'CAD', method: 'staff_estimate' } }
-      : {};
+    if (!showValue || l.kind !== 'item') return {};
+    const typed = l.isNew && l.value.trim() !== '' ? Number(l.value.replace(',', '.')) : null;
+    const each = typed ?? itemById(l.itemId)?.unit_value ?? null;
+    const n = l.unknown ? null : parseQty(l.qty);
+    if (each === null || !Number.isFinite(each) || each < 0 || n === null) return {};
+    return { value: { status: 'estimated', amount: Math.round(each * n * 100) / 100, currency: 'CAD', method: 'staff_estimate' } };
   };
 
   async function save() {
@@ -353,6 +384,8 @@ export function Receive() {
           }
           const min = l.minimum.trim() === '' ? null : Number(l.minimum.replace(',', '.'));
           if (min !== null && Number.isFinite(min) && min >= 0 && min !== item.minimum) patchItem.minimum = min;
+          const each = showValue && l.isNew && l.value.trim() !== '' ? Number(l.value.replace(',', '.')) : null;
+          if (each !== null && Number.isFinite(each) && each >= 0 && each !== item.unit_value) patchItem.unit_value = each;
           if (Object.keys(patchItem).length > 0) {
             const { error: wErr } = await supabase.from('items').update(patchItem).eq('id', item.id);
             if (wErr) throw wErr;
@@ -454,8 +487,11 @@ export function Receive() {
   // "+ Add what one weighs", and open in place. A detail set to "Do not ask" is never shown.
   // "18 now, 43 with this, goal 40": how much there is, and how much there will be after this donation
   function stockContext(l: Line, item: Item): string {
+    return stockText(item, l.unknown ? '' : l.qty);
+  }
+  function stockText(item: Item, qty: string): string {
     const have = onHand(item.id);
-    const adding = l.unknown ? null : parseQty(l.qty);
+    const adding = qty.trim() === '' ? null : parseQty(qty);
     const parts = [`${fmtQty(have)} now`];
     if (adding !== null && adding > 0) parts.push(`${fmtQty(have + adding)} with this`);
     if (item.minimum !== null) parts.push(`goal ${fmtQty(item.minimum)}`);
@@ -468,7 +504,8 @@ export function Receive() {
     const tag = tagOf;
     // The lowest amount to keep belongs to the item, so it is only asked when the item is first added
     const minMode: FieldMode = canEditCatalog && l.isNew ? rf.minimum : 'off';
-    const valueMode: FieldMode = showValue ? 'optional' : 'off';
+    // What one is worth also belongs to the item: asked only when it is first added
+    const valueMode: FieldMode = showValue && l.isNew ? 'optional' : 'off';
     const minGiven = l.minimum.trim() !== '' && l.minimum !== (item.minimum === null ? '' : String(item.minimum));
     const open = (mode: FieldMode, given: boolean) => mode !== 'off' && (mode === 'required' || all || given);
     const showLevel = open(rf.level, l.level !== '');
@@ -523,7 +560,7 @@ export function Receive() {
             )}
             {showWorth && (
               <>
-                <label htmlFor={`v-${l.key}`}>Worth about (CAD, optional)</label>
+                <label htmlFor={`v-${l.key}`}>Worth of one (CAD, optional)</label>
                 <input id={`v-${l.key}`} inputMode="decimal" value={l.value} onChange={(e) => patch(l.key, { value: e.target.value })} />
               </>
             )}
@@ -608,11 +645,75 @@ export function Receive() {
                   onCancel={() => setNewName(null)}
                   onCreated={(item) => {
                     setNewName(null);
-                    addItem(item, '', undefined, { isNew: true });
+                    stage(item, true);
                   }}
                 />
+              ) : staged ? (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    addStaged();
+                  }}
+                >
+                  <div className="row" style={{ border: '1.5px solid var(--line)', borderRadius: 12, padding: '6px 12px', background: 'var(--bg)' }}>
+                    <span className="grow">
+                      <b>{staged.item.name}</b>
+                      {variantText(staged.item) && <small>{variantText(staged.item)}</small>}
+                    </span>
+                    <button type="button" className="linkbtn" onClick={() => setStaged(null)}>
+                      Change
+                    </button>
+                  </div>
+                  <label htmlFor="st-qty">How many ({staged.item.unit})</label>
+                  <input id="st-qty" autoFocus inputMode="decimal" value={stQty} onChange={(e) => setStQty(e.target.value)} />
+                  {rf.level !== 'off' && (
+                    <div role="group" aria-label={`How full is ${staged.item.name}${rf.level === 'required' ? ', required' : ''}`} style={{ marginTop: 10 }}>
+                      <span style={{ display: 'block', fontWeight: 600, fontSize: 13, marginBottom: 6 }}>
+                        How full{tagOf(rf.level)}
+                        <span style={{ fontWeight: 500, color: 'var(--mute)' }}>{stockText(staged.item, stQty)}</span>
+                      </span>
+                      <div className="chips">
+                        {(['out', 'low', 'okay', 'plenty'] as const).map((lv) => (
+                          <button key={lv} type="button" className="chip" aria-pressed={stLevel === lv} onClick={() => setStLevel(stLevel === lv ? '' : lv)}>
+                            {levelLabels[lv]}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  {rf.where !== 'off' && (
+                    <>
+                      {data.areas.some((a) => a.location_id === defaultLoc()) && (
+                        <>
+                          <label htmlFor="st-area">Area on the map{tagOf(rf.where)}</label>
+                          <select id="st-area" value={stArea} onChange={(e) => setStArea(e.target.value)}>
+                            <option value="">Not on the map</option>
+                            {data.areas
+                              .filter((a) => a.location_id === defaultLoc())
+                              .map((a) => (
+                                <option key={a.id} value={a.id}>
+                                  {a.name}
+                                </option>
+                              ))}
+                          </select>
+                        </>
+                      )}
+                      <label htmlFor="st-note">Which shelf or spot{tagOf(rf.where)}</label>
+                      <input id="st-note" value={stNote} placeholder="Closet B, shelf 2" onChange={(e) => setStNote(e.target.value)} />
+                    </>
+                  )}
+                  {showValue && staged.isNew && (
+                    <>
+                      <label htmlFor="st-value">Worth of one (CAD, optional)</label>
+                      <input id="st-value" inputMode="decimal" value={stValue} onChange={(e) => setStValue(e.target.value)} />
+                    </>
+                  )}
+                  <button className="btn sm" style={{ marginTop: 12 }}>
+                    Add to donation
+                  </button>
+                </form>
               ) : (
-                <ItemPicker label="Search for the item" items={data.items} onPick={addItem} onAddNew={(n) => setNewName(n)} />
+                <ItemPicker label="Search for the item" items={data.items} onPick={(it) => stage(it)} onAddNew={(n) => setNewName(n)} />
               )
             ) : (
               <form
@@ -700,7 +801,7 @@ export function Receive() {
                       )}
                       {showValue && (
                         <div>
-                          <label htmlFor="bag-value">Worth about (CAD, optional)</label>
+                          <label htmlFor="bag-value">Worth of one (CAD, optional)</label>
                           <input id="bag-value" inputMode="decimal" value={bagValue} onChange={(e) => setBagValue(e.target.value)} />
                         </div>
                       )}
