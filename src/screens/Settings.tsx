@@ -3,7 +3,7 @@ import { supabase } from '../lib/supabase';
 import { download, parseCsv, toCsv, toImportRows, type ImportRow } from '../lib/csv';
 import { friendlyError, rpc } from '../lib/post';
 import { levelLabels, useStock, variantText } from '../lib/stock';
-import type { Capability } from '../lib/org';
+import { defaultReceiveFields, type Capability, type FieldMode, type ReceiveFields } from '../lib/org';
 import { AddCategory, AddLocation } from '../components/Catalog';
 import { useToast } from '../components/ui';
 import { FeedbackInbox } from '../components/Feedback';
@@ -22,6 +22,7 @@ export function Settings() {
       <div className="grid">
         <ImportCard />
         <ExportCard />
+        <ReceiveFieldsCard />
         <FeedbackInbox />
 
         <section className="card" aria-labelledby="svc-h">
@@ -56,6 +57,70 @@ export function Settings() {
         </section>
       </div>
     </>
+  );
+}
+
+const receiveFieldRows: { key: keyof ReceiveFields; label: string; hint: string; canHide: boolean }[] = [
+  { key: 'donor', label: 'Who gave it', hint: 'Needed for thank-yous and donor history. Anonymous is allowed unless this is required.', canHide: false },
+  { key: 'level', label: 'How full it is', hint: 'Out, low, okay or plenty. Helpful for things you do not count exactly.', canHide: true },
+  { key: 'where', label: 'Where to find it', hint: 'A shelf or a spot on the map.', canHide: true },
+  { key: 'minimum', label: 'Keep at least', hint: 'The lowest amount before an item shows as running low. Staff only.', canHide: true },
+];
+
+// Admins and staff choose what is asked for when a donation is received, and what must be filled in.
+function ReceiveFieldsCard() {
+  const { org, reloadOrg } = useStock();
+  const toast = useToast();
+  const [fields, setFields] = useState<ReceiveFields>(org.receiveFields);
+  const [busy, setBusy] = useState(false);
+  if (org.role !== 'admin' && org.role !== 'staff') return null;
+  const changed = JSON.stringify(fields) !== JSON.stringify(org.receiveFields);
+
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      await rpc('set_receive_fields', { org: org.organizationId, fields });
+      await reloadOrg();
+      toast('Saved.');
+    } catch (err) {
+      toast(friendlyError(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form className="card" onSubmit={save} aria-labelledby="rf-h">
+      <h2 id="rf-h">What to ask when a donation comes in</h2>
+      <p className="sub" style={{ fontSize: 15 }}>
+        How many and where it is stored are always needed. For the rest, choose what is asked and what must be filled in. Required details
+        slow down a busy drop-off, so keep them for what you really use.
+      </p>
+      {receiveFieldRows.map((r) => (
+        <div key={r.key} style={{ marginTop: 12 }}>
+          <label htmlFor={`rf-${r.key}`}>{r.label}</label>
+          <select
+            id={`rf-${r.key}`}
+            value={fields[r.key]}
+            onChange={(e) => setFields((f) => ({ ...f, [r.key]: e.target.value as FieldMode }))}
+          >
+            {r.canHide && <option value="off">Do not ask</option>}
+            <option value="optional">Ask, but it can be skipped</option>
+            <option value="required">Required</option>
+          </select>
+          <small style={{ display: 'block', color: 'var(--mute)' }}>{r.hint}</small>
+        </div>
+      ))}
+      <div style={{ display: 'flex', gap: 10, marginTop: 14, flexWrap: 'wrap' }}>
+        <button className="btn" disabled={busy || !changed}>
+          Save
+        </button>
+        <button type="button" className="btn alt" disabled={busy} onClick={() => setFields(defaultReceiveFields)}>
+          Back to the suggested set-up
+        </button>
+      </div>
+    </form>
   );
 }
 

@@ -3,6 +3,13 @@ import { supabase } from './supabase';
 export type Role = 'admin' | 'staff' | 'volunteer' | 'station';
 export type Capability = 'stock' | 'giveout' | 'needs' | 'drives' | 'supporters' | 'value' | 'kits' | 'maps';
 
+// What is asked for when a donation is received. Quantity and place are always needed.
+export type FieldMode = 'off' | 'optional' | 'required';
+export type ReceiveFields = Record<'donor' | 'level' | 'where' | 'minimum', FieldMode>;
+// Collects the data that makes the stock useful without slowing down a busy drop-off: who gave it,
+// how full and where to find it are asked but can be skipped, and staff can make any of them required.
+export const defaultReceiveFields: ReceiveFields = { donor: 'optional', level: 'optional', where: 'optional', minimum: 'optional' };
+
 export interface OrgContext {
   organizationId: string;
   organizationName: string;
@@ -13,6 +20,7 @@ export interface OrgContext {
   recipientNoun: string;
   // What the organization means by each level, in its own words (optional).
   levelHints: Record<string, string>;
+  receiveFields: ReceiveFields;
 }
 
 // Suggested wording for the levels. Organizations can rewrite it in Settings.
@@ -42,7 +50,7 @@ export async function loadOrg(): Promise<OrgContext | null> {
 
   const { data: settings, error: settingsError } = await supabase
     .from('org_settings')
-    .select('enabled_capabilities, give_out_label, recipient_noun, level_hints')
+    .select('enabled_capabilities, give_out_label, recipient_noun, level_hints, receive_fields')
     .eq('organization_id', member.organization_id)
     .single();
   if (settingsError) throw settingsError;
@@ -57,6 +65,7 @@ export async function loadOrg(): Promise<OrgContext | null> {
     giveOutLabel: settings.give_out_label,
     recipientNoun: settings.recipient_noun,
     levelHints: { ...defaultLevelHints, ...((settings.level_hints ?? {}) as Record<string, string>) },
+    receiveFields: { ...defaultReceiveFields, ...((settings.receive_fields ?? {}) as Partial<ReceiveFields>) },
   };
 }
 

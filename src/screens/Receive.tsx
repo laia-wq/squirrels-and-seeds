@@ -22,8 +22,7 @@ interface Line {
   // How much one piece weighs (optional for bags and boxes, needed for things counted by weight)
   eachWeight: string;
   eachUnit: string;
-  // Optional extra details that belong to the item rather than this donation
-  showMore: boolean;
+  // Details that belong to the item rather than this donation (shown or required per Settings)
   level: string;
   note: string;
   areaId: string;
@@ -54,6 +53,7 @@ export function Receive() {
   const manyPlaces = hasManyPlaces(data.locations);
   const hasDrives = org.capabilities.includes('drives');
   const hasStock = org.capabilities.includes('stock');
+  const rf = org.receiveFields;
   const [donorId, setDonorId] = useState('');
   const [donorDraft, setDonorDraft] = useState<DonorDraft>(noDraft);
   // Changes after each saved donation, so the donor box starts empty again
@@ -111,7 +111,6 @@ export function Receive() {
         unknown: false,
         eachWeight: each && each.weight.trim() !== '' ? each.weight : item.piece_weight ? String(item.piece_weight) : '',
         eachUnit: each && each.weight.trim() !== '' ? each.unit : (item.piece_weight_unit ?? (isWeightUnit(item.unit) ? item.unit : 'lb')),
-        showMore: false,
         level: '',
         note: '',
         areaId: '',
@@ -146,7 +145,6 @@ export function Receive() {
           unknown: false,
           eachWeight: '',
           eachUnit: 'lb',
-          showMore: false,
           level: '',
           note: '',
           areaId: '',
@@ -202,7 +200,14 @@ export function Receive() {
   // Every line needs a number. When it really is not known, say so: the item is then flagged for a
   // count instead of its total quietly missing this donation.
   function problem(l: Line): string {
-    if (l.unknown) return '';
+    // Details the organization has made required in Settings
+    let extra = '';
+    if (l.kind === 'item') {
+      if (rf.level === 'required' && !l.level) extra = 'Say how full it is.';
+      else if (rf.where === 'required' && !l.note.trim() && !l.areaId) extra = 'Say where to find it.';
+      else if (rf.minimum === 'required' && canEditCatalog && l.minimum.trim() === '') extra = 'Say the lowest amount to keep.';
+    }
+    if (l.unknown) return extra;
     const n = parseQty(l.qty);
     if (l.qty.trim() === '') return 'Enter how many, or tick Don’t know how many.';
     if (n === null || n <= 0) return 'Enter a number above zero.';
@@ -210,10 +215,14 @@ export function Receive() {
     if (l.kind === 'item' && canEditCatalog && isWeightUnit(itemById(l.itemId)?.unit ?? '') && !(Number(l.eachWeight.replace(',', '.')) > 0))
       return 'Say how much one piece weighs.';
     if (l.kind === 'bag' && n !== null && !l.unit.trim()) return 'Say what it is counted in.';
-    return '';
+    return extra;
   }
   const incomplete = lines.filter((l) => problem(l) !== '').length;
-  const canSave = lines.length > 0 && incomplete === 0 && !busy;
+  // When a donor is required, every line needs one: the donation's donor, or its own
+  const missingDonor =
+    rf.donor === 'required' &&
+    lines.some((l) => (l.ownDonor ? !l.donorId && !hasDraft(l.donorDraft) : !donorId && !hasDraft(donorDraft)));
+  const canSave = lines.length > 0 && incomplete === 0 && !missingDonor && !busy;
 
   const showValue = canEditCatalog && org.capabilities.includes('value');
   // An optional estimate of what this line is worth, kept private to staff
@@ -580,16 +589,27 @@ export function Receive() {
                           {p}
                         </span>
                       )}
-                      {l.kind === 'item' && item && (
-                        <div style={{ marginTop: 14 }}>
-                          <button type="button" className="linkbtn" aria-expanded={l.showMore} onClick={() => patch(l.key, { showMore: !l.showMore })}>
-                            {l.showMore ? 'Fewer details' : 'More details: where it is, how full, goal'}
-                          </button>
-                          {l.showMore && (
-                            <div className="more-box">
+                      {l.kind === 'item' && item && (rf.level !== 'off' || rf.where !== 'off' || (rf.minimum !== 'off' && canEditCatalog) || showValue) && (
+                        <div className="more-box" style={{ marginTop: 14 }}>
+                          {rf.level !== 'off' && (
+                            <div role="group" aria-label={`How full is ${item.name}${rf.level === 'required' ? ', required' : ''}`}>
+                              <span style={{ display: 'block', fontWeight: 600, fontSize: 13, marginBottom: 6 }}>
+                                How full is it{rf.level === 'optional' ? ' (optional)' : ''}
+                              </span>
+                              <div className="chips">
+                                {(['out', 'low', 'okay', 'plenty'] as const).map((lv) => (
+                                  <button key={lv} type="button" className="chip" aria-pressed={l.level === lv} onClick={() => patch(l.key, { level: l.level === lv ? '' : lv })}>
+                                    {levelLabels[lv]}
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+                          {rf.where !== 'off' && (
+                            <>
                               {data.areas.some((a) => a.location_id === (l.locationId || defaultLoc())) && (
                                 <>
-                                  <label htmlFor={`a-${l.key}`}>Area on the map</label>
+                                  <label htmlFor={`a-${l.key}`}>Area on the map{rf.where === 'optional' ? ' (optional)' : ''}</label>
                                   <select id={`a-${l.key}`} value={l.areaId} onChange={(e) => patch(l.key, { areaId: e.target.value })}>
                                     <option value="">Not on the map</option>
                                     {data.areas
@@ -602,28 +622,21 @@ export function Receive() {
                                   </select>
                                 </>
                               )}
-                              <label htmlFor={`n-${l.key}`}>Where to find it</label>
+                              <label htmlFor={`n-${l.key}`}>Where to find it{rf.where === 'optional' ? ' (optional)' : ''}</label>
                               <input id={`n-${l.key}`} value={l.note} placeholder="Closet B, shelf 2" onChange={(e) => patch(l.key, { note: e.target.value })} />
-                              <div className="chips" role="group" aria-label={`How full is ${item.name}`} style={{ marginTop: 10 }}>
-                                {(['out', 'low', 'okay', 'plenty'] as const).map((lv) => (
-                                  <button key={lv} type="button" className="chip" aria-pressed={l.level === lv} onClick={() => patch(l.key, { level: l.level === lv ? '' : lv })}>
-                                    {levelLabels[lv]}
-                                  </button>
-                                ))}
-                              </div>
-                              {showValue && (
-                                <>
-                                  <label htmlFor={`v-${l.key}`}>Worth about (CAD, optional)</label>
-                                  <input id={`v-${l.key}`} inputMode="decimal" value={l.value} onChange={(e) => patch(l.key, { value: e.target.value })} />
-                                </>
-                              )}
-                              {canEditCatalog && (
-                                <>
-                                  <label htmlFor={`m-${l.key}`}>Keep at least ({item.unit})</label>
-                                  <input id={`m-${l.key}`} inputMode="decimal" value={l.minimum} onChange={(e) => patch(l.key, { minimum: e.target.value })} />
-                                </>
-                              )}
-                            </div>
+                            </>
+                          )}
+                          {rf.minimum !== 'off' && canEditCatalog && (
+                            <>
+                              <label htmlFor={`m-${l.key}`}>Keep at least ({item.unit}){rf.minimum === 'optional' ? ' (optional)' : ''}</label>
+                              <input id={`m-${l.key}`} inputMode="decimal" value={l.minimum} onChange={(e) => patch(l.key, { minimum: e.target.value })} />
+                            </>
+                          )}
+                          {showValue && (
+                            <>
+                              <label htmlFor={`v-${l.key}`}>Worth about (CAD, optional)</label>
+                              <input id={`v-${l.key}`} inputMode="decimal" value={l.value} onChange={(e) => patch(l.key, { value: e.target.value })} />
+                            </>
                           )}
                         </div>
                       )}                      <div className="line-actions">
@@ -643,8 +656,8 @@ export function Receive() {
                               onChange={(id) => patch(l.key, { donorId: id })}
                               autoSave
                               onDraft={(d) => patch(l.key, { donorDraft: d })}
-                              optional
-                              help="Type a name, or leave blank for anonymous"
+                              optional={rf.donor !== 'required'}
+                              help={rf.donor === 'required' ? 'Type a name, email or phone' : 'Type a name, or leave blank for anonymous'}
                             />
                             <button type="button" className="linkbtn" onClick={() => patch(l.key, { ownDonor: false, donorId: '' })}>
                               Same donor as the donation
@@ -673,8 +686,8 @@ export function Receive() {
             label="Donor"
             value={donorId}
             onChange={setDonorId}
-            optional
-            help="Type a name, or leave blank for anonymous"
+            optional={rf.donor !== 'required'}
+            help={rf.donor === 'required' ? 'Type a name, email or phone' : 'Type a name, or leave blank for anonymous'}
             autoOpenContact={lines.length > 0}
             autoSave
             onDraft={setDonorDraft}
@@ -733,6 +746,7 @@ export function Receive() {
             </p>
           )}
           {incomplete > 0 && <p className="warn">{incomplete === 1 ? 'One line needs' : `${incomplete} lines need`} attention above.</p>}
+          {missingDonor && <p className="warn">Say who gave this before saving.</p>}
           {error && (
             <p className="notice error" role="alert">
               {error}
