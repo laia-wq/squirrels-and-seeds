@@ -1,0 +1,19 @@
+category,name,variant,unit,minimum,location,quantity
+Clothing,Winter coats,Child,pieces,10,Southwood Resource Centre (SRC),14
+Clothing,Winter coats,Child,pieces,10,Kinbridge Main,3
+Clothing,Winter coats,Adult,pieces,10,Kinbridge Main,22
+Clothing,Winter coats,Adult,pieces,10,Christopher Champlain Resource Centre (CCRC),6
+Clothing,Hats and mitts,,pieces,40,Kinbridge Main,85
+Clothing,Hats and mitts,,pieces,40,Southwood Resource Centre (SRC),30
+Clothing,Socks,,pairs,50,Kinbridge Main,120
+Clothing,Work clothes,Youth,pieces,15,Kinbridge Main,18
+Clothing,Backpacks,,pieces,25,Kinbridge Main,40
+Clothing,Backpacks,,pieces,25,Southwood Resource Centre (SRC),12
+Household goods,Baby bottles,,pieces,12,Kinbridge Main,20
+Household goods,Baby bottles,,pieces,12,Christopher Champlain Resource Centre (CCRC),8
+Household goods,Pots and pans,,sets,10,Southwood Resource Centre (SRC),9
+Household goods,Dishes and cutlery,,sets,15,Kinbridge Main,25
+Household goods,Bedding sets,,sets,15,Christopher Champlain Resource Centre (CCRC),11
+Household goods,Bedding sets,,sets,15,Southwood Resource Centre (SRC),6
+Household goods,Towels,,pieces,40,Kinbridge Main,55
+Household goods,Kettles and small appliances,,pieces,8,Southwood Resource Centre (SRC),7
