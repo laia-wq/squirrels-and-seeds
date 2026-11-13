@@ -1,4 +1,8 @@
 /* Screen-level styles ported from the prototype. */
+/* How many are at each place, under an item in the list: quiet boxes, with the number in bold */
+.loc-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.loc-chip { display: inline-flex; align-items: center; gap: 8px; padding: 3px 10px; border-radius: 8px; background: var(--bg); border: 1px solid var(--line); font-size: 13px; font-weight: 500; color: var(--mute); }
+.loc-chip b { color: var(--forest); font-size: 14px; font-weight: 700; }
 .pill { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border-radius: 99px; font-size: 12px; font-weight: 700; white-space: nowrap; }
 .p-ok { background: var(--sagel); color: var(--forest); }
 .p-low { background: var(--seedl); color: var(--low-ink); }

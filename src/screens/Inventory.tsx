@@ -151,10 +151,6 @@ export function Inventory() {
                     <small>
                       {[
                         categoryName(data.categories, item),
-                        // With several places, say how many are in each so the right site is easy to find
-                        manyPlaces && positions.length > 0
-                          ? positions.map((p) => `${locationName(data.locations, p.location_id)} ${fmtQty(p.balance)}`).join(' · ')
-                          : '',
                         notes.length > 0 ? `${notes[0].note}${notes.length > 1 ? ` (+${notes.length - 1} more)` : ''}` : '',
                         positions.length === 0 && levels.length === 0 && notes.length === 0
                           ? mode === 'not_tracked'
@@ -165,6 +161,17 @@ export function Inventory() {
                         .filter(Boolean)
                         .join(' · ')}
                     </small>
+                    {/* With several places, how many are at each, so the right site is easy to spot */}
+                    {manyPlaces && positions.length > 0 && (
+                      <span className="loc-chips">
+                        {positions.map((p) => (
+                          <span key={p.location_id} className="loc-chip">
+                            {locationName(data.locations, p.location_id)}
+                            <b>{fmtQty(p.balance)}</b>
+                          </span>
+                        ))}
+                      </span>
+                    )}
                   </div>
                   {countLow && <Pill tone="low">Low</Pill>}
                   <StockPill positions={positions} />
@@ -206,6 +213,8 @@ export function ItemDrawer({ itemId, onClose }: { itemId: string; onClose: () =>
   const item = data.items.find((i) => i.id === itemId);
   const [history, setHistory] = useState<Txn[] | null>(null);
   const [removing, setRemoving] = useState(false);
+  // Which place is shown: all of them, or one at a time when there are several
+  const [placeId, setPlaceId] = useState('all');
 
   async function loadHistory() {
     const { data: rows } = await supabase
@@ -227,6 +236,10 @@ export function ItemDrawer({ itemId, onClose }: { itemId: string; onClose: () =>
   const positions = data.positions.filter((p) => p.item_id === itemId);
   const state = data.states.find((s) => s.item_id === itemId);
   const stockLocs = data.locations.filter((l) => l.holds_stock);
+  const oneAtATime = manyPlaces && stockLocs.length > 1;
+  const shownLocs = oneAtATime && placeId !== 'all' ? stockLocs.filter((l) => l.id === placeId) : stockLocs;
+  const shownPositions = oneAtATime && placeId !== 'all' ? positions.filter((p) => p.location_id === placeId) : positions;
+  const totalHere = positions.reduce((s, p) => s + p.balance, 0);
   const reversed = new Set((history ?? []).map((t) => t.reverses_id).filter(Boolean) as string[]);
 
   async function undo(txn: Txn) {
@@ -282,12 +295,67 @@ export function ItemDrawer({ itemId, onClose }: { itemId: string; onClose: () =>
         {` · counted in ${item.unit}`}
       </p>
 
-      {canEditCatalog && <DetailsEditor item={item} />}
+      {/* How many comes first: it is what people look for. With several places, a tab for each */}
+      {positions.length > 0 && (
+        <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, margin: '4px 0 10px' }}>
+          <span style={{ font: '700 38px Fraunces, Georgia, serif', lineHeight: 1 }}>{fmtQty(totalHere)}</span>
+          <span className="sub" style={{ margin: 0 }}>
+            {item.unit}
+            {oneAtATime ? ' in all places' : ' in stock'}
+          </span>
+        </div>
+      )}
+      {oneAtATime && (
+        <div className="chips" role="group" aria-label="Place" style={{ marginBottom: 6 }}>
+          <button className="chip" aria-pressed={placeId === 'all'} onClick={() => setPlaceId('all')}>
+            All places
+          </button>
+          {stockLocs.map((l) => (
+            <button key={l.id} className="chip" aria-pressed={placeId === l.id} onClick={() => setPlaceId(l.id)}>
+              {l.name}
+              <b style={{ marginLeft: 6 }}>{fmtQty(positions.find((p) => p.location_id === l.id)?.balance ?? 0)}</b>
+            </button>
+          ))}
+        </div>
+      )}
+
+      <>
+        <h3>How many</h3>
+        <div className="card" style={{ margin: '10px 0 18px', padding: '6px 14px' }}>
+          {shownPositions.length === 0 && <p className="sub">No number recorded yet. Receive some, or do a stock check.</p>}
+          {shownPositions.map((p) => (
+            <div key={p.location_id} className="row">
+              <div className="grow">
+                <b>{manyPlaces ? locationName(data.locations, p.location_id) : 'In stock'}</b>
+                <small>
+                  {p.counted_at ? `Shelf counted ${ago(p.counted_at)}` : 'Shelf not counted yet'}
+                  {p.status === 'recount_needed' && ' · give-outs went past the recorded amount'}
+                </small>
+              </div>
+              <StockPill positions={[p]} />
+              <div className="qty">
+                {fmtQty(p.balance)}
+                <small>{p.unit}</small>
+              </div>
+            </div>
+          ))}
+          <div style={{ display: 'flex', gap: 10, padding: '12px 0 6px', flexWrap: 'wrap' }}>
+            <button className="btn alt sm" onClick={() => go('count', { itemId })}>
+              Count it
+            </button>
+            {manyPlaces && (
+              <button className="btn alt sm" onClick={() => go('move', { itemId })}>
+                Move it
+              </button>
+            )}
+          </div>
+        </div>
+      </>
 
       <>
         <h3>How full is it?</h3>
         {stockLocs.length === 0 && <p className="sub">Add a place first</p>}
-        {stockLocs.map((l) => {
+        {shownLocs.map((l) => {
           const lv = data.levels.find((x) => x.item_id === itemId && x.location_id === l.id);
           const staleLevel = lv ? Date.now() - new Date(lv.observed_at).getTime() > (state?.recheck_days ?? 30) * 86400000 : false;
           return (
@@ -320,44 +388,9 @@ export function ItemDrawer({ itemId, onClose }: { itemId: string; onClose: () =>
         })}
       </>
 
-      {(
-        <>
-          <h3>How many</h3>
-          <div className="card" style={{ margin: '10px 0 18px', padding: '6px 14px' }}>
-            {positions.length === 0 && <p className="sub">No number recorded yet. Receive some, or do a stock check.</p>}
-            {positions.map((p) => (
-              <div key={p.location_id} className="row">
-                <div className="grow">
-                  <b>{manyPlaces ? locationName(data.locations, p.location_id) : 'In stock'}</b>
-                  <small>
-                    {p.counted_at ? `Shelf counted ${ago(p.counted_at)}` : 'Shelf not counted yet'}
-                    {p.status === 'recount_needed' && ' · give-outs went past the recorded amount'}
-                  </small>
-                </div>
-                <StockPill positions={[p]} />
-                <div className="qty">
-                  {fmtQty(p.balance)}
-                  <small>{p.unit}</small>
-                </div>
-              </div>
-            ))}
-            <div style={{ display: 'flex', gap: 10, padding: '12px 0 6px', flexWrap: 'wrap' }}>
-              <button className="btn alt sm" onClick={() => go('count', { itemId })}>
-                Count it
-              </button>
-              {manyPlaces && (
-                <button className="btn alt sm" onClick={() => go('move', { itemId })}>
-                  Move it
-                </button>
-              )}
-            </div>
-          </div>
-        </>
-      )}
+      <NoteEditor key={placeId} itemId={itemId} locations={shownLocs} manyPlaces={manyPlaces} onSave={(locId, text, areaId) => observe(locId, 'where', text, areaId)} />
 
-
-      <NoteEditor itemId={itemId} locations={stockLocs} manyPlaces={manyPlaces} onSave={(locId, text, areaId) => observe(locId, 'where', text, areaId)} />
-
+      {canEditCatalog && <DetailsEditor item={item} />}
       {canEditCatalog && <PieceWeightEditor item={item} />}
       {canEditCatalog && <MinimumEditor item={item} onSaved={() => undefined} />}
 

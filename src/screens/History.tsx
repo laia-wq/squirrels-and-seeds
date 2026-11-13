@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { friendlyError, rpc } from '../lib/post';
-import { fmtQty, isWeightUnit, useStock } from '../lib/stock';
+import { fmtQty, hasManyPlaces, isWeightUnit, useStock } from '../lib/stock';
 import { rangeLabels, rangeStart, type RangeKey } from '../lib/range';
 import type { Txn } from '../lib/types';
 import { Pill, useToast } from '../components/ui';
@@ -31,6 +31,8 @@ interface Row {
     quantity: number | null;
     unit: string | null;
     effect: string;
+    from_location_id: string | null;
+    to_location_id: string | null;
   }[];
 }
 
@@ -68,7 +70,7 @@ export function History() {
       for (let offset = 0; ; offset += 1000) {
         let q = supabase
           .from('transactions')
-          .select('id, kind, created_at, helper_name, reference, reverses_id, transaction_lines(item_id, category_id, description, quantity, unit, effect)')
+          .select('id, kind, created_at, helper_name, reference, reverses_id, transaction_lines(item_id, category_id, description, quantity, unit, effect, from_location_id, to_location_id)')
           .eq('organization_id', org.organizationId)
           .order('created_at', { ascending: false })
           .range(offset, offset + 999);
@@ -164,12 +166,20 @@ export function History() {
 
   const activity = (rows ?? []).filter((t) => (kind === 'all' ? t.kind !== 'correct' : t.kind === kind));
 
-  function describe(t: Row): string {
-    const parts = t.transaction_lines.map((l) => {
+  // Every line of an entry, one per row, with the place when there is more than one
+  const manyPlaces = hasManyPlaces(data.locations);
+  const placeName = (id: string | null) => data.locations.find((l) => l.id === id)?.name;
+  function describe(t: Row): string[] {
+    return t.transaction_lines.map((l) => {
       const name = everyItem.find((i) => i.id === l.item_id)?.name ?? l.description ?? 'Items';
-      return l.quantity === null ? name : `${fmtQty(l.quantity)} ${l.unit ?? ''} ${name}`.replace('  ', ' ').trim();
+      const base = l.quantity === null ? name : `${fmtQty(l.quantity)} ${l.unit ?? ''} ${name}`.replace('  ', ' ').trim();
+      if (!manyPlaces) return base;
+      const at =
+        t.kind === 'move'
+          ? [placeName(l.from_location_id), placeName(l.to_location_id)].filter(Boolean).join(' → ')
+          : (t.kind === 'give' ? placeName(l.from_location_id) : placeName(l.to_location_id) ?? placeName(l.from_location_id)) ?? '';
+      return at ? `${base} · ${at}` : base;
     });
-    return parts.slice(0, 3).join(', ') + (parts.length > 3 ? `, +${parts.length - 3} more` : '');
   }
 
   const periodText = range === 'custom' ? `${from || 'the start'} to ${to || 'today'}` : rangeLabels[range].toLowerCase();
@@ -341,7 +351,9 @@ export function History() {
                     {kindWords[t.kind]}
                     {undone.has(t.id) ? ' (undone)' : ''}
                   </b>
-                  <small>{describe(t)}</small>
+                  {describe(t).map((line, i) => (
+                    <small key={i}>{line}</small>
+                  ))}
                   <small>
                     {when(t.created_at)}
                     {t.helper_name ? ` · by ${t.helper_name}` : ''}
@@ -349,7 +361,9 @@ export function History() {
                   </small>
                 </div>
                 {t.kind === 'receive' && !undone.has(t.id) && <Pill tone="ok">In</Pill>}
-                {t.kind === 'give' && !undone.has(t.id) && <Pill tone="low">Out</Pill>}
+                {t.kind === 'give' && !undone.has(t.id) && <Pill tone="out">Out</Pill>}
+                {t.kind === 'count' && !undone.has(t.id) && <Pill tone="ok">Counted</Pill>}
+                {t.kind === 'move' && !undone.has(t.id) && <Pill tone="ok">Moved</Pill>}
               </li>
             ))}
           </ul>
