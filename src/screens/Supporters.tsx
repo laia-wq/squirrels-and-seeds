@@ -205,7 +205,7 @@ function SupporterDrawer({ partyId, onClose }: { partyId: string; onClose: () =>
         {party.external_ref ? ` · CRM reference ${party.external_ref}` : ''}
       </p>
 
-      <h3 style={{ marginTop: 18 }}>What they have given</h3>
+      <h3 style={{ marginTop: 18 }}>What they gave</h3>
       {history.length === 0 && <p className="sub">Nothing recorded against this name yet</p>}
       {byYear.map((y) => (
         <p key={y} style={{ margin: '4px 0' }}>

@@ -1,8 +1,10 @@
 /* Screen-level styles ported from the prototype. */
-/* How many are at each place, under an item in the list: quiet boxes, with the number in bold */
-.loc-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
-.loc-chip { display: inline-flex; align-items: center; gap: 8px; padding: 3px 10px; border-radius: 8px; background: var(--bg); border: 1px solid var(--line); font-size: 13px; font-weight: 500; color: var(--mute); }
-.loc-chip b { color: var(--forest); font-size: 14px; font-weight: 700; }
+/* How many are at each place, on the same line as the category: bold serif numbers, a thin line between places */
+.loc { white-space: nowrap; }
+.loc + .loc { margin-left: 10px; padding-left: 10px; border-left: 1px solid var(--line); }
+.loc b { font-family: Fraunces, Georgia, serif; font-size: 1.2em; font-weight: 700; color: var(--ink); }
+/* A line and some air between the parts of a side panel, so they do not run together */
+.drawer h3 { margin-top: 22px !important; padding-top: 16px; border-top: 1px solid var(--line); }
 .pill { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border-radius: 99px; font-size: 12px; font-weight: 700; white-space: nowrap; }
 .p-ok { background: var(--sagel); color: var(--forest); }
 .p-low { background: var(--seedl); color: var(--low-ink); }

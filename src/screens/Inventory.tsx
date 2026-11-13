@@ -160,18 +160,18 @@ export function Inventory() {
                       ]
                         .filter(Boolean)
                         .join(' · ')}
+                      {/* With several places, how many are at each: bold numbers, with a thin line between places */}
+                      {manyPlaces && positions.length > 0 && (
+                        <>
+                          {' · '}
+                          {positions.map((p) => (
+                            <span key={p.location_id} className="loc">
+                              {locationName(data.locations, p.location_id)} <b>{fmtQty(p.balance)}</b>
+                            </span>
+                          ))}
+                        </>
+                      )}
                     </small>
-                    {/* With several places, how many are at each, so the right site is easy to spot */}
-                    {manyPlaces && positions.length > 0 && (
-                      <span className="loc-chips">
-                        {positions.map((p) => (
-                          <span key={p.location_id} className="loc-chip">
-                            {locationName(data.locations, p.location_id)}
-                            <b>{fmtQty(p.balance)}</b>
-                          </span>
-                        ))}
-                      </span>
-                    )}
                   </div>
                   {countLow && <Pill tone="low">Low</Pill>}
                   <StockPill positions={positions} />
@@ -213,8 +213,8 @@ export function ItemDrawer({ itemId, onClose }: { itemId: string; onClose: () =>
   const item = data.items.find((i) => i.id === itemId);
   const [history, setHistory] = useState<Txn[] | null>(null);
   const [removing, setRemoving] = useState(false);
-  // Which place is shown: all of them, or one at a time when there are several
-  const [placeId, setPlaceId] = useState('all');
+  // With several places, one is shown at a time. It starts on the first place that has this item.
+  const [chosenPlace, setPlaceId] = useState('');
 
   async function loadHistory() {
     const { data: rows } = await supabase
@@ -237,9 +237,10 @@ export function ItemDrawer({ itemId, onClose }: { itemId: string; onClose: () =>
   const state = data.states.find((s) => s.item_id === itemId);
   const stockLocs = data.locations.filter((l) => l.holds_stock);
   const oneAtATime = manyPlaces && stockLocs.length > 1;
-  const shownLocs = oneAtATime && placeId !== 'all' ? stockLocs.filter((l) => l.id === placeId) : stockLocs;
-  const shownPositions = oneAtATime && placeId !== 'all' ? positions.filter((p) => p.location_id === placeId) : positions;
-  const totalHere = positions.reduce((s, p) => s + p.balance, 0);
+  const placeId = chosenPlace || positions[0]?.location_id || stockLocs[0]?.id || '';
+  const shownLocs = oneAtATime ? stockLocs.filter((l) => l.id === placeId) : stockLocs;
+  const shownPositions = oneAtATime ? positions.filter((p) => p.location_id === placeId) : positions;
+  const totalHere = shownPositions.reduce((s, p) => s + p.balance, 0);
   const reversed = new Set((history ?? []).map((t) => t.reverses_id).filter(Boolean) as string[]);
 
   async function undo(txn: Txn) {
@@ -296,20 +297,8 @@ export function ItemDrawer({ itemId, onClose }: { itemId: string; onClose: () =>
       </p>
 
       {/* How many comes first: it is what people look for. With several places, a tab for each */}
-      {positions.length > 0 && (
-        <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, margin: '4px 0 10px' }}>
-          <span style={{ font: '700 38px Fraunces, Georgia, serif', lineHeight: 1 }}>{fmtQty(totalHere)}</span>
-          <span className="sub" style={{ margin: 0 }}>
-            {item.unit}
-            {oneAtATime ? ' in all places' : ' in stock'}
-          </span>
-        </div>
-      )}
       {oneAtATime && (
         <div className="chips" role="group" aria-label="Place" style={{ marginBottom: 6 }}>
-          <button className="chip" aria-pressed={placeId === 'all'} onClick={() => setPlaceId('all')}>
-            All places
-          </button>
           {stockLocs.map((l) => (
             <button key={l.id} className="chip" aria-pressed={placeId === l.id} onClick={() => setPlaceId(l.id)}>
               {l.name}
@@ -321,6 +310,15 @@ export function ItemDrawer({ itemId, onClose }: { itemId: string; onClose: () =>
 
       <>
         <h3>How many</h3>
+        {shownPositions.length > 0 && (
+          <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, margin: '6px 0 4px' }}>
+            <span style={{ font: '700 38px Fraunces, Georgia, serif', lineHeight: 1 }}>{fmtQty(totalHere)}</span>
+            <span className="sub" style={{ margin: 0 }}>
+              {item.unit}
+              {oneAtATime ? ` at ${locationName(data.locations, placeId)}` : ' in stock'}
+            </span>
+          </div>
+        )}
         <div className="card" style={{ margin: '10px 0 18px', padding: '6px 14px' }}>
           {shownPositions.length === 0 && <p className="sub">No number recorded yet. Receive some, or do a stock check.</p>}
           {shownPositions.map((p) => (
@@ -460,7 +458,8 @@ function NoteEditor(props: {
   const [loc, setLoc] = useState(props.locations[0]?.id ?? '');
   const [text, setText] = useState('');
   const [areaId, setAreaId] = useState('');
-  const notes = data.notes.filter((n) => n.item_id === props.itemId);
+  // Only notes for the place being shown
+  const notes = data.notes.filter((n) => n.item_id === props.itemId && props.locations.some((l) => l.id === n.location_id));
   const areas = data.areas.filter((a) => a.location_id === loc);
   const shown = notes[0];
   const { image } = useMapImage(shown?.area_id ? shown.location_id : undefined);
@@ -471,7 +470,7 @@ function NoteEditor(props: {
       {notes.length === 0 && <p className="sub">No location note yet</p>}
       {notes.map((n) => (
         <p key={n.location_id} style={{ margin: '6px 0' }}>
-          {props.manyPlaces && <b>{props.locations.find((l) => l.id === n.location_id)?.name}: </b>}
+          {props.manyPlaces && props.locations.length > 1 && <b>{props.locations.find((l) => l.id === n.location_id)?.name}: </b>}
           {n.note}{' '}
           <small style={{ color: 'var(--mute)' }}>noted {ago(n.observed_at)}</small>
         </p>
@@ -487,7 +486,8 @@ function NoteEditor(props: {
           if (loc && (text.trim() || areaId)) void props.onSave(loc, text.trim(), areaId || undefined).then(() => { setText(''); setAreaId(''); });
         }}
       >
-        {props.manyPlaces && (
+        {/* The place is already chosen at the top of the panel, so it is only asked when several are shown */}
+        {props.manyPlaces && props.locations.length > 1 && (
           <>
             <label htmlFor="note-loc">Place</label>
             <select id="note-loc" value={loc} onChange={(e) => { setLoc(e.target.value); setAreaId(''); }}>

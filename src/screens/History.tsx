@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { friendlyError, rpc } from '../lib/post';
-import { fmtQty, hasManyPlaces, isWeightUnit, useStock } from '../lib/stock';
+import { fmtQty, isWeightUnit, useStock } from '../lib/stock';
 import { rangeLabels, rangeStart, type RangeKey } from '../lib/range';
 import type { Txn } from '../lib/types';
 import { Pill, useToast } from '../components/ui';
@@ -105,18 +105,27 @@ export function History() {
   const undone = useMemo(() => new Set((rows ?? []).map((r) => r.reverses_id).filter(Boolean) as string[]), [rows]);
 
   const totals = useMemo(() => {
-    const map = new Map<string, { category: string; unit: string; inQty: number; outQty: number }>();
+    const map = new Map<string, { category: string; unit: string; inQty: number; outQty: number; countQty: number }>();
+    // Counts and imports are what was found on the shelf. Only the latest count of each item at each place is
+    // used, so counting the same shelf twice does not double it. (Newest entries come first.)
+    const seenCounts = new Set<string>();
     for (const t of rows ?? []) {
-      if (t.reverses_id || undone.has(t.id) || (t.kind !== 'receive' && t.kind !== 'give')) continue;
+      if (t.reverses_id || undone.has(t.id) || (t.kind !== 'receive' && t.kind !== 'give' && t.kind !== 'count')) continue;
       for (const l of t.transaction_lines) {
         if (l.quantity === null || !l.unit) continue;
+        if (t.kind === 'count') {
+          const once = `${l.item_id}|${l.to_location_id ?? l.from_location_id ?? ''}`;
+          if (seenCounts.has(once)) continue;
+          seenCounts.add(once);
+        }
         const item = everyItem.find((i) => i.id === l.item_id);
         const catId = item?.category_id ?? l.category_id;
         const category = data.categories.find((c) => c.id === catId)?.name ?? 'Not sorted yet';
         const key = `${category}|${l.unit}`;
-        const cur = map.get(key) ?? { category, unit: l.unit, inQty: 0, outQty: 0 };
+        const cur = map.get(key) ?? { category, unit: l.unit, inQty: 0, outQty: 0, countQty: 0 };
         if (t.kind === 'receive') cur.inQty += l.quantity;
-        else cur.outQty += l.quantity;
+        else if (t.kind === 'give') cur.outQty += l.quantity;
+        else cur.countQty += l.quantity;
         map.set(key, cur);
       }
     }
@@ -125,11 +134,12 @@ export function History() {
 
   // Grouped by category, with each unit on its own line, so one category reads as one row
   const byCategory = useMemo(() => {
-    const map = new Map<string, { category: string; inn: string[]; out: string[] }>();
+    const map = new Map<string, { category: string; inn: string[]; out: string[]; counted: string[] }>();
     for (const r of totals) {
-      const cur = map.get(r.category) ?? { category: r.category, inn: [], out: [] };
+      const cur = map.get(r.category) ?? { category: r.category, inn: [], out: [], counted: [] };
       if (r.inQty > 0) cur.inn.push(`${fmtQty(r.inQty)} ${r.unit}`);
       if (r.outQty > 0) cur.out.push(`${fmtQty(r.outQty)} ${r.unit}`);
+      if (r.countQty > 0) cur.counted.push(`${fmtQty(r.countQty)} ${r.unit}`);
       map.set(r.category, cur);
     }
     return [...map.values()];
@@ -158,7 +168,10 @@ export function History() {
 
   const counts = useMemo(() => {
     const live = (rows ?? []).filter((t) => !t.reverses_id && !undone.has(t.id));
+    // Items counted or imported: each item once, however many places or counts
+    const countedItems = new Set(live.filter((t) => t.kind === 'count').flatMap((t) => t.transaction_lines.map((l) => l.item_id).filter(Boolean)));
     return {
+      counted: countedItems.size,
       donations: live.filter((t) => t.kind === 'receive').length,
       giveOuts: live.filter((t) => t.kind === 'give').length,
     };
@@ -166,27 +179,25 @@ export function History() {
 
   const activity = (rows ?? []).filter((t) => (kind === 'all' ? t.kind !== 'correct' : t.kind === kind));
 
-  // Every line of an entry, one per row, with the place when there is more than one
-  const manyPlaces = hasManyPlaces(data.locations);
-  const placeName = (id: string | null) => data.locations.find((l) => l.id === id)?.name;
-  function describe(t: Row): string[] {
-    return t.transaction_lines.map((l) => {
+  function describe(t: Row): string {
+    const parts = t.transaction_lines.map((l) => {
       const name = everyItem.find((i) => i.id === l.item_id)?.name ?? l.description ?? 'Items';
-      const base = l.quantity === null ? name : `${fmtQty(l.quantity)} ${l.unit ?? ''} ${name}`.replace('  ', ' ').trim();
-      if (!manyPlaces) return base;
-      const at =
-        t.kind === 'move'
-          ? [placeName(l.from_location_id), placeName(l.to_location_id)].filter(Boolean).join(' → ')
-          : (t.kind === 'give' ? placeName(l.from_location_id) : placeName(l.to_location_id) ?? placeName(l.from_location_id)) ?? '';
-      return at ? `${base} · ${at}` : base;
+      return l.quantity === null ? name : `${fmtQty(l.quantity)} ${l.unit ?? ''} ${name}`.replace('  ', ' ').trim();
     });
+    return parts.slice(0, 3).join(', ') + (parts.length > 3 ? `, +${parts.length - 3} more` : '');
   }
 
   const periodText = range === 'custom' ? `${from || 'the start'} to ${to || 'today'}` : rangeLabels[range].toLowerCase();
   const summaryText =
     `${org.organizationName}, ${periodText}\n` +
     (weights.inLb > 0 || weights.outLb > 0 ? `About ${fmtQty(weights.inLb)} lb received and ${fmtQty(weights.outLb)} lb given out (items with a known weight)\n` : '') +
-    totals.map((r) => `${r.category}: ${fmtQty(r.inQty)} ${r.unit} received, ${fmtQty(r.outQty)} ${r.unit} given out`).join('\n');
+    totals
+      .map(
+        (r) =>
+          `${r.category}: ${fmtQty(r.inQty)} ${r.unit} received, ${fmtQty(r.outQty)} ${r.unit} given out` +
+          (r.countQty > 0 ? `, ${fmtQty(r.countQty)} ${r.unit} counted or imported` : ''),
+      )
+      .join('\n');
 
   return (
     <>
@@ -229,7 +240,7 @@ export function History() {
           </h2>
           {rows === null ? (
             <p className="sub">Loading…</p>
-          ) : totals.length === 0 && counts.donations === 0 && counts.giveOuts === 0 ? (
+          ) : totals.length === 0 && counts.donations === 0 && counts.giveOuts === 0 && counts.counted === 0 ? (
             <div className="card">
               <p className="sub" style={{ margin: 0 }}>
                 Nothing was recorded in this period
@@ -246,6 +257,12 @@ export function History() {
                   <b>{counts.giveOuts}</b>
                   <span>{counts.giveOuts === 1 ? 'give-out' : 'give-outs'} to people</span>
                 </div>
+                {counts.counted > 0 && (
+                  <div className="card stat">
+                    <b>{counts.counted}</b>
+                    <span>{counts.counted === 1 ? 'item' : 'items'} counted or imported</span>
+                  </div>
+                )}
                 {(weights.inLb > 0 || weights.outLb > 0) && (
                   <>
                     <div className="card stat">
@@ -287,6 +304,7 @@ export function History() {
                         <th scope="col">Category</th>
                         <th scope="col">Received</th>
                         <th scope="col">Given out</th>
+                        <th scope="col">Counted or imported</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -298,6 +316,9 @@ export function History() {
                           </td>
                           <td>
                             {c.out.length === 0 ? <span className="muted">none</span> : c.out.map((u) => <div key={u}>{u}</div>)}
+                          </td>
+                          <td>
+                            {c.counted.length === 0 ? <span className="muted">none</span> : c.counted.map((u) => <div key={u}>{u}</div>)}
                           </td>
                         </tr>
                       ))}
@@ -351,9 +372,7 @@ export function History() {
                     {kindWords[t.kind]}
                     {undone.has(t.id) ? ' (undone)' : ''}
                   </b>
-                  {describe(t).map((line, i) => (
-                    <small key={i}>{line}</small>
-                  ))}
+                  <small>{describe(t)}</small>
                   <small>
                     {when(t.created_at)}
                     {t.helper_name ? ` · by ${t.helper_name}` : ''}
