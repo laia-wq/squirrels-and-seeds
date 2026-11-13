@@ -18,7 +18,7 @@ export const en = {
     lead: 'Enter your email and we will email you a code to sign in. No password needed.',
     email: 'Email address',
     send: 'Send sign-in link',
-    sent: 'Check your email for the code, then type it below.',
+    sent: 'Check your email for a message called “Your sign-in code”, then type the code below. If it is not there after a minute, look in your spam folder.',
   },
   onboarding: {
     title: 'Set up your organization',
