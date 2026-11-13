@@ -1,0 +1,24 @@
+category,name,variant,unit,minimum,location,quantity
+Hygiene supplies,Underwear,,packs,30,Hygiene storage,12
+Hygiene supplies,Body wash,,bottles,40,Hygiene storage,18
+Hygiene supplies,Razors,,packs,20,Hygiene storage,9
+Hygiene supplies,Toothpaste,,tubes,40,Hygiene storage,65
+Hygiene supplies,Toothbrushes,,pieces,40,Hygiene storage,72
+Hygiene supplies,Toilet paper,,rolls,100,Hygiene storage,320
+Hygiene supplies,Toilet paper,,rolls,100,Drop-in center,48
+Hygiene supplies,Sunscreen,,bottles,15,Hygiene storage,4
+Hygiene supplies,Hand warmers,,pairs,40,Drop-in center,85
+Clothing,Winter coats,Adult,pieces,25,Thrift store,31
+Clothing,Winter coats,Adult,pieces,25,Drop-in center,8
+Clothing,Socks,,pairs,60,Thrift store,140
+Clothing,Socks,,pairs,60,Drop-in center,45
+Clothing,Hoodies and sweaters,,pieces,30,Thrift store,54
+Clothing,Pants and jeans,,pieces,30,Thrift store,22
+Clothing,Shorts and t-shirts,,pieces,40,Thrift store,70
+Food,Canned soup,,cans,60,Kitchen,140
+Food,Canned soup,,cans,60,Food hamper room,95
+Food,Pasta,,packages,40,Food hamper room,38
+Food,Cereal,,boxes,30,Drop-in center,42
+Household goods,Dishware sets,,sets,10,Supportive housing,14
+Household goods,Bedding sets,,sets,15,Supportive housing,9
+Household goods,Towels,,pieces,30,Supportive housing,40
