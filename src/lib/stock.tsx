@@ -96,7 +96,7 @@ export function StockProvider(props: {
       ]);
       const failed = [l, c, i, p, s, lv, n, nd, pa, dr, pl, fu, ps, ar].find((r) => r.error);
       if (failed?.error) throw failed.error;
-      setData({
+      const next: StockData = {
         locations: (l.data ?? []) as Location[],
         categories: (c.data ?? []) as Category[],
         items: (i.data ?? []) as Item[],
@@ -112,6 +112,18 @@ export function StockProvider(props: {
         partySummaries: (ps.data ?? []) as PartySummary[],
         // Areas only appear when the Map feature is switched on
         areas: (mapsOn ? ((ar.data ?? []) as LocationArea[]) : []).map((a) => ({ ...a, x: Number(a.x), y: Number(a.y), w: Number(a.w), h: Number(a.h) })),
+      };
+      // Keep every list that did not change exactly as it was, so a background check that finds nothing new
+      // does not make every screen redraw (and lose its place).
+      setData((prev) => {
+        if (!prev) return next;
+        const merged = { ...next } as Record<string, unknown>;
+        let changed = false;
+        for (const k of Object.keys(next) as (keyof StockData)[]) {
+          if (JSON.stringify(prev[k]) === JSON.stringify(next[k])) merged[k] = prev[k];
+          else changed = true;
+        }
+        return changed ? (merged as unknown as StockData) : prev;
       });
       setError('');
     } catch (e) {
@@ -121,7 +133,10 @@ export function StockProvider(props: {
 
   useEffect(() => {
     void refresh();
-    const timer = window.setInterval(() => void refresh(), 30000);
+    // Every minute while the page is open and in view, and when you come back to it
+    const timer = window.setInterval(() => {
+      if (!document.hidden) void refresh();
+    }, 60000);
     const onFocus = () => void refresh();
     window.addEventListener('focus', onFocus);
     return () => {

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { friendlyError, rpc } from '../lib/post';
 import { fmtQty, isWeightUnit, useStock } from '../lib/stock';
@@ -110,11 +110,24 @@ export function History() {
     }
   }, [range, from, to, org.organizationId, org.capabilities, isStaff, toast]);
 
+  // Choosing another period starts fresh. A change in the stock itself (the app checks every half minute and when
+  // you return to the window) only reloads quietly behind the page, so your place and what you are looking at stay put.
+  const stockSig = data.positions.reduce((s, p) => s + Number(p.movement_count), 0) + ':' + data.positions.length;
+  const loadRef = useRef(load);
+  loadRef.current = load;
   useEffect(() => {
     setRows(null);
     setShown(40);
     void load();
-  }, [load, data.positions]);
+  }, [load]);
+  const firstSig = useRef(true);
+  useEffect(() => {
+    if (firstSig.current) {
+      firstSig.current = false;
+      return;
+    }
+    void loadRef.current();
+  }, [stockSig]);
 
   const undone = useMemo(() => new Set((rows ?? []).map((r) => r.reverses_id).filter(Boolean) as string[]), [rows]);
 
@@ -351,6 +364,7 @@ export function History() {
                   categories={data.categories.map((c) => ({ id: c.id, name: c.name }))}
                   needle={needle}
                   periodLabel={periodText}
+                  refreshKey={stockSig}
                   parties={isStaff ? data.parties.map((p) => ({ id: p.id, name: p.name })) : undefined}
                   start={range === 'custom' ? (from ? new Date(from + 'T00:00:00') : null) : rangeStart(range)}
                   valueFor={

@@ -66,15 +66,60 @@ function tickIdx(n: number) {
   return out;
 }
 
-function Frame(props: { title: string; sub?: string; children: React.ReactNode; read: string; editing?: boolean; onHide?: () => void }) {
+interface Dnd {
+  dragging: boolean;
+  onStart: () => void;
+  onEnd: () => void;
+  onOver: () => void;
+  onDrop: () => void;
+  onMove: (dir: -1 | 1) => void;
+}
+
+function Frame(props: { title: string; sub?: string; children: React.ReactNode; read: string; editing?: boolean; onHide?: () => void; dnd?: Dnd }) {
+  const d = props.dnd;
+  const edit = !!props.editing;
   return (
-    <div className={`tr-card${props.editing ? ' editing' : ''}`}>
+    <div
+      className={`tr-card${edit ? ' editing' : ''}${d?.dragging ? ' dragging' : ''}`}
+      draggable={edit && !!d}
+      onDragStart={(e) => {
+        if (!edit || !d) return;
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/plain', props.title);
+        d.onStart();
+      }}
+      onDragEnd={() => d?.onEnd()}
+      onDragOver={(e) => {
+        if (!edit || !d) return;
+        e.preventDefault();
+        d.onOver();
+      }}
+      onDrop={(e) => {
+        if (!edit || !d) return;
+        e.preventDefault();
+        d.onDrop();
+      }}
+    >
       <div className="tr-card-head">
         <h3>{props.title}</h3>
-        {props.editing && props.onHide && (
-          <button className="tr-hide" onClick={props.onHide} aria-label={`Hide ${props.title}`}>
-            Hide
-          </button>
+        {edit && (
+          <span className="tr-tools">
+            {d && (
+              <>
+                <button className="tr-hide" onClick={() => d.onMove(-1)} aria-label={`Move ${props.title} earlier`} title="Move earlier">
+                  ↑
+                </button>
+                <button className="tr-hide" onClick={() => d.onMove(1)} aria-label={`Move ${props.title} later`} title="Move later">
+                  ↓
+                </button>
+              </>
+            )}
+            {props.onHide && (
+              <button className="tr-hide" onClick={props.onHide} aria-label={`Hide ${props.title}`}>
+                Hide
+              </button>
+            )}
+          </span>
         )}
       </div>
       {props.sub && <p className="tr-sub">{props.sub}</p>}
@@ -111,8 +156,10 @@ export function Trends(props: {
   parties?: { id: string; name: string }[];
   // Words for the period chosen at the top of the page, for example "this month"
   periodLabel: string;
+  // Changes when the stock changes, so the totals reload quietly behind the page
+  refreshKey?: string;
 }) {
-  const { orgId, items, categories, needle, start, valueFor, parties, periodLabel } = props;
+  const { orgId, items, categories, needle, start, valueFor, parties, periodLabel, refreshKey } = props;
   const [cat, setCat] = useState('');
   // A pantry that weighs everything sees pounds from the start; one that counts sees counts
   const weighed = items.filter((i) => isWeightUnit(i.unit) || (i.piece_weight && i.piece_weight_unit)).length;
@@ -133,6 +180,24 @@ export function Trends(props: {
       return [];
     }
   });
+  const orderKey = `ss.trends.order.${orgId}`;
+  const [order, setOrder] = useState<string[]>(() => {
+    try {
+      const v = JSON.parse(window.localStorage.getItem(orderKey) ?? '[]');
+      return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : [];
+    } catch {
+      return [];
+    }
+  });
+  const [dragId, setDragId] = useState<string | null>(null);
+  const saveOrder = (o: string[]) => {
+    setOrder(o);
+    try {
+      window.localStorage.setItem(orderKey, JSON.stringify(o));
+    } catch {
+      /* the order just is not remembered */
+    }
+  };
   const saveHidden = (h: string[]) => {
     setHidden(h);
     try {
@@ -145,8 +210,10 @@ export function Trends(props: {
   // The database adds everything up; only totals per week or month and item come back, however long the history is
   const startMs = start ? start.getTime() : null;
   useEffect(() => {
+    setData(null); // a different period: show the loading placeholder
+  }, [orgId, startMs]);
+  useEffect(() => {
     let live = true;
-    setData(null);
     rpc<TrendData>('trend_data', {
       org: orgId,
       since: startMs === null ? null : new Date(startMs).toISOString(),
@@ -157,7 +224,7 @@ export function Trends(props: {
     return () => {
       live = false;
     };
-  }, [orgId, startMs]);
+  }, [orgId, startMs, refreshKey]);
 
   const itemById = useMemo(() => new Map(items.map((i) => [i.id, i])), [items]);
   const catName = (id: string | null) => categories.find((c) => c.id === id)?.name ?? 'Other';
@@ -300,7 +367,17 @@ export function Trends(props: {
       if (r.kind === 'receive') inn[r.wd - 1] += Number(r.n);
       else out[r.wd - 1] += Number(r.n);
     }
-    return { inn, out };
+    // Average for a typical Monday, Tuesday and so on: the total divided by how many of that weekday the period had
+    const occ = new Array(7).fill(0);
+    if (data?.first) {
+      const d0 = new Date(localDay(data.first));
+      const today = new Date();
+      for (let d = new Date(d0.getFullYear(), d0.getMonth(), d0.getDate()); d <= today; d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1)) {
+        occ[(d.getDay() + 6) % 7]++;
+      }
+    }
+    const avg = (v: number[]) => v.map((n, i) => Math.round((n / Math.max(occ[i], 1)) * 10) / 10);
+    return { inn: avg(inn), out: avg(out) };
   }, [data]);
   // ---- 5. Estimated worth received, month by month (staff only, when the Value feature is on)
   const [worth, setWorth] = useState<{ key: number; total: number }[] | null>(null);
@@ -341,7 +418,10 @@ export function Trends(props: {
 
   // ---- drawing helpers
   const n = keys.length;
-  const x = (i: number) => L + (n <= 1 ? (W - L - R) / 2 : ((W - L - R) * i) / (n - 1));
+  // When every category has its own line, the names are written at the right end, so the lines stop short of them
+  const plotR = split ? W - R - 112 : W - R;
+  const lslot = (plotR - L) / Math.max(n, 1);
+  const x = (i: number) => L + (n <= 1 ? (plotR - L) / 2 : ((plotR - L) * i) / (n - 1));
   const slot = (W - L - R) / Math.max(n, 1);
   const xs = (i: number) => L + slot * i + slot / 2; // bar centres
   const near = (clientX: number, el: SVGSVGElement, centres: (i: number) => number) => {
@@ -416,16 +496,10 @@ export function Trends(props: {
   }, [data, cat, needle, itemById, mode]);
 
   // ---- Widgets: each picture is a card that can be hidden or brought back with Edit
-  const available: { id: string; col: 'left' | 'right' }[] = [
-    { id: 'hand', col: 'left' },
-    { id: 'flow', col: 'left' },
-    ...(valueFor ? [{ id: 'worth', col: 'left' as const }] : []),
-    { id: 'top', col: 'right' },
-    { id: 'least', col: 'right' },
-    { id: 'cats', col: 'right' },
-    { id: 'days', col: 'right' },
-    ...(parties ? [{ id: 'givers', col: 'right' as const }] : []),
-  ];
+  const defaultOrder = ['hand', 'flow', 'top', 'worth', 'cats', 'givers', 'least', 'days'];
+  const available: { id: string }[] = defaultOrder
+    .filter((id) => (id === 'worth' ? !!valueFor : id === 'givers' ? !!parties : true))
+    .map((id) => ({ id }));
   const names: Record<string, string> = {
     hand: 'On hand',
     flow: 'In and out',
@@ -438,8 +512,34 @@ export function Trends(props: {
   };
   const hide = (id: string) => saveHidden([...hidden, id]);
   const show = (id: string) => saveHidden(hidden.filter((h) => h !== id));
+  // The order is the user's own and is remembered on this device. Cards flow down the page in two balanced
+  // columns, so a short card next to a tall one never leaves a gap.
+  const dnd = (id: string): Dnd => ({
+    dragging: dragId === id,
+    onStart: () => setDragId(id),
+    onEnd: () => setDragId(null),
+    onOver: () => undefined,
+    onDrop: () => {
+      if (dragId && dragId !== id) {
+        const cur = orderedIds();
+        const without = cur.filter((x) => x !== dragId);
+        const at = without.indexOf(id);
+        without.splice(at, 0, dragId);
+        saveOrder(without);
+      }
+      setDragId(null);
+    },
+    onMove: (dir) => {
+      const cur = orderedIds();
+      const i = cur.indexOf(id);
+      const j = i + dir;
+      if (i < 0 || j < 0 || j >= cur.length) return;
+      [cur[i], cur[j]] = [cur[j], cur[i]];
+      saveOrder(cur);
+    },
+  });
   const frame = (id: string, sub: string | undefined, read: string, body: React.ReactNode) => (
-    <Frame key={id} title={names[id]} sub={sub} read={read} editing={editing} onHide={() => hide(id)}>
+    <Frame key={id} title={names[id]} sub={sub} read={read} editing={editing} onHide={() => hide(id)} dnd={dnd(id)}>
       {loading ? <div className="tr-skel" aria-label="Loading" role="status" /> : body}
     </Frame>
   );
@@ -465,6 +565,11 @@ export function Trends(props: {
           noData || !hand || hand.total.every((v) => v === 0) ? (
             none('Nothing on hand yet for this selection.')
           ) : (
+            <>
+            <div className="chips tr-inline" role="group" aria-label="How to draw what is on hand">
+              <button className="chip" aria-pressed={!split} onClick={() => setSplit(false)}>One line</button>
+              <button className="chip" aria-pressed={split} onClick={() => setSplit(true)} disabled={!!cat} title={cat ? 'Choose All categories to compare them' : undefined}>By category</button>
+            </div>
             <svg
               viewBox={`0 0 ${W} ${H}`}
               className="tr-svg tr-live"
@@ -473,10 +578,10 @@ export function Trends(props: {
               onMouseMove={(e) => setHoverA(near(e.clientX, e.currentTarget, x))}
               onMouseLeave={() => setHoverA(null)}
             >
-              {hoverA !== null && <rect x={x(hoverA) - slot / 2} y={T} width={slot} height={H - T - B} className="tr-hover" />}
+              {hoverA !== null && <rect x={x(hoverA) - lslot / 2} y={T} width={lslot} height={H - T - B} className="tr-hover" />}
               {[0, 0.5, 1].map((f) => (
                 <g key={f}>
-                  <line x1={L} x2={W - R - (split ? 70 : 0)} y1={ly(lineMax * f)} y2={ly(lineMax * f)} className="tr-grid-line" />
+                  <line x1={L} x2={plotR} y1={ly(lineMax * f)} y2={ly(lineMax * f)} className="tr-grid-line" />
                   <text x={L - 6} y={ly(lineMax * f) + 4} textAnchor="end" className="tr-tick">{fmtQty(lineMax * f)}</text>
                 </g>
               ))}
@@ -495,10 +600,15 @@ export function Trends(props: {
                 </g>
               ))}
               {hoverA !== null && <line x1={x(hoverA)} x2={x(hoverA)} y1={T} y2={H - B} className="tr-cross" />}
+              {split && <title>Lines by category</title>}
               {ends.map(({ s, y }) => (
-                <text key={s.name} x={W - R - 66} y={y + 4} className="tr-name">{s.name.length > 11 ? s.name.slice(0, 10) + '…' : s.name}</text>
+                <g key={s.name}>
+                  <rect x={plotR + 8} y={y - 6} width={6} height={6} rx={2} fill={s.color} />
+                  <text x={plotR + 18} y={y + 2} className="tr-name">{s.name.length > 15 ? s.name.slice(0, 14) + '…' : s.name}</text>
+                </g>
               ))}
             </svg>
+            </>
           )
         ));
       case 'flow':
@@ -540,7 +650,7 @@ export function Trends(props: {
         ));
       case 'worth':
         return (
-          <Frame key={id} title={names[id]} sub="Staff only. All donations with a worth noted, each month" editing={editing} onHide={() => hide(id)}
+          <Frame key={id} title={names[id]} sub="Staff only. All donations with a worth noted, each month" editing={editing} onHide={() => hide(id)} dnd={dnd(id)}
             read={hoverW !== null && worth && worth[hoverW] ? `${labelOf(worth[hoverW].key, 'month')}: ${cur === 'USD' || cur === 'CAD' || cur === '' ? '$' : cur + ' '}${Math.round(worth[hoverW].total).toLocaleString()}` : ' '}>
             {worth === null ? (
               <div className="tr-skel" role="status" aria-label="Loading" />
@@ -592,21 +702,21 @@ export function Trends(props: {
       case 'cats':
         return frame(id, 'What kinds of things go out, in this period', '', byCat.length === 0 ? none('Nothing given out in this period.') : rank(byCat.map((c) => ({ key: c.name, name: c.name, value: c.qty, label: <b>{lbs(c.qty)}</b> }))));
       case 'days':
-        return frame(id, `How many donations came in and give-outs happened on each day of the week, added up over ${periodLabel}`, '', (
+        return frame(id, `On a typical day of the week, how many donations came in and give-outs happened. Averaged over ${periodLabel}`, '', (
           days.inn.some((v) => v > 0) || days.out.some((v) => v > 0) ? (
             <>
               <ul className="tr-days">
                 {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d, i) => {
-                  const mx = Math.max(1, ...days.inn, ...days.out);
+                  const mx = Math.max(0.1, ...days.inn, ...days.out);
                   return (
-                    <li key={d} title={`${d}: ${days.inn[i]} donations, ${days.out[i]} give-outs`} tabIndex={0}>
-                      <span className="tr-day-num" aria-hidden="true">{days.inn[i] + days.out[i]}</span>
+                    <li key={d} title={`A typical ${d}: ${days.inn[i]} donations and ${days.out[i]} give-outs`} tabIndex={0}>
+                      <span className="tr-day-num" aria-hidden="true">{Math.round((days.inn[i] + days.out[i]) * 10) / 10}</span>
                       <span className="tr-day-bars" aria-hidden="true">
                         <i style={{ height: `${(days.inn[i] / mx) * 100}%`, background: IN }} />
                         <i style={{ height: `${(days.out[i] / mx) * 100}%`, background: OUT }} />
                       </span>
                       <span className="tr-day-name">{d}</span>
-                      <span className="sr-only">{days.inn[i]} donations, {days.out[i]} give-outs</span>
+                      <span className="sr-only">A typical {d}: {days.inn[i]} donations and {days.out[i]} give-outs</span>
                     </li>
                   );
                 })}
@@ -627,7 +737,12 @@ export function Trends(props: {
     }
   };
 
-  const shownIds = available.filter((a) => !hidden.includes(a.id));
+  const orderedIds = () => {
+    const ids = available.map((a) => a.id);
+    const mine = order.filter((id) => ids.includes(id));
+    return [...mine, ...ids.filter((id) => !mine.includes(id))];
+  };
+  const shownIds = orderedIds().filter((id) => !hidden.includes(id)).map((id) => ({ id }));
   const hiddenIds = available.filter((a) => hidden.includes(a.id));
 
   return (
@@ -660,12 +775,6 @@ export function Trends(props: {
             </option>
           ))}
         </select>
-        {shownIds.some((a) => a.id === 'hand') && (
-          <div className="chips" role="group" aria-label="How to draw what is on hand">
-            <button className="chip" aria-pressed={!split} onClick={() => setSplit(false)}>One line</button>
-            <button className="chip" aria-pressed={split} onClick={() => setSplit(true)} disabled={!!cat}>By category</button>
-          </div>
-        )}
       </div>
       {notDrawn > 0 && (
         <p className="tr-note">
@@ -677,7 +786,7 @@ export function Trends(props: {
       {editing && (
         <div className="tr-tray" role="group" aria-label="Pictures you can bring back">
           {hiddenIds.length === 0 ? (
-            <span className="tr-sub">Every picture is showing. Use Hide on a card to remove it.</span>
+            <span className="tr-sub">Drag a card, or use the arrows, to move it. Hide removes it; it comes back from here.</span>
           ) : (
             <>
               <span className="tr-sub">Bring back:</span>
@@ -695,8 +804,7 @@ export function Trends(props: {
         <p className="sub" style={{ marginTop: 12 }}>All pictures are hidden. Press Edit to bring some back.</p>
       ) : (
         <div className="tr-grid">
-          <div className="tr-col">{shownIds.filter((a) => a.col === 'left').map((a) => widget(a.id))}</div>
-          <div className="tr-col">{shownIds.filter((a) => a.col === 'right').map((a) => widget(a.id))}</div>
+          {shownIds.map((a) => widget(a.id))}
         </div>
       )}
     </section>
