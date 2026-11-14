@@ -66,10 +66,17 @@ function tickIdx(n: number) {
   return out;
 }
 
-function Frame(props: { title: string; sub?: string; children: React.ReactNode; read: string }) {
+function Frame(props: { title: string; sub?: string; children: React.ReactNode; read: string; editing?: boolean; onHide?: () => void }) {
   return (
-    <div className="tr-card">
-      <h3>{props.title}</h3>
+    <div className={`tr-card${props.editing ? ' editing' : ''}`}>
+      <div className="tr-card-head">
+        <h3>{props.title}</h3>
+        {props.editing && props.onHide && (
+          <button className="tr-hide" onClick={props.onHide} aria-label={`Hide ${props.title}`}>
+            Hide
+          </button>
+        )}
+      </div>
       {props.sub && <p className="tr-sub">{props.sub}</p>}
       {props.children}
       <p className="tr-read" aria-live="polite">{props.read}</p>
@@ -84,6 +91,7 @@ interface TrendData {
   moves: { d: string; item_id: string; unit: string; q: number }[];
   before: { item_id: string; unit: string; q: number }[];
   days: { wd: number; kind: string; n: number }[];
+  givers?: { party_id: string; n: number }[];
 }
 // "2026-11-09" from the database is a local calendar date: turn it into local midnight
 const localDay = (s: string) => {
@@ -99,8 +107,12 @@ export function Trends(props: {
   start: Date | null;
   // Only given to staff when the Value feature is on: the estimated worth received between two dates
   valueFor?: (since: Date, until: Date) => Promise<{ currency: string; total: number; lines: number }[]>;
+  // Only given to staff: the names of donors, for the Who gave the most picture
+  parties?: { id: string; name: string }[];
+  // Words for the period chosen at the top of the page, for example "this month"
+  periodLabel: string;
 }) {
-  const { orgId, items, categories, needle, start, valueFor } = props;
+  const { orgId, items, categories, needle, start, valueFor, parties, periodLabel } = props;
   const [cat, setCat] = useState('');
   // A pantry that weighs everything sees pounds from the start; one that counts sees counts
   const weighed = items.filter((i) => isWeightUnit(i.unit) || (i.piece_weight && i.piece_weight_unit)).length;
@@ -110,6 +122,25 @@ export function Trends(props: {
   const [data, setData] = useState<TrendData | null>(null);
   const [hoverA, setHoverA] = useState<number | null>(null);
   const [hoverB, setHoverB] = useState<number | null>(null);
+  // Which pictures are hidden is remembered on this device, per organization. Nothing is lost by hiding one.
+  const storeKey = `ss.trends.hidden.${orgId}`;
+  const [editing, setEditing] = useState(false);
+  const [hidden, setHidden] = useState<string[]>(() => {
+    try {
+      const v = JSON.parse(window.localStorage.getItem(storeKey) ?? '[]');
+      return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : [];
+    } catch {
+      return [];
+    }
+  });
+  const saveHidden = (h: string[]) => {
+    setHidden(h);
+    try {
+      window.localStorage.setItem(storeKey, JSON.stringify(h));
+    } catch {
+      /* the choice just is not remembered */
+    }
+  };
 
   // The database adds everything up; only totals per week or month and item come back, however long the history is
   const startMs = start ? start.getTime() : null;
@@ -350,54 +381,99 @@ export function Trends(props: {
     i === null ? `Whole period: ${lbs(flow.inn.reduce((a, b) => a + b, 0))} received, ${lbs(flow.out.reduce((a, b) => a + b, 0))} given out` : `${wordsOf(keys[i], bucket)}: ${lbs(flow.inn[i])} received, ${lbs(flow.out[i])} given out`;
 
   const noData = n === 0;
+  const loading = data === null;
 
-  return (
-    <section className="card" aria-labelledby="h-trends">
-      <h2 id="h-trends">How’s it going</h2>
-      <p className="sub">
-        {mode === 'weight'
-          ? 'Everything in pounds: things sold by weight, and things counted by the piece when one piece’s weight is known.'
-          : 'Things counted one by one (cans, packs, pieces).'}{' '}
-        {filterWords ? `Showing: ${filterWords}.` : 'Showing everything.'}
-      </p>
-      <div className="tr-controls">
-        {weighed > 0 && counted > 0 && (
-          <div className="chips" role="group" aria-label="What to measure">
-            <button className="chip" aria-pressed={mode === 'count'} onClick={() => setMode('count')}>By count</button>
-            <button className="chip" aria-pressed={mode === 'weight'} onClick={() => setMode('weight')}>By weight</button>
-          </div>
-        )}
-        <label htmlFor="tr-cat" className="sr-only">Category</label>
-        <select id="tr-cat" value={cat} onChange={(e) => setCat(e.target.value)}>
-          <option value="">All categories</option>
-          {categories.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.name}
-            </option>
-          ))}
-        </select>
-        <div className="chips" role="group" aria-label="How to draw what is on hand">
-          <button className="chip" aria-pressed={!split} onClick={() => setSplit(false)}>One line</button>
-          <button className="chip" aria-pressed={split} onClick={() => setSplit(true)} disabled={!!cat}>By category</button>
-        </div>
-      </div>
+  // ---- Given out by category (what goes out, by kind of thing)
+  const byCat = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const r of data?.flow ?? []) {
+      if (r.kind !== 'give') continue;
+      const f = factor(r.item_id, r.unit);
+      if (f === null) continue;
+      const c = catName(itemById.get(r.item_id)?.category_id ?? null);
+      map.set(c, (map.get(c) ?? 0) + r.q * f);
+    }
+    return [...map.entries()].map(([name, qty]) => ({ name, qty })).sort((a, b) => b.qty - a.qty).slice(0, 6);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data, cat, needle, itemById, mode]);
 
-      <div className="tr-grid">
-        <div className="tr-col">
-        <Frame title="On hand" sub={`At the end of each ${bucket}`} read={noData || !hand ? '' : hoverA === null ? handRead(null) : handRead(hoverA)}>
-          {hand === null ? (
-            <p className="sub">Loading…</p>
-          ) : noData || hand.total.every((v) => v === 0) ? (
-            <p className="sub">Nothing on hand yet for this selection.</p>
+  // ---- Who gave the most gifts (staff only)
+  const giverRows = useMemo(() => {
+    const names = new Map((parties ?? []).map((p) => [p.id, p.name]));
+    return (data?.givers ?? []).map((g) => ({ name: names.get(g.party_id) ?? 'Someone', n: Number(g.n) })).slice(0, 6);
+  }, [data, parties]);
+
+  // ---- Things that have data but are not drawn because of the chosen way of measuring
+  const notDrawn = useMemo(() => {
+    const seen = new Set<string>();
+    for (const r of [...(data?.flow ?? []), ...(data?.moves ?? [])]) {
+      const it = itemById.get(r.item_id);
+      if (!it || (cat && it.category_id !== cat) || (needle !== '' && !it.name.toLowerCase().includes(needle))) continue;
+      if (factor(r.item_id, r.unit) === null) seen.add(it.name);
+    }
+    return seen.size;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data, cat, needle, itemById, mode]);
+
+  // ---- Widgets: each picture is a card that can be hidden or brought back with Edit
+  const available: { id: string; col: 'left' | 'right' }[] = [
+    { id: 'hand', col: 'left' },
+    { id: 'flow', col: 'left' },
+    ...(valueFor ? [{ id: 'worth', col: 'left' as const }] : []),
+    { id: 'top', col: 'right' },
+    { id: 'least', col: 'right' },
+    { id: 'cats', col: 'right' },
+    { id: 'days', col: 'right' },
+    ...(parties ? [{ id: 'givers', col: 'right' as const }] : []),
+  ];
+  const names: Record<string, string> = {
+    hand: 'On hand',
+    flow: 'In and out',
+    worth: 'Estimated worth received',
+    top: 'Given out most',
+    least: 'Sitting on the shelf',
+    cats: 'Given out by category',
+    days: 'Busiest days',
+    givers: 'Who gave the most',
+  };
+  const hide = (id: string) => saveHidden([...hidden, id]);
+  const show = (id: string) => saveHidden(hidden.filter((h) => h !== id));
+  const frame = (id: string, sub: string | undefined, read: string, body: React.ReactNode) => (
+    <Frame key={id} title={names[id]} sub={sub} read={read} editing={editing} onHide={() => hide(id)}>
+      {loading ? <div className="tr-skel" aria-label="Loading" role="status" /> : body}
+    </Frame>
+  );
+  const none = (text: string) => <p className="sub">{text}</p>;
+  const rank = (items: { key: string; name: string; value: number; label: React.ReactNode; color?: string }[]) => (
+    <ul className="tr-rank">
+      {items.map((t) => (
+        <li key={t.key}>
+          <span className="tr-rank-name">{t.name}</span>
+          <span className="tr-rank-bar" aria-hidden="true">
+            <i className={t.color ?? ''} style={{ width: `${Math.max(3, (t.value / Math.max(...items.map((x) => x.value), 1)) * 100)}%` }} />
+          </span>
+          <span>{t.label}</span>
+        </li>
+      ))}
+    </ul>
+  );
+
+  const widget = (id: string): React.ReactNode => {
+    switch (id) {
+      case 'hand':
+        return frame(id, `At the end of each ${bucket}`, noData || !hand ? '' : handRead(hoverA), (
+          noData || !hand || hand.total.every((v) => v === 0) ? (
+            none('Nothing on hand yet for this selection.')
           ) : (
             <svg
               viewBox={`0 0 ${W} ${H}`}
-              className="tr-svg"
+              className="tr-svg tr-live"
               role="img"
               aria-label={`Line of how much is on hand, ${bucket} by ${bucket}. ${handRead(null)}`}
               onMouseMove={(e) => setHoverA(near(e.clientX, e.currentTarget, x))}
               onMouseLeave={() => setHoverA(null)}
             >
+              {hoverA !== null && <rect x={x(hoverA) - slot / 2} y={T} width={slot} height={H - T - B} className="tr-hover" />}
               {[0, 0.5, 1].map((f) => (
                 <g key={f}>
                   <line x1={L} x2={W - R - (split ? 70 : 0)} y1={ly(lineMax * f)} y2={ly(lineMax * f)} className="tr-grid-line" />
@@ -423,12 +499,12 @@ export function Trends(props: {
                 <text key={s.name} x={W - R - 66} y={y + 4} className="tr-name">{s.name.length > 11 ? s.name.slice(0, 10) + '…' : s.name}</text>
               ))}
             </svg>
-          )}
-        </Frame>
-
-        <Frame title="In and out" sub={`What came in (up) and went out (down) each ${bucket}`} read={noData ? '' : hoverB === null ? flowRead(null) : flowRead(hoverB)}>
-          {noData || (flow.inn.every((v) => v === 0) && flow.out.every((v) => v === 0)) ? (
-            <p className="sub">Nothing received or given out in this period.</p>
+          )
+        ));
+      case 'flow':
+        return frame(id, `What came in (up) and went out (down) each ${bucket}`, noData ? '' : flowRead(hoverB), (
+          noData || (flow.inn.every((v) => v === 0) && flow.out.every((v) => v === 0)) ? (
+            none('Nothing received or given out in this period.')
           ) : (
             <>
               <div className="tr-legend" aria-hidden="true">
@@ -437,7 +513,7 @@ export function Trends(props: {
               </div>
               <svg
                 viewBox={`0 0 ${W} ${H}`}
-                className="tr-svg"
+                className="tr-svg tr-live"
                 role="img"
                 aria-label={`Bars of what was received and given out, ${bucket} by ${bucket}. ${flowRead(null)}`}
                 onMouseMove={(e) => setHoverB(near(e.clientX, e.currentTarget, xs))}
@@ -460,113 +536,169 @@ export function Trends(props: {
                 ))}
               </svg>
             </>
-          )}
-        </Frame>
-
-        {valueFor && worth && worth.some((w) => w.total > 0) && (
-          <Frame
-            title="Estimated worth received"
-            sub="Staff only. All donations with a worth noted, each month"
-            read={hoverW !== null && worth[hoverW] ? `${labelOf(worth[hoverW].key, 'month')}: ${cur === 'USD' || cur === 'CAD' || cur === '' ? '$' : cur + ' '}${Math.round(worth[hoverW].total).toLocaleString()}` : ' '}
-          >
-            {(() => {
-              const wmax = niceMax(Math.max(0, ...worth.map((w) => w.total)));
-              const wn = worth.length;
-              const wslot = (W - L - R) / wn;
-              const wy = (v: number) => T + (H - T - B) * (1 - v / wmax);
-              const wbw = Math.min(wslot * 0.6, 40);
-              return (
-                <svg
-                  viewBox={`0 0 ${W} ${H}`}
-                  className="tr-svg"
-                  role="img"
-                  aria-label={`Estimated worth received each month. ${worth.map((w) => `${labelOf(w.key, 'month')}: ${Math.round(w.total).toLocaleString()}`).join('. ')}`}
-                  onMouseMove={(e) => {
-                    const r = e.currentTarget.getBoundingClientRect();
-                    const px = ((e.clientX - r.left) / r.width) * W;
-                    setHoverW(Math.min(wn - 1, Math.max(0, Math.floor((px - L) / wslot))));
-                  }}
-                  onMouseLeave={() => setHoverW(null)}
-                >
-                  {[0, 0.5, 1].map((f) => (
-                    <g key={f}>
-                      <line x1={L} x2={W - R} y1={wy(wmax * f)} y2={wy(wmax * f)} className="tr-grid-line" />
-                      <text x={L - 6} y={wy(wmax * f) + 4} textAnchor="end" className="tr-tick">{'$' + fmtQty(wmax * f)}</text>
-                    </g>
-                  ))}
-                  {worth.map((w, i) => (
-                    <g key={w.key}>
-                      {hoverW === i && <rect x={L + wslot * i} y={T} width={wslot} height={H - T - B} className="tr-hover" />}
-                      <rect x={L + wslot * i + (wslot - wbw) / 2} y={wy(w.total)} width={wbw} height={Math.max(0, H - B - wy(w.total))} rx={3} fill={IN} />
-                      <text x={L + wslot * i + wslot / 2} y={H - 8} textAnchor="middle" className="tr-tick">{new Date(w.key).toLocaleDateString(undefined, { month: 'short' })}</text>
-                    </g>
-                  ))}
-                </svg>
-              );
-            })()}
-          </Frame>
-        )}
-        </div>
-
-        <div className="tr-col">
-        <Frame title="Given out most" sub="In this period" read="">
-          {top.length === 0 ? (
-            <p className="sub">Nothing given out in this period.</p>
-          ) : (
-            <ul className="tr-rank">
-              {top.map((t) => (
-                <li key={`${t.name}|${t.unit}`}>
-                  <span className="tr-rank-name">{t.name}</span>
-                  <span className="tr-rank-bar" aria-hidden="true"><i style={{ width: `${(t.qty / top[0].qty) * 100}%` }} /></span>
-                  <span><b>{fmtQty(t.qty)}</b><small>{t.unit}</small></span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Frame>
-
-        <Frame title="Sitting on the shelf" sub="Things in stock that were given out least in this period" read="">
-          {least.length === 0 ? (
-            <p className="sub">Nothing in stock to compare.</p>
-          ) : (
-            <ul className="tr-rank">
-              {least.map((t) => (
-                <li key={`${t.name}|${t.unit}`}>
-                  <span className="tr-rank-name">{t.name}</span>
-                  <span className="tr-rank-bar" aria-hidden="true"><i className="alt" style={{ width: `${Math.min(100, (t.onHand / Math.max(...least.map((x) => x.onHand))) * 100)}%` }} /></span>
-                  <span><b>{fmtQty(t.onHand)}</b><small>on hand · {t.out === 0 ? 'none out' : `${fmtQty(t.out)} out`}</small></span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Frame>
-
-        {days.inn.some((v) => v > 0) || days.out.some((v) => v > 0) ? (
-          <Frame title="Busiest days" sub="How many donations came in and give-outs happened on each day of the week" read="">
-            <ul className="tr-days">
-              {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d, i) => {
-                const mx = Math.max(1, ...days.inn, ...days.out);
+          )
+        ));
+      case 'worth':
+        return (
+          <Frame key={id} title={names[id]} sub="Staff only. All donations with a worth noted, each month" editing={editing} onHide={() => hide(id)}
+            read={hoverW !== null && worth && worth[hoverW] ? `${labelOf(worth[hoverW].key, 'month')}: ${cur === 'USD' || cur === 'CAD' || cur === '' ? '$' : cur + ' '}${Math.round(worth[hoverW].total).toLocaleString()}` : ' '}>
+            {worth === null ? (
+              <div className="tr-skel" role="status" aria-label="Loading" />
+            ) : worth.every((w) => w.total === 0) ? (
+              none('No worth has been noted on donations in this period.')
+            ) : (
+              (() => {
+                const wmax = niceMax(Math.max(0, ...worth.map((w) => w.total)));
+                const wn = worth.length;
+                const wslot = (W - L - R) / wn;
+                const wy = (v: number) => T + (H - T - B) * (1 - v / wmax);
+                const wbw = Math.min(wslot * 0.6, 40);
                 return (
-                  <li key={d} title={`${d}: ${days.inn[i]} donations, ${days.out[i]} give-outs`}>
-                    <span className="tr-day-bars" aria-hidden="true">
-                      <i style={{ height: `${(days.inn[i] / mx) * 100}%`, background: IN }} />
-                      <i style={{ height: `${(days.out[i] / mx) * 100}%`, background: OUT }} />
-                    </span>
-                    <span className="tr-day-name">{d}</span>
-                    <span className="sr-only">{days.inn[i]} donations, {days.out[i]} give-outs</span>
-                  </li>
+                  <svg
+                    viewBox={`0 0 ${W} ${H}`}
+                    className="tr-svg tr-live"
+                    role="img"
+                    aria-label={`Estimated worth received each month. ${worth.map((w) => `${labelOf(w.key, 'month')}: ${Math.round(w.total).toLocaleString()}`).join('. ')}`}
+                    onMouseMove={(e) => {
+                      const r = e.currentTarget.getBoundingClientRect();
+                      const px = ((e.clientX - r.left) / r.width) * W;
+                      setHoverW(Math.min(wn - 1, Math.max(0, Math.floor((px - L) / wslot))));
+                    }}
+                    onMouseLeave={() => setHoverW(null)}
+                  >
+                    {[0, 0.5, 1].map((f) => (
+                      <g key={f}>
+                        <line x1={L} x2={W - R} y1={wy(wmax * f)} y2={wy(wmax * f)} className="tr-grid-line" />
+                        <text x={L - 6} y={wy(wmax * f) + 4} textAnchor="end" className="tr-tick">{'$' + fmtQty(wmax * f)}</text>
+                      </g>
+                    ))}
+                    {worth.map((w, i) => (
+                      <g key={w.key}>
+                        {hoverW === i && <rect x={L + wslot * i} y={T} width={wslot} height={H - T - B} className="tr-hover" />}
+                        <rect x={L + wslot * i + (wslot - wbw) / 2} y={wy(w.total)} width={wbw} height={Math.max(0, H - B - wy(w.total))} rx={3} fill={IN} />
+                        <text x={L + wslot * i + wslot / 2} y={H - 8} textAnchor="middle" className="tr-tick">{new Date(w.key).toLocaleDateString(undefined, { month: 'short' })}</text>
+                      </g>
+                    ))}
+                  </svg>
                 );
-              })}
-            </ul>
-            <div className="tr-legend" aria-hidden="true">
-              <span><i style={{ background: IN }} /> Donations</span>
-              <span><i style={{ background: OUT }} /> Give-outs</span>
-            </div>
+              })()
+            )}
           </Frame>
-        ) : null}
-        </div>
+        );
+      case 'top':
+        return frame(id, 'In this period', '', top.length === 0 ? none('Nothing given out in this period.') : rank(top.map((t) => ({ key: `${t.name}|${t.unit}`, name: t.name, value: t.qty, label: <><b>{fmtQty(t.qty)}</b><small>{t.unit}</small></> }))));
+      case 'least':
+        return frame(id, 'Things in stock that were given out least in this period', '', least.length === 0 ? none('Nothing in stock to compare.') : rank(least.map((t) => ({ key: `${t.name}|${t.unit}`, name: t.name, value: t.onHand, color: 'alt', label: <><b>{fmtQty(t.onHand)}</b><small>on hand · {t.out === 0 ? 'none out' : `${fmtQty(t.out)} out`}</small></> }))));
+      case 'cats':
+        return frame(id, 'What kinds of things go out, in this period', '', byCat.length === 0 ? none('Nothing given out in this period.') : rank(byCat.map((c) => ({ key: c.name, name: c.name, value: c.qty, label: <b>{lbs(c.qty)}</b> }))));
+      case 'days':
+        return frame(id, `How many donations came in and give-outs happened on each day of the week, added up over ${periodLabel}`, '', (
+          days.inn.some((v) => v > 0) || days.out.some((v) => v > 0) ? (
+            <>
+              <ul className="tr-days">
+                {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d, i) => {
+                  const mx = Math.max(1, ...days.inn, ...days.out);
+                  return (
+                    <li key={d} title={`${d}: ${days.inn[i]} donations, ${days.out[i]} give-outs`} tabIndex={0}>
+                      <span className="tr-day-num" aria-hidden="true">{days.inn[i] + days.out[i]}</span>
+                      <span className="tr-day-bars" aria-hidden="true">
+                        <i style={{ height: `${(days.inn[i] / mx) * 100}%`, background: IN }} />
+                        <i style={{ height: `${(days.out[i] / mx) * 100}%`, background: OUT }} />
+                      </span>
+                      <span className="tr-day-name">{d}</span>
+                      <span className="sr-only">{days.inn[i]} donations, {days.out[i]} give-outs</span>
+                    </li>
+                  );
+                })}
+              </ul>
+              <div className="tr-legend" aria-hidden="true">
+                <span><i style={{ background: IN }} /> Donations</span>
+                <span><i style={{ background: OUT }} /> Give-outs</span>
+              </div>
+            </>
+          ) : (
+            none('Nothing received or given out in this period.')
+          )
+        ));
+      case 'givers':
+        return frame(id, 'Most gifts in this period. Staff only', '', giverRows.length === 0 ? none('No donors were noted in this period.') : rank(giverRows.map((g, i) => ({ key: `${g.name}${i}`, name: g.name, value: g.n, label: <><b>{g.n}</b><small>{g.n === 1 ? 'gift' : 'gifts'}</small></> }))));
+      default:
+        return null;
+    }
+  };
+
+  const shownIds = available.filter((a) => !hidden.includes(a.id));
+  const hiddenIds = available.filter((a) => hidden.includes(a.id));
+
+  return (
+    <section className="card" aria-labelledby="h-trends">
+      <div className="tr-head">
+        <h2 id="h-trends">How’s it going</h2>
+        <button className="tr-edit" aria-pressed={editing} onClick={() => setEditing((v) => !v)}>
+          {editing ? 'Done' : 'Edit'}
+        </button>
       </div>
+      <p className="sub">
+        {mode === 'weight'
+          ? 'Everything in pounds: things sold by weight, and things counted by the piece when one piece’s weight is known.'
+          : 'Things counted one by one (cans, packs, pieces).'}{' '}
+        {filterWords ? `Showing: ${filterWords}.` : 'Showing everything.'}
+      </p>
+      <div className="tr-controls">
+        {weighed > 0 && counted > 0 && (
+          <div className="chips" role="group" aria-label="What to measure">
+            <button className="chip" aria-pressed={mode === 'count'} onClick={() => setMode('count')}>By count</button>
+            <button className="chip" aria-pressed={mode === 'weight'} onClick={() => setMode('weight')}>By weight</button>
+          </div>
+        )}
+        <label htmlFor="tr-cat" className="sr-only">Category</label>
+        <select id="tr-cat" value={cat} onChange={(e) => setCat(e.target.value)}>
+          <option value="">All categories</option>
+          {categories.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name}
+            </option>
+          ))}
+        </select>
+        {shownIds.some((a) => a.id === 'hand') && (
+          <div className="chips" role="group" aria-label="How to draw what is on hand">
+            <button className="chip" aria-pressed={!split} onClick={() => setSplit(false)}>One line</button>
+            <button className="chip" aria-pressed={split} onClick={() => setSplit(true)} disabled={!!cat}>By category</button>
+          </div>
+        )}
+      </div>
+      {notDrawn > 0 && (
+        <p className="tr-note">
+          {notDrawn} {notDrawn === 1 ? 'item is' : 'items are'} not drawn here because {notDrawn === 1 ? 'it is' : 'they are'}{' '}
+          {mode === 'count' ? 'measured by weight. Switch to “By weight” to include them.' : 'counted by the piece with no weight recorded. Add a weight per piece to include them.'}
+        </p>
+      )}
+
+      {editing && (
+        <div className="tr-tray" role="group" aria-label="Pictures you can bring back">
+          {hiddenIds.length === 0 ? (
+            <span className="tr-sub">Every picture is showing. Use Hide on a card to remove it.</span>
+          ) : (
+            <>
+              <span className="tr-sub">Bring back:</span>
+              {hiddenIds.map((a) => (
+                <button key={a.id} className="chip" onClick={() => show(a.id)}>
+                  + {names[a.id]}
+                </button>
+              ))}
+            </>
+          )}
+        </div>
+      )}
+
+      {shownIds.length === 0 ? (
+        <p className="sub" style={{ marginTop: 12 }}>All pictures are hidden. Press Edit to bring some back.</p>
+      ) : (
+        <div className="tr-grid">
+          <div className="tr-col">{shownIds.filter((a) => a.col === 'left').map((a) => widget(a.id))}</div>
+          <div className="tr-col">{shownIds.filter((a) => a.col === 'right').map((a) => widget(a.id))}</div>
+        </div>
+      )}
     </section>
   );
 }
-

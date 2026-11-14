@@ -178,3 +178,31 @@ table.plain td div + div { margin-top: 4px; }
 .tr-day-bars { display: flex; align-items: flex-end; gap: 2px; width: 100%; max-width: 40px; height: 100%; }
 .tr-day-bars i { flex: 1; border-radius: 3px 3px 0 0; min-height: 2px; }
 .tr-day-name { font-size: 12px; color: var(--mute); }
+
+/* Pictures can be hidden or brought back with a quiet Edit button */
+.tr-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.tr-edit { background: none; border: 0; padding: 4px 6px; font: inherit; font-size: 13px; color: var(--mute); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; border-radius: 6px; }
+.tr-edit:hover, .tr-edit[aria-pressed='true'] { color: var(--forest); }
+.tr-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.tr-hide { background: none; border: 1px solid var(--line); border-radius: 99px; padding: 1px 10px; font: inherit; font-size: 12px; color: var(--mute); cursor: pointer; }
+.tr-hide:hover { color: var(--berry); border-color: var(--berry); }
+.tr-card.editing { border-style: dashed; }
+.tr-tray { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0 2px; }
+.tr-note { margin: 6px 0 0; font-size: 13px; color: var(--low-ink, var(--mute)); background: var(--seedl); border-radius: 10px; padding: 6px 10px; }
+
+/* So it is clear which pictures answer to the mouse */
+.tr-card { transition: box-shadow 0.15s, border-color 0.15s; }
+.tr-card:hover { border-color: var(--sage); box-shadow: 0 1px 6px rgba(31, 59, 45, 0.08); }
+.tr-live { cursor: crosshair; }
+.tr-rank li { border-radius: 8px; padding: 3px 6px; margin: 0 -6px; transition: background 0.12s; }
+.tr-rank li:hover { background: var(--sagel); }
+.tr-days li { border-radius: 8px; transition: background 0.12s; padding: 2px 0; }
+.tr-days li:hover, .tr-days li:focus-visible { background: var(--sagel); outline: none; }
+.tr-day-num { font-size: 11px; font-weight: 700; color: var(--mute); min-height: 14px; opacity: 0; transition: opacity 0.12s; }
+.tr-days li:hover .tr-day-num, .tr-days li:focus-visible .tr-day-num { opacity: 1; }
+.tr-days li { grid-template-rows: auto 1fr auto; }
+
+/* A soft shimmer while the numbers are being fetched */
+.tr-skel { height: 150px; border-radius: 12px; background: linear-gradient(100deg, var(--sagel) 30%, var(--card) 50%, var(--sagel) 70%); background-size: 200% 100%; animation: tr-shimmer 1.3s linear infinite; }
+@keyframes tr-shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) { .tr-skel { animation: none; } .tr-card { transition: none; } }

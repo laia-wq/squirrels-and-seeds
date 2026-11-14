@@ -350,6 +350,8 @@ export function History() {
                   items={everyItem.map((i) => ({ id: i.id, name: i.name, category_id: i.category_id, unit: i.unit, piece_weight: i.piece_weight ?? null, piece_weight_unit: i.piece_weight_unit ?? null }))}
                   categories={data.categories.map((c) => ({ id: c.id, name: c.name }))}
                   needle={needle}
+                  periodLabel={periodText}
+                  parties={isStaff ? data.parties.map((p) => ({ id: p.id, name: p.name })) : undefined}
                   start={range === 'custom' ? (from ? new Date(from + 'T00:00:00') : null) : rangeStart(range)}
                   valueFor={
                     isStaff && org.capabilities.includes('value')

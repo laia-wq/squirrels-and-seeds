@@ -144,6 +144,7 @@ declare
   mv jsonb;
   before_rows jsonb;
   days jsonb;
+  givers jsonb;
 begin
   if not app.is_member(org) then
     raise exception 'Not a member of this organization' using errcode = '42501';
@@ -154,7 +155,7 @@ begin
     (select min(created_at) from public.movements where organization_id = org and location_id = any (vis))
   ) into first_at;
   if first_at is null then
-    return jsonb_build_object('bucket', 'week', 'first', null, 'flow', '[]'::jsonb, 'moves', '[]'::jsonb, 'before', '[]'::jsonb, 'days', '[]'::jsonb);
+    return jsonb_build_object('bucket', 'week', 'first', null, 'flow', '[]'::jsonb, 'moves', '[]'::jsonb, 'before', '[]'::jsonb, 'days', '[]'::jsonb, 'givers', '[]'::jsonb);
   end if;
   lo := greatest(coalesce(since, first_at), first_at);
   b := case when now() - lo <= interval '182 days' then 'week' else 'month' end;
@@ -203,10 +204,24 @@ begin
     group by 1, 2
   ) x;
 
+  -- Donors with the most gifts in the period (names are looked up by the app, for staff only)
+  select coalesce(jsonb_agg(jsonb_build_object('party_id', party_id, 'n', n)), '[]'::jsonb)
+  into givers
+  from (
+    select t.party_id, count(*) as n
+    from public.transactions t
+    where t.organization_id = org and t.kind = 'receive' and t.reverses_id is null and t.party_id is not null
+      and (since is null or t.created_at >= since)
+      and not exists (select 1 from public.transactions r where r.reverses_id = t.id)
+    group by 1
+    order by n desc
+    limit 8
+  ) x;
+
   return jsonb_build_object(
     'bucket', b,
     'first', to_char(lo at time zone tz, 'YYYY-MM-DD'),
-    'flow', flow, 'moves', mv, 'before', before_rows, 'days', days);
+    'flow', flow, 'moves', mv, 'before', before_rows, 'days', days, 'givers', givers);
 end;
 $$;
 
