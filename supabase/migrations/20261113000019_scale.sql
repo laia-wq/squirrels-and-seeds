@@ -145,6 +145,7 @@ declare
   before_rows jsonb;
   days jsonb;
   givers jsonb;
+  worth jsonb := '[]'::jsonb;
 begin
   if not app.is_member(org) then
     raise exception 'Not a member of this organization' using errcode = '42501';
@@ -155,7 +156,7 @@ begin
     (select min(created_at) from public.movements where organization_id = org and location_id = any (vis))
   ) into first_at;
   if first_at is null then
-    return jsonb_build_object('bucket', 'week', 'first', null, 'flow', '[]'::jsonb, 'moves', '[]'::jsonb, 'before', '[]'::jsonb, 'days', '[]'::jsonb, 'givers', '[]'::jsonb);
+    return jsonb_build_object('bucket', 'week', 'first', null, 'flow', '[]'::jsonb, 'moves', '[]'::jsonb, 'before', '[]'::jsonb, 'days', '[]'::jsonb, 'givers', '[]'::jsonb, 'worth', '[]'::jsonb);
   end if;
   lo := greatest(coalesce(since, first_at), first_at);
   b := case when now() - lo <= interval '182 days' then 'week' else 'month' end;
@@ -218,10 +219,33 @@ begin
     limit 8
   ) x;
 
+  -- Estimated worth of donations, month by month and category. Staff and admins only, like everywhere else.
+  if app.has_role(org, array['admin', 'staff']) then
+    select coalesce(jsonb_agg(jsonb_build_object('d', d, 'cat', cat, 'cur', cur, 'amt', amt, 'n', n, 'valued', v)), '[]'::jsonb)
+    into worth
+    from (
+      select to_char(date_trunc('month', t.created_at at time zone tz), 'YYYY-MM-DD') as d,
+             coalesce(l.category_id, i.category_id) as cat,
+             coalesce(l.value_currency, 'CAD') as cur,
+             coalesce(sum(l.value_amount), 0) as amt,
+             count(*) as n,
+             count(l.value_amount) as v
+      from public.transaction_lines l
+      join public.transactions t on t.id = l.transaction_id
+      left join public.items i on i.id = l.item_id
+      where t.organization_id = org and t.kind = 'receive' and t.reverses_id is null
+        and (l.from_location_id is null or l.from_location_id = any (vis))
+        and (l.to_location_id is null or l.to_location_id = any (vis))
+        and (since is null or t.created_at >= since)
+        and not exists (select 1 from public.transactions r where r.reverses_id = t.id)
+      group by 1, 2, 3
+    ) x;
+  end if;
+
   return jsonb_build_object(
     'bucket', b,
     'first', to_char(lo at time zone tz, 'YYYY-MM-DD'),
-    'flow', flow, 'moves', mv, 'before', before_rows, 'days', days, 'givers', givers);
+    'flow', flow, 'moves', mv, 'before', before_rows, 'days', days, 'givers', givers, 'worth', worth);
 end;
 $$;
 

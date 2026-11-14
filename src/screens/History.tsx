@@ -367,16 +367,7 @@ export function History() {
                   refreshKey={stockSig}
                   parties={isStaff ? data.parties.map((p) => ({ id: p.id, name: p.name })) : undefined}
                   start={range === 'custom' ? (from ? new Date(from + 'T00:00:00') : null) : rangeStart(range)}
-                  valueFor={
-                    isStaff && org.capabilities.includes('value')
-                      ? (since, until) =>
-                          rpc<{ currency: string; total: number; lines: number }[]>('value_summary', {
-                            org: org.organizationId,
-                            since: since.toISOString(),
-                            until: until.toISOString(),
-                          })
-                      : undefined
-                  }
+                  worthOn={isStaff && org.capabilities.includes('value')}
                 />
               </div>
 

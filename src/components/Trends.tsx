@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { rpc } from '../lib/post';
 import { fmtQty, isWeightUnit } from '../lib/stock';
 
@@ -10,18 +10,16 @@ function toPounds(qty: number, unit: string): number {
   return qty;
 }
 
-// Three pictures of how things are going. Only things counted one by one (cans, packs, pieces) are drawn,
-// because weights and counts cannot share one axis. All of them follow the "Find an item" box and the
-// category list above them, and the "How far back" choice at the top of the page.
-//   1. How much is on hand over time (one line, or one line per category)
-//   2. What came in (up) and went out (down), week by week or month by month
-//   3. What is given out most
+// How's it going: pictures of what came in, went out and is on hand. Only things counted one by one (cans, packs,
+// pieces) are drawn in count mode, because weights and counts cannot share one axis; weight mode draws pounds.
+// Every picture is a card. In Edit mode cards can be dragged (the others move out of the way as you go), made wider
+// or narrower with the corner grip, hidden, or brought back. The arrangement is remembered on this device.
 
 interface TrendItem { id: string; name: string; category_id: string | null; unit: string; piece_weight: number | null; piece_weight_unit: string | null }
 
 const IN = '#2e8b57'; // green, the same "in" as the rest of the app
 const OUT = '#2f6fb5'; // blue, given out (not red: red means running out)
-// One colour per category, in a fixed order, checked to stay apart for colour-blind readers
+// One colour per category, assigned by the category's place in the list so a category keeps its colour in every picture
 const CAT = ['#2e8b57', '#2f6fb5', '#b7791f', '#8a5fb0', '#c0503a'];
 const OTHER = '#7d8478';
 const W = 480;
@@ -30,6 +28,8 @@ const L = 40;
 const R = 12;
 const T = 14;
 const B = 26;
+const ROW = 8; // the page is laid out on an 8px grid so cards of any height pack together without gaps
+const GAP = 14;
 
 type Bucket = 'week' | 'month';
 const startOfWeek = (t: number) => {
@@ -41,7 +41,10 @@ const startOfMonth = (t: number) => {
   const d = new Date(t);
   return new Date(d.getFullYear(), d.getMonth(), 1).getTime();
 };
-const nextBucket = (t: number, b: Bucket) => (b === 'week' ? new Date(new Date(t).getFullYear(), new Date(t).getMonth(), new Date(t).getDate() + 7).getTime() : new Date(new Date(t).getFullYear(), new Date(t).getMonth() + 1, 1).getTime());
+const nextBucket = (t: number, b: Bucket) =>
+  b === 'week'
+    ? new Date(new Date(t).getFullYear(), new Date(t).getMonth(), new Date(t).getDate() + 7).getTime()
+    : new Date(new Date(t).getFullYear(), new Date(t).getMonth() + 1, 1).getTime();
 const bucketOf = (t: number, b: Bucket) => (b === 'week' ? startOfWeek(t) : startOfMonth(t));
 const labelOf = (t: number, b: Bucket) =>
   b === 'week'
@@ -66,65 +69,24 @@ function tickIdx(n: number) {
   return out;
 }
 
-interface Dnd {
-  dragging: boolean;
-  onStart: () => void;
-  onEnd: () => void;
-  onOver: () => void;
-  onDrop: () => void;
-  onMove: (dir: -1 | 1) => void;
-}
-
-function Frame(props: { title: string; sub?: string; children: React.ReactNode; read: string; editing?: boolean; onHide?: () => void; dnd?: Dnd }) {
-  const d = props.dnd;
-  const edit = !!props.editing;
+function Frame(props: { title: string; sub?: string; children: React.ReactNode; read?: React.ReactNode; editing?: boolean; onHide?: () => void }) {
   return (
-    <div
-      className={`tr-card${edit ? ' editing' : ''}${d?.dragging ? ' dragging' : ''}`}
-      draggable={edit && !!d}
-      onDragStart={(e) => {
-        if (!edit || !d) return;
-        e.dataTransfer.effectAllowed = 'move';
-        e.dataTransfer.setData('text/plain', props.title);
-        d.onStart();
-      }}
-      onDragEnd={() => d?.onEnd()}
-      onDragOver={(e) => {
-        if (!edit || !d) return;
-        e.preventDefault();
-        d.onOver();
-      }}
-      onDrop={(e) => {
-        if (!edit || !d) return;
-        e.preventDefault();
-        d.onDrop();
-      }}
-    >
+    <div className={`tr-card${props.editing ? ' editing' : ''}`}>
       <div className="tr-card-head">
         <h3>{props.title}</h3>
-        {edit && (
-          <span className="tr-tools">
-            {d && (
-              <>
-                <button className="tr-hide" onClick={() => d.onMove(-1)} aria-label={`Move ${props.title} earlier`} title="Move earlier">
-                  ↑
-                </button>
-                <button className="tr-hide" onClick={() => d.onMove(1)} aria-label={`Move ${props.title} later`} title="Move later">
-                  ↓
-                </button>
-              </>
-            )}
-            {props.onHide && (
-              <button className="tr-hide" onClick={props.onHide} aria-label={`Hide ${props.title}`}>
-                Hide
-              </button>
-            )}
-          </span>
+        {props.editing && props.onHide && (
+          <button className="tr-hide" onClick={props.onHide} aria-label={`Hide ${props.title}`}>
+            Hide
+          </button>
         )}
       </div>
       {props.sub && <p className="tr-sub">{props.sub}</p>}
       {props.children}
-      <p className="tr-read" aria-live="polite">{props.read}</p>
+      {props.read !== undefined && (
+        <p className="tr-read" aria-live="polite">
+          {props.read}
+        </p>
+      )}
     </div>
   );
 }
@@ -137,12 +99,42 @@ interface TrendData {
   before: { item_id: string; unit: string; q: number }[];
   days: { wd: number; kind: string; n: number }[];
   givers?: { party_id: string; n: number }[];
+  worth?: { d: string; cat: string | null; cur: string; amt: number; n: number; valued: number }[];
 }
 // "2026-11-09" from the database is a local calendar date: turn it into local midnight
 const localDay = (s: string) => {
   const [y, m, d] = s.split('-').map(Number);
   return new Date(y, m - 1, d).getTime();
 };
+const money = (v: number, cur: string) => `${cur === 'CAD' || cur === 'USD' || cur === '' ? '$' : cur + ' '}${Math.round(v).toLocaleString()}`;
+
+const NAMES: Record<string, string> = {
+  hand: 'On hand',
+  flow: 'In and out',
+  worth: 'Estimated worth received',
+  top: 'Given out most',
+  least: 'Sitting on the shelf',
+  cats: 'Given out by category',
+  days: 'Busiest days',
+  givers: 'Who gave the most',
+};
+const DEFAULT_ORDER = ['hand', 'flow', 'top', 'worth', 'cats', 'givers', 'least', 'days'];
+
+function readList(key: string): string[] {
+  try {
+    const v = JSON.parse(window.localStorage.getItem(key) ?? '[]');
+    return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+function writeList(key: string, v: string[]) {
+  try {
+    window.localStorage.setItem(key, JSON.stringify(v));
+  } catch {
+    /* the choice just is not remembered */
+  }
+}
 
 export function Trends(props: {
   orgId: string;
@@ -150,8 +142,8 @@ export function Trends(props: {
   categories: { id: string; name: string }[];
   needle: string;
   start: Date | null;
-  // Only given to staff when the Value feature is on: the estimated worth received between two dates
-  valueFor?: (since: Date, until: Date) => Promise<{ currency: string; total: number; lines: number }[]>;
+  // True for staff when the Value feature is on: shows the estimated worth picture
+  worthOn?: boolean;
   // Only given to staff: the names of donors, for the Who gave the most picture
   parties?: { id: string; name: string }[];
   // Words for the period chosen at the top of the page, for example "this month"
@@ -159,7 +151,7 @@ export function Trends(props: {
   // Changes when the stock changes, so the totals reload quietly behind the page
   refreshKey?: string;
 }) {
-  const { orgId, items, categories, needle, start, valueFor, parties, periodLabel, refreshKey } = props;
+  const { orgId, items, categories, needle, start, worthOn, parties, periodLabel, refreshKey } = props;
   const [cat, setCat] = useState('');
   // A pantry that weighs everything sees pounds from the start; one that counts sees counts
   const weighed = items.filter((i) => isWeightUnit(i.unit) || (i.piece_weight && i.piece_weight_unit)).length;
@@ -168,43 +160,31 @@ export function Trends(props: {
   const [split, setSplit] = useState(false);
   const [data, setData] = useState<TrendData | null>(null);
   const [hoverA, setHoverA] = useState<number | null>(null);
+  const [hoverK, setHoverK] = useState<number | null>(null);
   const [hoverB, setHoverB] = useState<number | null>(null);
-  // Which pictures are hidden is remembered on this device, per organization. Nothing is lost by hiding one.
-  const storeKey = `ss.trends.hidden.${orgId}`;
-  const [editing, setEditing] = useState(false);
-  const [hidden, setHidden] = useState<string[]>(() => {
-    try {
-      const v = JSON.parse(window.localStorage.getItem(storeKey) ?? '[]');
-      return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : [];
-    } catch {
-      return [];
-    }
-  });
+  const [hoverW, setHoverW] = useState<number | null>(null);
+
+  // ---- Arrangement: hidden pictures, their order, which are wide. Remembered per organization on this device.
+  const hiddenKey = `ss.trends.hidden.${orgId}`;
   const orderKey = `ss.trends.order.${orgId}`;
-  const [order, setOrder] = useState<string[]>(() => {
-    try {
-      const v = JSON.parse(window.localStorage.getItem(orderKey) ?? '[]');
-      return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : [];
-    } catch {
-      return [];
-    }
-  });
+  const wideKey = `ss.trends.wide.${orgId}`;
+  const [editing, setEditing] = useState(false);
+  const [hidden, setHidden] = useState<string[]>(() => readList(hiddenKey));
+  const [order, setOrder] = useState<string[]>(() => readList(orderKey));
+  const [wide, setWide] = useState<string[]>(() => readList(wideKey));
   const [dragId, setDragId] = useState<string | null>(null);
-  const saveOrder = (o: string[]) => {
-    setOrder(o);
-    try {
-      window.localStorage.setItem(orderKey, JSON.stringify(o));
-    } catch {
-      /* the order just is not remembered */
-    }
-  };
+  const [spans, setSpans] = useState<Record<string, number>>({});
   const saveHidden = (h: string[]) => {
     setHidden(h);
-    try {
-      window.localStorage.setItem(storeKey, JSON.stringify(h));
-    } catch {
-      /* the choice just is not remembered */
-    }
+    writeList(hiddenKey, h);
+  };
+  const saveOrder = (o: string[]) => {
+    setOrder(o);
+    writeList(orderKey, o);
+  };
+  const saveWide = (w: string[]) => {
+    setWide(w);
+    writeList(wideKey, w);
   };
 
   // The database adds everything up; only totals per week or month and item come back, however long the history is
@@ -227,7 +207,12 @@ export function Trends(props: {
   }, [orgId, startMs, refreshKey]);
 
   const itemById = useMemo(() => new Map(items.map((i) => [i.id, i])), [items]);
+  const catIndex = useMemo(() => new Map(categories.map((c, i) => [c.id, i])), [categories]);
   const catName = (id: string | null) => categories.find((c) => c.id === id)?.name ?? 'Other';
+  const catColor = (id: string | null) => {
+    const i = id ? catIndex.get(id) : undefined;
+    return i !== undefined && i < CAT.length ? CAT[i] : OTHER;
+  };
   // Count mode draws things counted one by one. Weight mode draws everything in pounds: things sold by weight, and
   // things counted by the piece when one piece's weight is known. The factor turns a quantity into what is drawn.
   const factor = (itemId: string | null, unit: string | null): number | null => {
@@ -251,46 +236,46 @@ export function Trends(props: {
     return { bucket, keys };
   }, [data]);
   const { bucket, keys } = range;
+  const n = keys.length;
 
   // ---- 1. On hand over time
   const hand = useMemo(() => {
     if (!data) return null;
     const idx = new Map(keys.map((k, i) => [k, i]));
-    const perCat = new Map<string, number[]>(); // category id -> change per bucket
+    const perCat = new Map<string, number[]>(); // category id (or 'other') -> change per bucket
     const before = new Map<string, number>();
+    const slot = (cid: string | null) => {
+      const i = cid ? catIndex.get(cid) : undefined;
+      return cid && i !== undefined && i < CAT.length ? cid : 'other';
+    };
     for (const m of data.before) {
       const f = factor(m.item_id, m.unit);
       if (f === null) continue;
-      const cid = itemById.get(m.item_id)?.category_id ?? 'none';
-      before.set(cid, (before.get(cid) ?? 0) + m.q * f);
+      const k = slot(itemById.get(m.item_id)?.category_id ?? null);
+      before.set(k, (before.get(k) ?? 0) + m.q * f);
     }
     for (const m of data.moves) {
       const f = factor(m.item_id, m.unit);
       if (f === null) continue;
       const i = idx.get(bucketOf(localDay(m.d), bucket));
       if (i === undefined) continue;
-      const cid = itemById.get(m.item_id)?.category_id ?? 'none';
-      const arr = perCat.get(cid) ?? new Array(keys.length).fill(0);
+      const k = slot(itemById.get(m.item_id)?.category_id ?? null);
+      const arr = perCat.get(k) ?? new Array(keys.length).fill(0);
       arr[i] += m.q * f;
-      perCat.set(cid, arr);
+      perCat.set(k, arr);
     }
     const ids = new Set([...perCat.keys(), ...before.keys()]);
-    const lines = [...ids].map((cid) => {
-      let run = before.get(cid) ?? 0;
-      const d = perCat.get(cid) ?? new Array(keys.length).fill(0);
-      const values = d.map((x) => (run += x));
-      return { cid, name: catName(cid === 'none' ? null : cid), values };
+    const lines = [...ids].map((k) => {
+      let run = before.get(k) ?? 0;
+      const d = perCat.get(k) ?? new Array(keys.length).fill(0);
+      const values = d.map((x) => Math.max((run += x), 0));
+      return { id: k, name: k === 'other' ? 'Other' : catName(k), color: k === 'other' ? OTHER : catColor(k), values };
     });
-    const total = keys.map((_, i) => lines.reduce((s, l) => s + Math.max(l.values[i], 0), 0));
-    // keep the five biggest categories apart and fold the rest into "Other"
-    const sorted = [...lines].sort((a, b) => (b.values[b.values.length - 1] ?? 0) - (a.values[a.values.length - 1] ?? 0));
-    const top = sorted.slice(0, 5);
-    const rest = sorted.slice(5);
-    const split = top.map((l, i) => ({ name: l.name, color: CAT[i], values: l.values.map((v) => Math.max(v, 0)) }));
-    if (rest.length) split.push({ name: 'Other', color: OTHER, values: keys.map((_, i) => rest.reduce((s, l) => s + Math.max(l.values[i], 0), 0)) });
-    return { total, split };
+    lines.sort((a, b) => (catIndex.get(a.id) ?? 99) - (catIndex.get(b.id) ?? 99));
+    const total = keys.map((_, i) => lines.reduce((s, l) => s + l.values[i], 0));
+    return { total, split: lines };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data, keys, bucket, cat, needle, itemById, mode]);
+  }, [data, keys, bucket, cat, needle, itemById, mode, catIndex]);
 
   // ---- 2. In and out
   const flow = useMemo(() => {
@@ -319,9 +304,9 @@ export function Trends(props: {
       const name = itemById.get(r.item_id)?.name ?? 'Items';
       const u = mode === 'weight' ? 'lb' : r.unit;
       const key = `${name}|${u}`;
-      const cur = map.get(key) ?? { name, unit: u, qty: 0 };
-      cur.qty += r.q * f;
-      map.set(key, cur);
+      const c = map.get(key) ?? { name, unit: u, qty: 0 };
+      c.qty += r.q * f;
+      map.set(key, c);
     }
     return [...map.values()].sort((a, b) => b.qty - a.qty).slice(0, 6);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -342,23 +327,23 @@ export function Trends(props: {
       if (!it || b <= 0) continue;
       const u = mode === 'weight' ? 'lb' : it.unit;
       const key = `${it.name}|${u}`;
-      const cur = map.get(key) ?? { name: it.name, unit: u, onHand: 0, out: 0 };
-      cur.onHand += b;
-      map.set(key, cur);
+      const c = map.get(key) ?? { name: it.name, unit: u, onHand: 0, out: 0 };
+      c.onHand += b;
+      map.set(key, c);
     }
     for (const r of data.flow) {
       if (r.kind !== 'give') continue;
       const f = factor(r.item_id, r.unit);
       if (f === null) continue;
       const it = itemById.get(r.item_id);
-      const cur = it ? map.get(`${it.name}|${mode === 'weight' ? 'lb' : it.unit}`) : undefined;
-      if (cur) cur.out += r.q * f;
+      const c = it ? map.get(`${it.name}|${mode === 'weight' ? 'lb' : it.unit}`) : undefined;
+      if (c) c.out += r.q * f;
     }
     return [...map.values()].sort((a, b) => a.out - b.out || b.onHand - a.onHand).slice(0, 6);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data, cat, needle, itemById, mode]);
 
-  // ---- 6. Busiest days of the week: how many donations came in and how many give-outs happened (any unit)
+  // ---- 5. Busiest days of the week: a typical Monday, Tuesday and so on (any unit)
   const days = useMemo(() => {
     const inn = new Array(7).fill(0);
     const out = new Array(7).fill(0);
@@ -367,7 +352,7 @@ export function Trends(props: {
       if (r.kind === 'receive') inn[r.wd - 1] += Number(r.n);
       else out[r.wd - 1] += Number(r.n);
     }
-    // Average for a typical Monday, Tuesday and so on: the total divided by how many of that weekday the period had
+    // The total divided by how many of that weekday the period had
     const occ = new Array(7).fill(0);
     if (data?.first) {
       const d0 = new Date(localDay(data.first));
@@ -376,94 +361,11 @@ export function Trends(props: {
         occ[(d.getDay() + 6) % 7]++;
       }
     }
-    const avg = (v: number[]) => v.map((n, i) => Math.round((n / Math.max(occ[i], 1)) * 10) / 10);
+    const avg = (v: number[]) => v.map((x, i) => Math.round((x / Math.max(occ[i], 1)) * 10) / 10);
     return { inn: avg(inn), out: avg(out) };
   }, [data]);
-  // ---- 5. Estimated worth received, month by month (staff only, when the Value feature is on)
-  const [worth, setWorth] = useState<{ key: number; total: number }[] | null>(null);
-  const [cur, setCur] = useState('');
-  const monthKeys = useMemo(() => {
-    const out: number[] = [];
-    if (keys.length === 0) return out;
-    for (let t = startOfMonth(keys[0]); t <= Date.now(); t = nextBucket(t, 'month')) out.push(t);
-    return out;
-  }, [keys]);
-  useEffect(() => {
-    if (!valueFor || monthKeys.length === 0) {
-      setWorth(null);
-      return;
-    }
-    let live = true;
-    Promise.all(
-      monthKeys.map(async (k) => {
-        const r = await valueFor(new Date(k), new Date(nextBucket(k, 'month')));
-        return { key: k, byCur: r };
-      }),
-    )
-      .then((all) => {
-        if (!live) return;
-        const first = all.flatMap((a) => a.byCur).find((x) => x)?.currency ?? '';
-        setCur(first);
-        setWorth(all.map((a) => ({ key: a.key, total: a.byCur.filter((x) => x.currency === first).reduce((s, x) => s + Number(x.total), 0) })));
-      })
-      .catch(() => live && setWorth(null));
-    return () => {
-      live = false;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [monthKeys.join(','), !!valueFor]);
-  const [hoverW, setHoverW] = useState<number | null>(null);
 
-  const filterWords = [cat ? categories.find((c) => c.id === cat)?.name : '', needle ? `\u201c${needle}\u201d` : ''].filter(Boolean).join(', ');
-
-  // ---- drawing helpers
-  const n = keys.length;
-  // When every category has its own line, the names are written at the right end, so the lines stop short of them
-  const plotR = split ? W - R - 112 : W - R;
-  const lslot = (plotR - L) / Math.max(n, 1);
-  const x = (i: number) => L + (n <= 1 ? (plotR - L) / 2 : ((plotR - L) * i) / (n - 1));
-  const slot = (W - L - R) / Math.max(n, 1);
-  const xs = (i: number) => L + slot * i + slot / 2; // bar centres
-  const near = (clientX: number, el: SVGSVGElement, centres: (i: number) => number) => {
-    const r = el.getBoundingClientRect();
-    const px = ((clientX - r.left) / r.width) * W;
-    let best = 0;
-    for (let i = 0; i < n; i++) if (Math.abs(centres(i) - px) < Math.abs(centres(best) - px)) best = i;
-    return best;
-  };
-
-  // line chart scales
-  const lineSeries = hand ? (split ? hand.split : [{ name: 'On hand', color: IN, values: hand.total }]) : [];
-  const lineMax = niceMax(Math.max(0, ...lineSeries.flatMap((s) => s.values)));
-  const ly = (v: number) => T + (H - T - B) * (1 - v / lineMax);
-  // direct labels at the right end of each line, nudged apart so they never overlap
-  const ends = split && hand ? hand.split.map((s) => ({ s, y: ly(s.values[n - 1] ?? 0) })).sort((a, b) => a.y - b.y) : [];
-  for (let i = 1; i < ends.length; i++) if (ends[i].y - ends[i - 1].y < 14) ends[i].y = ends[i - 1].y + 14;
-
-  // in/out scales
-  const maxIn = niceMax(Math.max(0, ...flow.inn));
-  const maxOut = niceMax(Math.max(0, ...flow.out));
-  const fTop = T;
-  const fBottom = H - B;
-  const mid = fTop + ((fBottom - fTop) * maxIn) / (maxIn + maxOut);
-  const fy = (v: number) => (v >= 0 ? mid - ((mid - fTop) * v) / maxIn : mid + ((fBottom - mid) * -v) / maxOut);
-  const bw = Math.min(slot * 0.7, 18);
-
-  const handRead = (i: number | null) => {
-    if (!hand) return '';
-    const j = i ?? n - 1;
-    const when = i === null ? 'Now' : wordsOf(keys[j], bucket);
-    return split
-      ? `${when}: ${hand.split.map((s) => `${s.name} ${lbs(s.values[j])}`).join(' · ')}`
-      : `${when}: ${lbs(hand.total[j])} on hand`;
-  };
-  const flowRead = (i: number | null) =>
-    i === null ? `Whole period: ${lbs(flow.inn.reduce((a, b) => a + b, 0))} received, ${lbs(flow.out.reduce((a, b) => a + b, 0))} given out` : `${wordsOf(keys[i], bucket)}: ${lbs(flow.inn[i])} received, ${lbs(flow.out[i])} given out`;
-
-  const noData = n === 0;
-  const loading = data === null;
-
-  // ---- Given out by category (what goes out, by kind of thing)
+  // ---- 6. Given out by category
   const byCat = useMemo(() => {
     const map = new Map<string, number>();
     for (const r of data?.flow ?? []) {
@@ -477,11 +379,42 @@ export function Trends(props: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data, cat, needle, itemById, mode]);
 
-  // ---- Who gave the most gifts (staff only)
+  // ---- 7. Who gave the most gifts (staff only)
   const giverRows = useMemo(() => {
-    const names = new Map((parties ?? []).map((p) => [p.id, p.name]));
-    return (data?.givers ?? []).map((g) => ({ name: names.get(g.party_id) ?? 'Someone', n: Number(g.n) })).slice(0, 6);
+    const nm = new Map((parties ?? []).map((p) => [p.id, p.name]));
+    return (data?.givers ?? []).map((g) => ({ name: nm.get(g.party_id) ?? 'Someone', n: Number(g.n) })).slice(0, 6);
   }, [data, parties]);
+
+  // ---- 8. Estimated worth received (staff only): month by month, split by category
+  const worth = useMemo(() => {
+    const rows = data?.worth ?? [];
+    if (rows.length === 0) return null;
+    const byCur = new Map<string, number>();
+    for (const r of rows) byCur.set(r.cur, (byCur.get(r.cur) ?? 0) + Number(r.amt));
+    const cur = [...byCur.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 'CAD';
+    const monthSet = new Set<number>();
+    for (const r of rows) monthSet.add(localDay(r.d));
+    const months = [...monthSet].sort((a, b) => a - b);
+    // fill any month with nothing so the bars are evenly spaced
+    const all: number[] = [];
+    if (months.length) for (let t = months[0]; t <= months[months.length - 1]; t = nextBucket(t, 'month')) all.push(t);
+    const catIds = [...new Set(rows.map((r) => r.cat ?? 'none'))];
+    const slotOf = (id: string) => (id !== 'none' && (catIndex.get(id) ?? 99) < CAT.length ? id : 'other');
+    const slots = [...new Set(catIds.map(slotOf))].sort((a, b) => (catIndex.get(a) ?? 99) - (catIndex.get(b) ?? 99));
+    const grid = all.map((m) => {
+      const parts: Record<string, number> = {};
+      for (const r of rows) if (r.cur === cur && localDay(r.d) === m) parts[slotOf(r.cat ?? 'none')] = (parts[slotOf(r.cat ?? 'none')] ?? 0) + Number(r.amt);
+      return { m, parts, total: Object.values(parts).reduce((a, b) => a + b, 0) };
+    });
+    const totalAll = grid.reduce((s, g) => s + g.total, 0);
+    const valued = rows.reduce((s, r) => s + Number(r.valued), 0);
+    const lines = rows.reduce((s, r) => s + Number(r.n), 0);
+    const perSlot = slots
+      .map((k) => ({ k, name: k === 'other' ? 'Other' : catName(k), color: k === 'other' ? OTHER : catColor(k), total: grid.reduce((s, g) => s + (g.parts[k] ?? 0), 0) }))
+      .sort((a, b) => b.total - a.total);
+    return { cur, grid, slots, totalAll, valued, lines, perSlot };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data, catIndex]);
 
   // ---- Things that have data but are not drawn because of the chosen way of measuring
   const notDrawn = useMemo(() => {
@@ -495,62 +428,85 @@ export function Trends(props: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data, cat, needle, itemById, mode]);
 
-  // ---- Widgets: each picture is a card that can be hidden or brought back with Edit
-  const defaultOrder = ['hand', 'flow', 'top', 'worth', 'cats', 'givers', 'least', 'days'];
-  const available: { id: string }[] = defaultOrder
-    .filter((id) => (id === 'worth' ? !!valueFor : id === 'givers' ? !!parties : true))
-    .map((id) => ({ id }));
-  const names: Record<string, string> = {
-    hand: 'On hand',
-    flow: 'In and out',
-    worth: 'Estimated worth received',
-    top: 'Given out most',
-    least: 'Sitting on the shelf',
-    cats: 'Given out by category',
-    days: 'Busiest days',
-    givers: 'Who gave the most',
+  const filterWords = [cat ? categories.find((c) => c.id === cat)?.name : '', needle ? `“${needle}”` : ''].filter(Boolean).join(', ');
+  const noData = n === 0;
+  const loading = data === null;
+
+  // ---- drawing helpers
+  const slotW = (W - L - R) / Math.max(n, 1);
+  const x = (i: number) => L + (n <= 1 ? (W - L - R) / 2 : ((W - L - R) * i) / (n - 1));
+  const xs = (i: number) => L + slotW * i + slotW / 2; // bar centres
+  const near = (clientX: number, el: SVGSVGElement, centres: (i: number) => number) => {
+    const r = el.getBoundingClientRect();
+    const px = ((clientX - r.left) / r.width) * W;
+    let best = 0;
+    for (let i = 0; i < n; i++) if (Math.abs(centres(i) - px) < Math.abs(centres(best) - px)) best = i;
+    return best;
   };
+
+  // line chart scales
+  const lineSeries = hand ? (split ? hand.split : [{ id: 'all', name: 'On hand', color: IN, values: hand.total }]) : [];
+  const lineMax = niceMax(Math.max(0, ...lineSeries.flatMap((s) => s.values)));
+  const ly = (v: number) => T + (H - T - B) * (1 - v / lineMax);
+
+  // in/out scales
+  const maxIn = niceMax(Math.max(0, ...flow.inn));
+  const maxOut = niceMax(Math.max(0, ...flow.out));
+  const mid = T + ((H - B - T) * maxIn) / (maxIn + maxOut);
+  const fy = (v: number) => (v >= 0 ? mid - ((mid - T) * v) / maxIn : mid + ((H - B - mid) * -v) / maxOut);
+  const bw = Math.min(slotW * 0.7, 18);
+
+  const handRead = (i: number | null, k: number | null): React.ReactNode => {
+    if (!hand) return '';
+    const j = i ?? n - 1;
+    const when = i === null ? 'Now' : wordsOf(keys[j], bucket);
+    if (!split) return `${when}: ${lbs(hand.total[j])} on hand`;
+    if (i !== null && k !== null && hand.split[k]) return `${when}: ${hand.split[k].name} ${lbs(hand.split[k].values[j])}`;
+    return (
+      <>
+        {when}:{' '}
+        {hand.split.map((s) => (
+          <span key={s.id} className="tr-key">
+            <i style={{ background: s.color }} /> {s.name} {lbs(s.values[j])}
+          </span>
+        ))}
+      </>
+    );
+  };
+  const handLabel = () => {
+    if (!hand) return '';
+    const j = n - 1;
+    return split ? `Now: ${hand.split.map((s) => `${s.name} ${lbs(s.values[j])}`).join(', ')}` : `Now: ${lbs(hand.total[j])} on hand`;
+  };
+  const flowRead = (i: number | null) =>
+    i === null
+      ? `Whole period: ${lbs(flow.inn.reduce((a, b) => a + b, 0))} received, ${lbs(flow.out.reduce((a, b) => a + b, 0))} given out`
+      : `${wordsOf(keys[i], bucket)}: ${lbs(flow.inn[i])} received, ${lbs(flow.out[i])} given out`;
+
+  // ---- Widgets
+  const available = DEFAULT_ORDER.filter((id) => (id === 'worth' ? !!worthOn : id === 'givers' ? !!parties : true));
+  const orderedIds = () => {
+    const mine = order.filter((id) => available.includes(id));
+    return [...mine, ...available.filter((id) => !mine.includes(id))];
+  };
+  const shownIds = orderedIds().filter((id) => !hidden.includes(id));
+  const hiddenIds = available.filter((id) => hidden.includes(id));
   const hide = (id: string) => saveHidden([...hidden, id]);
   const show = (id: string) => saveHidden(hidden.filter((h) => h !== id));
-  // The order is the user's own and is remembered on this device. Cards flow down the page in two balanced
-  // columns, so a short card next to a tall one never leaves a gap.
-  const dnd = (id: string): Dnd => ({
-    dragging: dragId === id,
-    onStart: () => setDragId(id),
-    onEnd: () => setDragId(null),
-    onOver: () => undefined,
-    onDrop: () => {
-      if (dragId && dragId !== id) {
-        const cur = orderedIds();
-        const without = cur.filter((x) => x !== dragId);
-        const at = without.indexOf(id);
-        without.splice(at, 0, dragId);
-        saveOrder(without);
-      }
-      setDragId(null);
-    },
-    onMove: (dir) => {
-      const cur = orderedIds();
-      const i = cur.indexOf(id);
-      const j = i + dir;
-      if (i < 0 || j < 0 || j >= cur.length) return;
-      [cur[i], cur[j]] = [cur[j], cur[i]];
-      saveOrder(cur);
-    },
-  });
-  const frame = (id: string, sub: string | undefined, read: string, body: React.ReactNode) => (
-    <Frame key={id} title={names[id]} sub={sub} read={read} editing={editing} onHide={() => hide(id)} dnd={dnd(id)}>
+
+  const frame = (id: string, sub: string | undefined, read: React.ReactNode, body: React.ReactNode) => (
+    <Frame title={NAMES[id]} sub={sub} read={read} editing={editing} onHide={() => hide(id)}>
       {loading ? <div className="tr-skel" aria-label="Loading" role="status" /> : body}
     </Frame>
   );
   const none = (text: string) => <p className="sub">{text}</p>;
-  const rank = (items: { key: string; name: string; value: number; label: React.ReactNode; color?: string }[]) => (
+  const rank = (rows: { key: string; name: string; value: number; label: React.ReactNode; color?: string }[]) => (
     <ul className="tr-rank">
-      {items.map((t) => (
+      {rows.map((t) => (
         <li key={t.key}>
           <span className="tr-rank-name">{t.name}</span>
           <span className="tr-rank-bar" aria-hidden="true">
-            <i className={t.color ?? ''} style={{ width: `${Math.max(3, (t.value / Math.max(...items.map((x) => x.value), 1)) * 100)}%` }} />
+            <i className={t.color ?? ''} style={{ width: `${Math.max(3, (t.value / Math.max(...rows.map((r) => r.value), 1)) * 100)}%` }} />
           </span>
           <span>{t.label}</span>
         </li>
@@ -560,57 +516,87 @@ export function Trends(props: {
 
   const widget = (id: string): React.ReactNode => {
     switch (id) {
-      case 'hand':
-        return frame(id, `At the end of each ${bucket}`, noData || !hand ? '' : handRead(hoverA), (
+      case 'hand': {
+        const hs = hoverA !== null && hoverK !== null ? lineSeries[hoverK] : null;
+        const tipX = hoverA !== null ? x(hoverA) : 0;
+        const tipRight = tipX > W * 0.62;
+        return frame(id, `At the end of each ${bucket}`, noData || !hand ? '' : hoverA === null ? handLabel() : handRead(hoverA, hoverK), (
           noData || !hand || hand.total.every((v) => v === 0) ? (
             none('Nothing on hand yet for this selection.')
           ) : (
             <>
-            <div className="chips tr-inline" role="group" aria-label="How to draw what is on hand">
-              <button className="chip" aria-pressed={!split} onClick={() => setSplit(false)}>One line</button>
-              <button className="chip" aria-pressed={split} onClick={() => setSplit(true)} disabled={!!cat} title={cat ? 'Choose All categories to compare them' : undefined}>By category</button>
-            </div>
-            <svg
-              viewBox={`0 0 ${W} ${H}`}
-              className="tr-svg tr-live"
-              role="img"
-              aria-label={`Line of how much is on hand, ${bucket} by ${bucket}. ${handRead(null)}`}
-              onMouseMove={(e) => setHoverA(near(e.clientX, e.currentTarget, x))}
-              onMouseLeave={() => setHoverA(null)}
-            >
-              {hoverA !== null && <rect x={x(hoverA) - lslot / 2} y={T} width={lslot} height={H - T - B} className="tr-hover" />}
-              {[0, 0.5, 1].map((f) => (
-                <g key={f}>
-                  <line x1={L} x2={plotR} y1={ly(lineMax * f)} y2={ly(lineMax * f)} className="tr-grid-line" />
-                  <text x={L - 6} y={ly(lineMax * f) + 4} textAnchor="end" className="tr-tick">{fmtQty(lineMax * f)}</text>
-                </g>
-              ))}
-              {tickIdx(n).map((i) => (
-                <text key={i} x={x(i)} y={H - 8} textAnchor={i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle'} className="tr-tick">{labelOf(keys[i], bucket)}</text>
-              ))}
-              {lineSeries.map((s, k) => (
-                <g key={s.name}>
-                  {!split && n > 1 && (
-                    <path d={`M ${x(0)} ${ly(0)} ${s.values.map((v, i) => `L ${x(i)} ${ly(v)}`).join(' ')} L ${x(n - 1)} ${ly(0)} Z`} fill={s.color} opacity={0.12} />
-                  )}
-                  <polyline points={s.values.map((v, i) => `${x(i)},${ly(v)}`).join(' ')} fill="none" stroke={s.color} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
-                  {hoverA !== null && <circle cx={x(hoverA)} cy={ly(s.values[hoverA])} r={4} fill={s.color} className="tr-dot" />}
-                  {hoverA === null && <circle cx={x(n - 1)} cy={ly(s.values[n - 1])} r={3.5} fill={s.color} className="tr-dot" />}
-                  {split && <title>{lineSeries[k].name}</title>}
-                </g>
-              ))}
-              {hoverA !== null && <line x1={x(hoverA)} x2={x(hoverA)} y1={T} y2={H - B} className="tr-cross" />}
-              {split && <title>Lines by category</title>}
-              {ends.map(({ s, y }) => (
-                <g key={s.name}>
-                  <rect x={plotR + 8} y={y - 6} width={6} height={6} rx={2} fill={s.color} />
-                  <text x={plotR + 18} y={y + 2} className="tr-name">{s.name.length > 15 ? s.name.slice(0, 14) + '…' : s.name}</text>
-                </g>
-              ))}
-            </svg>
+              <div className="chips tr-inline" role="group" aria-label="How to draw what is on hand">
+                <button className="chip" aria-pressed={!split} onClick={() => setSplit(false)}>One line</button>
+                <button className="chip" aria-pressed={split} onClick={() => setSplit(true)} disabled={!!cat} title={cat ? 'Choose All categories to compare them' : undefined}>By category</button>
+              </div>
+              <svg
+                viewBox={`0 0 ${W} ${H}`}
+                className="tr-svg tr-live"
+                role="img"
+                aria-label={`Line of how much is on hand, ${bucket} by ${bucket}. ${handLabel()}`}
+                onMouseMove={(e) => {
+                  const el = e.currentTarget;
+                  const i = near(e.clientX, el, x);
+                  setHoverA(i);
+                  if (split) {
+                    // the line closest to the pointer
+                    const r = el.getBoundingClientRect();
+                    const py = ((e.clientY - r.top) / r.height) * H;
+                    let best = 0;
+                    lineSeries.forEach((s, k) => {
+                      if (Math.abs(ly(s.values[i]) - py) < Math.abs(ly(lineSeries[best].values[i]) - py)) best = k;
+                    });
+                    setHoverK(best);
+                  } else setHoverK(0);
+                }}
+                onMouseLeave={() => {
+                  setHoverA(null);
+                  setHoverK(null);
+                }}
+              >
+                {hoverA !== null && <rect x={x(hoverA) - slotW / 2} y={T} width={slotW} height={H - T - B} className="tr-hover" />}
+                {[0, 0.5, 1].map((f) => (
+                  <g key={f}>
+                    <line x1={L} x2={W - R} y1={ly(lineMax * f)} y2={ly(lineMax * f)} className="tr-grid-line" />
+                    <text x={L - 6} y={ly(lineMax * f) + 4} textAnchor="end" className="tr-tick">{fmtQty(lineMax * f)}</text>
+                  </g>
+                ))}
+                {tickIdx(n).map((i) => (
+                  <text key={i} x={x(i)} y={H - 8} textAnchor={i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle'} className="tr-tick">{labelOf(keys[i], bucket)}</text>
+                ))}
+                {!split && n > 1 && (
+                  <path d={`M ${x(0)} ${ly(0)} ${lineSeries[0].values.map((v, i) => `L ${x(i)} ${ly(v)}`).join(' ')} L ${x(n - 1)} ${ly(0)} Z`} fill={IN} opacity={0.12} />
+                )}
+                {lineSeries.map((s, k) => (
+                  <polyline
+                    key={s.id}
+                    points={s.values.map((v, i) => `${x(i)},${ly(v)}`).join(' ')}
+                    fill="none"
+                    stroke={s.color}
+                    strokeWidth={hs && k === hoverK ? 3.2 : 2}
+                    opacity={split && hs && k !== hoverK ? 0.28 : 1}
+                    strokeLinejoin="round"
+                    strokeLinecap="round"
+                  />
+                ))}
+                {hoverA !== null && <line x1={x(hoverA)} x2={x(hoverA)} y1={T} y2={H - B} className="tr-cross" />}
+                {lineSeries.map((s, k) => {
+                  const show = hoverA === null ? true : !split || k === hoverK;
+                  const i = hoverA ?? n - 1;
+                  return show ? <circle key={s.id} cx={x(i)} cy={ly(s.values[i])} r={hoverA !== null ? 4.5 : 3.5} fill={s.color} className="tr-dot" /> : null;
+                })}
+                {hs && hoverA !== null && (
+                  <g pointerEvents="none">
+                    <text x={tipX + (tipRight ? -10 : 10)} y={Math.max(T + 10, ly(hs.values[hoverA]) - 10)} textAnchor={tipRight ? 'end' : 'start'} className="tr-tip">
+                      {split ? `${hs.name} · ${lbs(hs.values[hoverA])}` : lbs(hs.values[hoverA])}
+                    </text>
+                  </g>
+                )}
+              </svg>
             </>
           )
         ));
+      }
       case 'flow':
         return frame(id, `What came in (up) and went out (down) each ${bucket}`, noData ? '' : flowRead(hoverB), (
           noData || (flow.inn.every((v) => v === 0) && flow.out.every((v) => v === 0)) ? (
@@ -633,7 +619,7 @@ export function Trends(props: {
                 <line x1={L} x2={W - R} y1={fy(-maxOut)} y2={fy(-maxOut)} className="tr-grid-line" />
                 <text x={L - 6} y={fy(maxIn) + 4} textAnchor="end" className="tr-tick">{fmtQty(maxIn)}</text>
                 <text x={L - 6} y={fy(-maxOut) + 4} textAnchor="end" className="tr-tick">{fmtQty(maxOut)}</text>
-                {hoverB !== null && <rect x={xs(hoverB) - slot / 2} y={T} width={slot} height={H - T - B} className="tr-hover" />}
+                {hoverB !== null && <rect x={xs(hoverB) - slotW / 2} y={T} width={slotW} height={H - T - B} className="tr-hover" />}
                 {keys.map((k, i) => (
                   <g key={k}>
                     {flow.inn[i] > 0 && <rect x={xs(i) - bw / 2} y={fy(flow.inn[i])} width={bw} height={Math.max(1, mid - fy(flow.inn[i]))} rx={3} fill={IN} />}
@@ -648,27 +634,48 @@ export function Trends(props: {
             </>
           )
         ));
-      case 'worth':
-        return (
-          <Frame key={id} title={names[id]} sub="Staff only. All donations with a worth noted, each month" editing={editing} onHide={() => hide(id)} dnd={dnd(id)}
-            read={hoverW !== null && worth && worth[hoverW] ? `${labelOf(worth[hoverW].key, 'month')}: ${cur === 'USD' || cur === 'CAD' || cur === '' ? '$' : cur + ' '}${Math.round(worth[hoverW].total).toLocaleString()}` : ' '}>
-            {worth === null ? (
-              <div className="tr-skel" role="status" aria-label="Loading" />
-            ) : worth.every((w) => w.total === 0) ? (
-              none('No worth has been noted on donations in this period.')
-            ) : (
-              (() => {
-                const wmax = niceMax(Math.max(0, ...worth.map((w) => w.total)));
-                const wn = worth.length;
-                const wslot = (W - L - R) / wn;
-                const wy = (v: number) => T + (H - T - B) * (1 - v / wmax);
-                const wbw = Math.min(wslot * 0.6, 40);
-                return (
+      case 'worth': {
+        const wk = worth;
+        const hw = wk && hoverW !== null ? wk.grid[hoverW] : null;
+        return frame(
+          id,
+          'Staff only. What the donations that came in were worth, as estimated when they were received',
+          wk && hw
+            ? `${labelOf(hw.m, 'month')}: ${money(hw.total, wk.cur)}${wk.perSlot.filter((p) => (hw.parts[p.k] ?? 0) > 0).map((p) => ` · ${p.name} ${money(hw.parts[p.k] ?? 0, wk.cur)}`).join('')}`
+            : wk
+              ? `Whole period: ${money(wk.totalAll, wk.cur)}`
+              : '',
+          !wk || wk.totalAll === 0 ? (
+            none('No worth has been noted on donations in this period.')
+          ) : (
+            (() => {
+              const wmax = niceMax(Math.max(0, ...wk.grid.map((g) => g.total)));
+              const wn = wk.grid.length;
+              const wslot = (W - L - R) / wn;
+              const wy = (v: number) => T + (H - T - B) * (1 - v / wmax);
+              const wbw = Math.min(wslot * 0.62, 44);
+              const share = wk.lines ? Math.round((wk.valued / wk.lines) * 100) : 0;
+              return (
+                <>
+                  <div className="tr-stats">
+                    <div>
+                      <b>{money(wk.totalAll, wk.cur)}</b>
+                      <span>in total</span>
+                    </div>
+                    <div>
+                      <b>{money(wk.totalAll / Math.max(wn, 1), wk.cur)}</b>
+                      <span>a month, on average</span>
+                    </div>
+                    <div>
+                      <b>{share}%</b>
+                      <span>of items have a worth noted</span>
+                    </div>
+                  </div>
                   <svg
                     viewBox={`0 0 ${W} ${H}`}
                     className="tr-svg tr-live"
                     role="img"
-                    aria-label={`Estimated worth received each month. ${worth.map((w) => `${labelOf(w.key, 'month')}: ${Math.round(w.total).toLocaleString()}`).join('. ')}`}
+                    aria-label={`Estimated worth received each month, split by category. ${wk.grid.map((g) => `${labelOf(g.m, 'month')}: ${money(g.total, wk.cur)}`).join('. ')}`}
                     onMouseMove={(e) => {
                       const r = e.currentTarget.getBoundingClientRect();
                       const px = ((e.clientX - r.left) / r.width) * W;
@@ -682,19 +689,40 @@ export function Trends(props: {
                         <text x={L - 6} y={wy(wmax * f) + 4} textAnchor="end" className="tr-tick">{'$' + fmtQty(wmax * f)}</text>
                       </g>
                     ))}
-                    {worth.map((w, i) => (
-                      <g key={w.key}>
-                        {hoverW === i && <rect x={L + wslot * i} y={T} width={wslot} height={H - T - B} className="tr-hover" />}
-                        <rect x={L + wslot * i + (wslot - wbw) / 2} y={wy(w.total)} width={wbw} height={Math.max(0, H - B - wy(w.total))} rx={3} fill={IN} />
-                        <text x={L + wslot * i + wslot / 2} y={H - 8} textAnchor="middle" className="tr-tick">{new Date(w.key).toLocaleDateString(undefined, { month: 'short' })}</text>
-                      </g>
-                    ))}
+                    {wk.grid.map((g, i) => {
+                      let acc = 0;
+                      return (
+                        <g key={g.m}>
+                          {hoverW === i && <rect x={L + wslot * i} y={T} width={wslot} height={H - T - B} className="tr-hover" />}
+                          {wk.slots.map((k) => {
+                            const v = g.parts[k] ?? 0;
+                            if (v <= 0) return null;
+                            const y0 = wy(acc + v);
+                            const h = Math.max(0, wy(acc) - y0 - 1.5);
+                            acc += v;
+                            return <rect key={k} x={L + wslot * i + (wslot - wbw) / 2} y={y0} width={wbw} height={h} rx={2} fill={k === 'other' ? OTHER : catColor(k)} />;
+                          })}
+                          <text x={L + wslot * i + wslot / 2} y={H - 8} textAnchor="middle" className="tr-tick">{new Date(g.m).toLocaleDateString(undefined, { month: 'short' })}</text>
+                        </g>
+                      );
+                    })}
                   </svg>
-                );
-              })()
-            )}
-          </Frame>
+                  <ul className="tr-parts">
+                    {wk.perSlot.map((p) => (
+                      <li key={p.k}>
+                        <i style={{ background: p.color }} />
+                        <span>{p.name}</span>
+                        <b>{money(p.total, wk.cur)}</b>
+                        <small>{Math.round((p.total / Math.max(wk.totalAll, 1)) * 100)}%</small>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              );
+            })()
+          ),
         );
+      }
       case 'top':
         return frame(id, 'In this period', '', top.length === 0 ? none('Nothing given out in this period.') : rank(top.map((t) => ({ key: `${t.name}|${t.unit}`, name: t.name, value: t.qty, label: <><b>{fmtQty(t.qty)}</b><small>{t.unit}</small></> }))));
       case 'least':
@@ -737,13 +765,173 @@ export function Trends(props: {
     }
   };
 
-  const orderedIds = () => {
-    const ids = available.map((a) => a.id);
-    const mine = order.filter((id) => ids.includes(id));
-    return [...mine, ...ids.filter((id) => !mine.includes(id))];
+  // ---- Dragging a card: it follows the pointer and the others move out of the way as you go
+  const gridRef = useRef<HTMLDivElement>(null);
+  const cells = useRef(new Map<string, HTMLDivElement>());
+  const drag = useRef<{ id: string; ox: number; oy: number } | null>(null);
+  const pt = useRef({ x: 0, y: 0 });
+  const prevPos = useRef(new Map<string, { x: number; y: number }>());
+
+  const placeDragged = () => {
+    const d = drag.current;
+    const grid = gridRef.current;
+    const el = d ? cells.current.get(d.id) : null;
+    if (!d || !grid || !el) return;
+    const gr = grid.getBoundingClientRect();
+    el.style.transition = 'none';
+    el.style.transform = `translate(${pt.current.x - gr.left - d.ox - el.offsetLeft}px, ${pt.current.y - gr.top - d.oy - el.offsetTop}px)`;
   };
-  const shownIds = orderedIds().filter((id) => !hidden.includes(id)).map((id) => ({ id }));
-  const hiddenIds = available.filter((a) => hidden.includes(a.id));
+
+  const layoutKey = `${shownIds.join()}|${wide.join()}|${JSON.stringify(spans)}|${dragId}|${editing}|${loading}`;
+  useLayoutEffect(() => {
+    // Slide every other card from where it was to where it now is, so changes of order and size are easy to follow
+    const next = new Map<string, { x: number; y: number }>();
+    cells.current.forEach((el, id) => {
+      const x0 = el.offsetLeft;
+      const y0 = el.offsetTop;
+      next.set(id, { x: x0, y: y0 });
+      if (drag.current?.id === id) return;
+      const p = prevPos.current.get(id);
+      if (p && (p.x !== x0 || p.y !== y0)) {
+        el.style.transition = 'none';
+        el.style.transform = `translate(${p.x - x0}px, ${p.y - y0}px)`;
+        requestAnimationFrame(() => {
+          el.style.transition = 'transform 0.2s ease';
+          el.style.transform = '';
+        });
+      }
+    });
+    prevPos.current = next;
+    placeDragged();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [layoutKey]);
+
+  // Card heights are measured so the page packs cards in without gaps, whatever their size
+  useEffect(() => {
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver((entries) => {
+      setSpans((prev) => {
+        let next = prev;
+        for (const e of entries) {
+          const id = (e.target.parentElement as HTMLElement | null)?.dataset.id;
+          if (!id) continue;
+          const s = Math.ceil((e.target.getBoundingClientRect().height + GAP) / ROW);
+          if (prev[id] !== s) {
+            if (next === prev) next = { ...prev };
+            next[id] = s;
+          }
+        }
+        return next;
+      });
+    });
+    cells.current.forEach((el) => {
+      if (el.firstElementChild) ro.observe(el.firstElementChild);
+    });
+    return () => ro.disconnect();
+  }, [shownIds.join(), wide.join()]);
+
+  const move = (id: string, dir: -1 | 1) => {
+    const cur = orderedIds();
+    const i = cur.indexOf(id);
+    const j = i + dir;
+    if (i < 0 || j < 0 || j >= cur.length) return;
+    [cur[i], cur[j]] = [cur[j], cur[i]];
+    saveOrder(cur);
+  };
+  const toggleWide = (id: string, on?: boolean) => {
+    const isWide = wide.includes(id);
+    const want = on ?? !isWide;
+    if (want === isWide) return;
+    saveWide(want ? [...wide, id] : wide.filter((w) => w !== id));
+  };
+
+  const onCellDown = (e: React.PointerEvent<HTMLDivElement>, id: string) => {
+    if (!editing || e.button !== 0) return;
+    if ((e.target as HTMLElement).closest('button, select, input, a, .tr-resize')) return;
+    const el = cells.current.get(id);
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    drag.current = { id, ox: e.clientX - r.left, oy: e.clientY - r.top };
+    pt.current = { x: e.clientX, y: e.clientY };
+    el.setPointerCapture(e.pointerId);
+    setDragId(id);
+  };
+  const onCellMove = (e: React.PointerEvent<HTMLDivElement>, id: string) => {
+    const d = drag.current;
+    const grid = gridRef.current;
+    if (!d || d.id !== id || !grid) return;
+    pt.current = { x: e.clientX, y: e.clientY };
+    placeDragged();
+    // scroll the page when the card is held near its top or bottom edge
+    if (e.clientY < 90) window.scrollBy(0, -14);
+    else if (e.clientY > window.innerHeight - 90) window.scrollBy(0, 14);
+    const el = cells.current.get(id);
+    if (!el) return;
+    const gr = grid.getBoundingClientRect();
+    const cx = e.clientX - gr.left - d.ox + el.offsetWidth / 2;
+    const cy = e.clientY - gr.top - d.oy + el.offsetHeight / 2;
+    for (const other of shownIds) {
+      if (other === id) continue;
+      const oe = cells.current.get(other);
+      if (!oe) continue;
+      const l = oe.offsetLeft;
+      const t = oe.offsetTop;
+      const w = oe.offsetWidth;
+      const h = oe.offsetHeight;
+      if (cx > l + w * 0.25 && cx < l + w * 0.75 && cy > t + h * 0.25 && cy < t + h * 0.75) {
+        const cur = orderedIds();
+        const fi = cur.indexOf(id);
+        const ti = cur.indexOf(other);
+        cur.splice(fi, 1);
+        cur.splice(ti, 0, id);
+        saveOrder(cur);
+        break;
+      }
+    }
+  };
+  const onCellUp = (id: string) => {
+    if (drag.current?.id !== id) return;
+    const el = cells.current.get(id);
+    if (el) {
+      el.style.transition = 'transform 0.18s ease';
+      el.style.transform = '';
+    }
+    drag.current = null;
+    setDragId(null);
+  };
+  const onResizeDown = (e: React.PointerEvent<HTMLElement>, id: string) => {
+    e.stopPropagation();
+    e.preventDefault();
+    const startX = e.clientX;
+    const was = wide.includes(id);
+    const target = e.currentTarget;
+    target.setPointerCapture(e.pointerId);
+    const mv = (ev: PointerEvent) => {
+      const dx = ev.clientX - startX;
+      if (dx > 50) toggleWideNow(id, true);
+      else if (dx < -50) toggleWideNow(id, false);
+      else toggleWideNow(id, was);
+    };
+    const up = () => {
+      target.removeEventListener('pointermove', mv);
+      target.removeEventListener('pointerup', up);
+    };
+    target.addEventListener('pointermove', mv);
+    target.addEventListener('pointerup', up);
+  };
+  // the resize grip changes sizes while the pointer is still down, so it works from the latest list each time
+  const wideNow = useRef(wide);
+  wideNow.current = wide;
+  const toggleWideNow = (id: string, on: boolean) => {
+    const isWide = wideNow.current.includes(id);
+    if (on === isWide) return;
+    const next = on ? [...wideNow.current, id] : wideNow.current.filter((w) => w !== id);
+    wideNow.current = next;
+    saveWide(next);
+  };
+
+  const shownSet = shownIds.length > 0;
+  const rearranged = order.length > 0 || wide.length > 0;
 
   return (
     <section className="card" aria-labelledby="h-trends">
@@ -784,27 +972,79 @@ export function Trends(props: {
       )}
 
       {editing && (
-        <div className="tr-tray" role="group" aria-label="Pictures you can bring back">
-          {hiddenIds.length === 0 ? (
-            <span className="tr-sub">Drag a card, or use the arrows, to move it. Hide removes it; it comes back from here.</span>
-          ) : (
+        <div className="tr-tray" role="group" aria-label="Arranging the pictures">
+          <span className="tr-sub">Drag a card to move it; the others make room. Drag its corner to make it wider or narrower.</span>
+          {rearranged && (
             <>
-              <span className="tr-sub">Bring back:</span>
-              {hiddenIds.map((a) => (
-                <button key={a.id} className="chip" onClick={() => show(a.id)}>
-                  + {names[a.id]}
+              {wide.length > 0 && (
+                <button className="chip" onClick={() => saveWide([])}>
+                  Reset sizes
                 </button>
-              ))}
+              )}
+              {order.length > 0 && (
+                <button className="chip" onClick={() => saveOrder([])}>
+                  Reset order
+                </button>
+              )}
             </>
           )}
+          {hiddenIds.length > 0 && <span className="tr-sub">Bring back:</span>}
+          {hiddenIds.map((id) => (
+            <button key={id} className="chip" onClick={() => show(id)}>
+              + {NAMES[id]}
+            </button>
+          ))}
         </div>
       )}
 
-      {shownIds.length === 0 ? (
+      {!shownSet ? (
         <p className="sub" style={{ marginTop: 12 }}>All pictures are hidden. Press Edit to bring some back.</p>
       ) : (
-        <div className="tr-grid">
-          {shownIds.map((a) => widget(a.id))}
+        <div className={`tr-grid${editing ? ' arranging' : ''}`} ref={gridRef}>
+          {shownIds.map((id) => (
+            <div
+              key={id}
+              data-id={id}
+              ref={(el) => {
+                if (el) cells.current.set(id, el);
+                else cells.current.delete(id);
+              }}
+              className={`tr-cell${wide.includes(id) ? ' wide' : ''}${dragId === id ? ' lifting' : ''}`}
+              style={{ gridRowEnd: `span ${spans[id] ?? 36}` }}
+              tabIndex={editing ? 0 : undefined}
+              aria-label={editing ? `${NAMES[id]}. Press an arrow key to move it, plus or minus to change its width.` : undefined}
+              onPointerDown={(e) => onCellDown(e, id)}
+              onPointerMove={(e) => onCellMove(e, id)}
+              onPointerUp={() => onCellUp(id)}
+              onPointerCancel={() => onCellUp(id)}
+              onKeyDown={(e) => {
+                if (!editing || e.target !== e.currentTarget) return;
+                if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') {
+                  e.preventDefault();
+                  move(id, -1);
+                } else if (e.key === 'ArrowDown' || e.key === 'ArrowRight') {
+                  e.preventDefault();
+                  move(id, 1);
+                } else if (e.key === '+' || e.key === '=') {
+                  e.preventDefault();
+                  toggleWide(id, true);
+                } else if (e.key === '-') {
+                  e.preventDefault();
+                  toggleWide(id, false);
+                }
+              }}
+            >
+              {widget(id)}
+              {editing && (
+                <span
+                  className="tr-resize"
+                  title="Drag sideways to change the width. Double-click to switch."
+                  onPointerDown={(e) => onResizeDown(e, id)}
+                  onDoubleClick={() => toggleWide(id)}
+                />
+              )}
+            </div>
+          ))}
         </div>
       )}
     </section>
