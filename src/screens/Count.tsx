@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { ago, fmtQty, getLastLocation, parseQty, setLastLocation, useStock, variantText } from '../lib/stock';
+import { ago, fmtQty, getLastLocation, isWeightUnit, parseQty, setLastLocation, useStock, variantText } from '../lib/stock';
 import { friendlyError, rpc, type PostResult } from '../lib/post';
 import { useToast } from '../components/ui';
 
@@ -26,7 +26,8 @@ export function Count() {
   const filled = items.filter(({ item }) => (values[item.id] ?? '').trim() !== '');
   const invalid = filled.some(({ item }) => {
     const n = parseQty(values[item.id]);
-    return n === null || n < 0;
+    // Whole numbers only, except for things sold by weight
+    return n === null || n < 0 || (!Number.isInteger(n) && !isWeightUnit(item.unit));
   });
 
   async function submit() {
@@ -140,7 +141,7 @@ export function Count() {
                     id={`c-${item.id}`}
                     inputMode="decimal"
                     value={values[item.id] ?? ''}
-                    aria-invalid={(values[item.id] ?? '') !== '' && (parseQty(values[item.id]) ?? -1) < 0}
+                    aria-invalid={(values[item.id] ?? '') !== '' && ((parseQty(values[item.id]) ?? -1) < 0 || (!Number.isInteger(parseQty(values[item.id]) ?? 0) && !isWeightUnit(item.unit)))}
                     onChange={(e) => setValues((v) => ({ ...v, [item.id]: e.target.value }))}
                   />
                 </div>

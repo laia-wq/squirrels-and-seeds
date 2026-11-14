@@ -1,0 +1,96 @@
+﻿category,name,variant,unit,minimum,location,quantity
+Diapers,Rascal and Friends,Size 5,packages,4,Storefront,4
+Diapers,Rascal and Friends,Size 5,packages,4,Storage area,1
+Diapers,Huggies,Size 6,packages,5,Storefront,5
+Diapers,Huggies,Size 6,packages,5,Storage area,1
+Diapers,Rascal and Friends,Size 4,packages,6,Storefront,7
+Diapers,Rascal and Friends,Size 4,packages,6,Storage area,3
+Diapers,Rascal and Friends,Size 1,packages,4,Storefront,7
+Diapers,Rascal and Friends,Size 1,packages,4,Storage area,2
+Diapers,Adult diapers,Large,packages,3,Storefront,3
+Diapers,Adult diapers,Large,packages,3,Storage area,1
+Diapers,Pampers,Newborn,packages,6,Storefront,10
+Diapers,Pampers,Newborn,packages,6,Storage area,4
+Diapers,Pull-Ups,2T/3T,packages,8,Storefront,12
+Diapers,Pull-Ups,2T/3T,packages,8,Storage area,5
+Diapers,Huggies,Size 5,packages,8,Storefront,9
+Diapers,Huggies,Size 5,packages,8,Storage area,3
+Diapers,Rascal and Friends,Size 2,packages,5,Storefront,8
+Diapers,Rascal and Friends,Size 2,packages,5,Storage area,3
+Diapers,Huggies,Newborn,packages,5,Storefront,7
+Diapers,Huggies,Newborn,packages,5,Storage area,3
+Diapers,Pampers,Size 5,packages,10,Storefront,13
+Diapers,Pampers,Size 5,packages,10,Storage area,5
+Diapers,Huggies,Size 4,packages,12,Storefront,14
+Diapers,Huggies,Size 4,packages,12,Storage area,5
+Diapers,Pampers,Size 4,packages,14,Storefront,21
+Diapers,Pampers,Size 4,packages,14,Storage area,9
+Diapers,Rascal and Friends,Size 3,packages,6,Storefront,11
+Diapers,Rascal and Friends,Size 3,packages,6,Storage area,4
+Diapers,Pull-Ups,3T/4T,packages,8,Storefront,15
+Diapers,Pull-Ups,3T/4T,packages,8,Storage area,6
+Diapers,Pampers,Size 6,packages,6,Storefront,6
+Diapers,Pampers,Size 6,packages,6,Storage area,2
+Diapers,Huggies,Size 3,packages,12,Storefront,20
+Diapers,Huggies,Size 3,packages,12,Storage area,8
+Diapers,Pampers,Size 3,packages,15,Storefront,24
+Diapers,Pampers,Size 3,packages,15,Storage area,10
+Diapers,Huggies,Size 7,packages,3,Storefront,2
+Diapers,Pampers,Size 7,packages,4,Storefront,3
+Diapers,Huggies,Size 2,packages,10,Storefront,16
+Diapers,Huggies,Size 2,packages,10,Storage area,6
+Diapers,Pampers,Size 2,packages,12,Storefront,19
+Diapers,Pampers,Size 2,packages,12,Storage area,7
+Diapers,Pull-Ups,5T/6T,packages,4,Storefront,3
+Diapers,Adult diapers,Small,packages,3,Storefront,5
+Diapers,Adult diapers,Small,packages,3,Storage area,1
+Diapers,Huggies,Size 1,packages,8,Storefront,12
+Diapers,Huggies,Size 1,packages,8,Storage area,4
+Diapers,Pampers,Size 1,packages,9,Storefront,14
+Diapers,Pampers,Size 1,packages,9,Storage area,6
+Diapers,Adult diapers,Medium,packages,3,Storefront,7
+Diapers,Adult diapers,Medium,packages,3,Storage area,2
+Diapers,Pull-Ups,4T/5T,packages,6,Storefront,9
+Diapers,Pull-Ups,4T/5T,packages,6,Storage area,3
+Formula,Enfamil,Stage 1,cans,10,Storefront,14
+Formula,Enfamil,Stage 2,cans,8,Storefront,9
+Formula,Similac,Stage 1,cans,10,Storefront,6
+Formula,Similac,Stage 1,cans,10,Storage area,12
+Formula,Similac,Stage 2,cans,8,Storefront,11
+Formula,Nestle Good Start,Stage 1,cans,6,Storage area,7
+Formula,Enfamil Gentlease,Stage 1,cans,6,Storefront,4
+Baby supplies,Baby wipes,,packs,30,Storefront,48
+Baby supplies,Baby wipes,,packs,30,Storage area,60
+Baby supplies,Diaper cream,,tubes,10,Storefront,15
+Baby supplies,Baby bottles,,pieces,12,Storefront,22
+Baby supplies,Pacifiers,,pieces,10,Storefront,9
+Baby supplies,Baby shampoo and wash,,bottles,10,Storefront,18
+Baby supplies,Baby food pouches,,pouches,40,Storefront,55
+Baby supplies,Infant cereal,,boxes,8,Storefront,5
+Baby supplies,Breast pads,,boxes,6,Storefront,8
+Baby supplies,Swaddle blankets,,pieces,10,Storage area,16
+Baby supplies,Car seats,,pieces,2,Storage area,3
+Baby supplies,Strollers,,pieces,2,Storage area,1
+Baby supplies,Cribs and bassinets,,pieces,1,Storage area,2
+Clothing,Onesies,0-3 months,pieces,20,Storefront,34
+Clothing,Onesies,3-6 months,pieces,20,Storefront,41
+Clothing,Onesies,6-12 months,pieces,20,Storefront,18
+Clothing,Sleepers,0-6 months,pieces,15,Storefront,22
+Clothing,Sleepers,12-24 months,pieces,15,Storefront,12
+Clothing,Toddler pants,2T-3T,pieces,15,Storefront,27
+Clothing,Toddler shirts,2T-3T,pieces,15,Storefront,31
+Clothing,Winter jackets,Child,pieces,10,Storage area,14
+Clothing,Snowsuits,Infant,pieces,8,Storage area,6
+Clothing,Socks,,pairs,40,Storefront,96
+Clothing,Hats and mittens,,pieces,25,Storefront,38
+Clothing,Maternity tops,Adult,pieces,10,Storefront,16
+Clothing,Maternity pants,Adult,pieces,10,Storefront,7
+Hygiene supplies,Maternity pads,,packs,10,Storefront,12
+Hygiene supplies,Postpartum underwear,,packs,8,Storefront,5
+Hygiene supplies,Shampoo,,bottles,15,Storefront,24
+Hygiene supplies,Body wash,,bottles,15,Storefront,19
+Hygiene supplies,Toothpaste,,tubes,20,Storefront,33
+Hygiene supplies,Toothbrushes,,pieces,20,Storefront,41
+Hygiene supplies,Deodorant,,pieces,10,Storefront,8
+Hygiene supplies,Sunscreen,,bottles,8,Storage area,3
+Hygiene supplies,Prenatal vitamins,,bottles,10,Storefront,14

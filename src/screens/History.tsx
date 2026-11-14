@@ -17,12 +17,15 @@ const kindWords: Record<Txn['kind'], string> = {
   assemble: 'Made',
 };
 
+const isImport = (t: { kind: string; note: string | null }) => t.kind === 'count' && !!t.note?.startsWith('Opening count');
+
 interface Row {
   id: string;
   kind: Txn['kind'];
   created_at: string;
   helper_name: string | null;
   reference: string | null;
+  note: string | null;
   reverses_id: string | null;
   transaction_lines: {
     item_id: string | null;
@@ -70,7 +73,7 @@ export function History() {
       for (let offset = 0; ; offset += 1000) {
         let q = supabase
           .from('transactions')
-          .select('id, kind, created_at, helper_name, reference, reverses_id, transaction_lines(item_id, category_id, description, quantity, unit, effect, from_location_id, to_location_id)')
+          .select('id, kind, created_at, helper_name, reference, note, reverses_id, transaction_lines(item_id, category_id, description, quantity, unit, effect, from_location_id, to_location_id)')
           .eq('organization_id', org.organizationId)
           .order('created_at', { ascending: false })
           .range(offset, offset + 999);
@@ -177,7 +180,31 @@ export function History() {
     };
   }, [rows, undone]);
 
-  const activity = (rows ?? []).filter((t) => (kind === 'all' ? t.kind !== 'correct' : t.kind === kind));
+  // Look up one item across the whole period, for example how much rice came in this year
+  const [find, setFind] = useState('');
+  const needle = find.trim().toLowerCase();
+  const matches = (t: Row) =>
+    needle === '' ||
+    t.transaction_lines.some((l) => (everyItem.find((i) => i.id === l.item_id)?.name ?? l.description ?? '').toLowerCase().includes(needle));
+  const activity = (rows ?? []).filter((t) => (kind === 'all' ? t.kind !== 'correct' : t.kind === kind) && matches(t));
+  // Total of the matching item over the chosen period, in each unit
+  const findTotals = useMemo(() => {
+    if (needle === '') return [] as string[];
+    const sums = new Map<string, { inn: number; out: number }>();
+    for (const t of rows ?? []) {
+      if (t.reverses_id || undone.has(t.id) || (t.kind !== 'receive' && t.kind !== 'give')) continue;
+      for (const l of t.transaction_lines) {
+        const name = (everyItem.find((i) => i.id === l.item_id)?.name ?? l.description ?? '').toLowerCase();
+        if (!name.includes(needle) || l.quantity === null) continue;
+        const u = l.unit ?? '';
+        const cur = sums.get(u) ?? { inn: 0, out: 0 };
+        if (t.kind === 'receive') cur.inn += l.quantity;
+        else cur.out += l.quantity;
+        sums.set(u, cur);
+      }
+    }
+    return [...sums.entries()].map(([u, s]) => `${fmtQty(s.inn)} ${u} received, ${fmtQty(s.out)} ${u} given out`);
+  }, [needle, rows, everyItem, undone]);
 
   function describe(t: Row): string {
     const parts = t.transaction_lines.map((l) => {
@@ -362,6 +389,9 @@ export function History() {
               </button>
             ))}
           </div>
+          <label htmlFor="h-find" className="sr-only">Find an item</label>
+          <input id="h-find" type="search" placeholder="Find an item, for example Pampers" value={find} onChange={(e) => { setFind(e.target.value); setShown(40); }} />
+          {findTotals.length > 0 && <p className="notice">In this period: {findTotals.join(' · ')}</p>}
           {rows === null && <p className="sub">Loading…</p>}
           {rows !== null && activity.length === 0 && <p className="sub">Nothing in this period</p>}
           <ul>
@@ -369,7 +399,7 @@ export function History() {
               <li key={t.id} className="row" style={{ alignItems: 'flex-start' }}>
                 <div className="grow">
                   <b>
-                    {kindWords[t.kind]}
+                    {isImport(t) ? 'Opening stock from a spreadsheet' : t.kind === 'count' ? 'Stock check' : kindWords[t.kind]}
                     {undone.has(t.id) ? ' (undone)' : ''}
                   </b>
                   <small>{describe(t)}</small>
@@ -380,8 +410,8 @@ export function History() {
                   </small>
                 </div>
                 {t.kind === 'receive' && !undone.has(t.id) && <Pill tone="ok">In</Pill>}
-                {t.kind === 'give' && !undone.has(t.id) && <Pill tone="out">Out</Pill>}
-                {t.kind === 'count' && !undone.has(t.id) && <Pill tone="ok">Counted</Pill>}
+                {t.kind === 'give' && !undone.has(t.id) && <Pill tone="info">Out</Pill>}
+                {t.kind === 'count' && !undone.has(t.id) && <Pill tone="ok">{isImport(t) ? 'Imported' : 'Counted'}</Pill>}
                 {t.kind === 'move' && !undone.has(t.id) && <Pill tone="ok">Moved</Pill>}
               </li>
             ))}

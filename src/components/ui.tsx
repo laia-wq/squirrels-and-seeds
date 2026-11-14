@@ -8,7 +8,7 @@ import { variantText, worstStatus } from '../lib/stock';
 // real count; a dashed outline means an estimate or something not checked.
 // ---------------------------------------------------------------------------
 
-export function Pill({ tone, dashed, children }: { tone: 'ok' | 'low' | 'out'; dashed?: boolean; children: ReactNode }) {
+export function Pill({ tone, dashed, children }: { tone: 'ok' | 'low' | 'out' | 'info'; dashed?: boolean; children: ReactNode }) {
   return <span className={`pill p-${tone} ${dashed ? 'approx' : 'exact'}`}>{children}</span>;
 }
 

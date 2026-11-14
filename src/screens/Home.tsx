@@ -190,8 +190,8 @@ export function Home() {
           <ul>
             {recent.map((t) => (
               <li key={t.id} className="row">
-                {/* Same colours as everywhere else: green for in, counted and moved; red for out; yellow for undone */}
-                <span className={`pill ${t.kind === 'give' ? 'p-out' : t.kind === 'correct' ? 'p-low' : 'p-ok'} exact`}>{kindLabel[t.kind]}</span>
+                {/* Same colours as everywhere else: green for in, counted and moved; blue for given out (red is kept for running out of stock); yellow for undone */}
+                <span className={`pill ${t.kind === 'give' ? 'p-info' : t.kind === 'correct' ? 'p-low' : 'p-ok'} exact`}>{kindLabel[t.kind]}</span>
                 <div className="grow">
                   <b>{summary(t, data.items.map((i) => ({ id: i.id, name: i.name })))}</b>
                   <small>{t.reference ? `ref ${t.reference}` : ''}</small>

@@ -59,7 +59,10 @@ export function GiveOut() {
       return { key, itemId, locationId, qty, n, piece, amount, pos, item, exact: Boolean(locationId) };
     })
     .filter((l) => l.item);
-  const complete = cartLines.length > 0 && cartLines.every((l) => (l.amount ?? 0) > 0);
+  // Things counted one by one (cans, packs, pieces) are never half given out; only weights can have a fraction
+  const complete =
+    cartLines.length > 0 &&
+    cartLines.every((l) => (l.amount ?? 0) > 0 && (l.piece !== null || isWeightUnit(l.item!.unit) || Number.isInteger(l.n ?? 0)));
   const overLines = cartLines.filter((l) => l.exact && (l.amount ?? 0) > (l.pos?.balance ?? 0));
 
   function add(itemId: string, locationId: string) {

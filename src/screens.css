@@ -9,6 +9,9 @@
 .p-ok { background: var(--sagel); color: var(--forest); }
 .p-low { background: var(--seedl); color: var(--low-ink); }
 .p-out { background: var(--berryl); color: var(--berry); }
+.p-info { background: #e3ebf3; color: #26455f; }
+:root[data-theme='dark'] .p-info { background: #26384a; color: #cfe0f0; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme='light']) .p-info { background: #26384a; color: #cfe0f0; } }
 .exact { border: 1.5px solid currentColor; }
 .approx { border: 1.5px dashed currentColor; background: transparent !important; }
 
