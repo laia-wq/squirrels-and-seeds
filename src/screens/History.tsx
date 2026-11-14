@@ -18,7 +18,10 @@ const kindWords: Record<Txn['kind'], string> = {
   assemble: 'Made',
 };
 
-const isImport = (t: { kind: string; note: string | null }) => t.kind === 'count' && !!t.note?.startsWith('Opening count');
+// The most entries the totals and the list below are worked out from; the charts are not limited by this
+const ROW_CAP = 20000;
+
+const isImport =(t: { kind: string; note: string | null }) => t.kind === 'count' && !!t.note?.startsWith('Opening count');
 
 interface Row {
   id: string;
@@ -58,6 +61,7 @@ export function History() {
   // Estimated worth of donations, for staff only and only when the Value feature is on
   const [values, setValues] = useState<{ currency: string; total: number; lines: number }[]>([]);
   const [shown, setShown] = useState(40);
+  const [capped, setCapped] = useState(false);
   const isStaff = org.role === 'admin' || org.role === 'staff';
 
   const load = useCallback(async () => {
@@ -70,6 +74,7 @@ export function History() {
       end = to ? new Date(to + 'T23:59:59') : null;
     }
     const all: Row[] = [];
+    setCapped(false);
     try {
       for (let offset = 0; ; offset += 1000) {
         let q = supabase
@@ -84,6 +89,11 @@ export function History() {
         if (error) throw error;
         all.push(...((page ?? []) as unknown as Row[]));
         if ((page ?? []).length < 1000) break;
+        // A very long period is cut off here so the page stays quick; the notice below says so
+        if (all.length >= ROW_CAP) {
+          setCapped(true);
+          break;
+        }
       }
       setRows(all);
       if (isStaff && org.capabilities.includes('value')) {
@@ -241,6 +251,13 @@ export function History() {
         </div>
       </div>
 
+      {capped && (
+        <p className="notice" role="status">
+          This period has more than {ROW_CAP.toLocaleString()} entries, so the totals and the list below only cover the most recent
+          ones. Choose a shorter period for exact totals. The charts cover the whole period.
+        </p>
+      )}
+
       <div className="bagrow" style={{ marginBottom: 20, maxWidth: 640 }}>
           <div>
             <label className="sr-only" htmlFor="h-range">How far back</label>
@@ -330,9 +347,7 @@ export function History() {
               <div style={{ marginTop: 16 }}>
                 <Trends
                   orgId={org.organizationId}
-                  rows={rows}
-                  undone={undone}
-                  items={everyItem.map((i) => ({ id: i.id, name: i.name, category_id: i.category_id, unit: i.unit }))}
+                  items={everyItem.map((i) => ({ id: i.id, name: i.name, category_id: i.category_id, unit: i.unit, piece_weight: i.piece_weight ?? null, piece_weight_unit: i.piece_weight_unit ?? null }))}
                   categories={data.categories.map((c) => ({ id: c.id, name: c.name }))}
                   needle={needle}
                   start={range === 'custom' ? (from ? new Date(from + 'T00:00:00') : null) : rangeStart(range)}

@@ -1,6 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
-import { supabase } from '../lib/supabase';
+import { rpc } from '../lib/post';
 import { fmtQty, isWeightUnit } from '../lib/stock';
+
+function toPounds(qty: number, unit: string): number {
+  const u = unit.trim().toLowerCase().replace(/\.$/, '');
+  if (/^(kg|kgs|kilo|kilos|kilogram|kilograms)$/.test(u)) return qty * 2.20462;
+  if (/^(g|gram|grams)$/.test(u)) return qty * 0.00220462;
+  if (/^(oz|ounce|ounces)$/.test(u)) return qty * 0.0625;
+  return qty;
+}
 
 // Three pictures of how things are going. Only things counted one by one (cans, packs, pieces) are drawn,
 // because weights and counts cannot share one axis. All of them follow the "Find an item" box and the
@@ -9,15 +17,7 @@ import { fmtQty, isWeightUnit } from '../lib/stock';
 //   2. What came in (up) and went out (down), week by week or month by month
 //   3. What is given out most
 
-export interface TrendRow {
-  id: string;
-  kind: string;
-  created_at: string;
-  reverses_id: string | null;
-  transaction_lines: { item_id: string | null; quantity: number | null; unit: string | null }[];
-}
-interface TrendItem { id: string; name: string; category_id: string | null; unit: string }
-interface Move { item_id: string; quantity_delta: number; unit: string; created_at: string }
+interface TrendItem { id: string; name: string; category_id: string | null; unit: string; piece_weight: number | null; piece_weight_unit: string | null }
 
 const IN = '#2e8b57'; // green, the same "in" as the rest of the app
 const OUT = '#2f6fb5'; // blue, given out (not red: red means running out)
@@ -30,7 +30,6 @@ const L = 40;
 const R = 12;
 const T = 14;
 const B = 26;
-const DAY = 86400000;
 
 type Bucket = 'week' | 'month';
 const startOfWeek = (t: number) => {
@@ -78,10 +77,22 @@ function Frame(props: { title: string; sub?: string; children: React.ReactNode; 
   );
 }
 
+interface TrendData {
+  bucket: Bucket;
+  first: string | null;
+  flow: { d: string; item_id: string; kind: string; unit: string; q: number }[];
+  moves: { d: string; item_id: string; unit: string; q: number }[];
+  before: { item_id: string; unit: string; q: number }[];
+  days: { wd: number; kind: string; n: number }[];
+}
+// "2026-11-09" from the database is a local calendar date: turn it into local midnight
+const localDay = (s: string) => {
+  const [y, m, d] = s.split('-').map(Number);
+  return new Date(y, m - 1, d).getTime();
+};
+
 export function Trends(props: {
   orgId: string;
-  rows: TrendRow[];
-  undone: Set<string>;
   items: TrendItem[];
   categories: { id: string; name: string }[];
   needle: string;
@@ -89,77 +100,80 @@ export function Trends(props: {
   // Only given to staff when the Value feature is on: the estimated worth received between two dates
   valueFor?: (since: Date, until: Date) => Promise<{ currency: string; total: number; lines: number }[]>;
 }) {
-  const { orgId, rows, undone, items, categories, needle, start, valueFor } = props;
+  const { orgId, items, categories, needle, start, valueFor } = props;
   const [cat, setCat] = useState('');
+  // A pantry that weighs everything sees pounds from the start; one that counts sees counts
+  const weighed = items.filter((i) => isWeightUnit(i.unit) || (i.piece_weight && i.piece_weight_unit)).length;
+  const counted = items.filter((i) => !isWeightUnit(i.unit)).length;
+  const [mode, setMode] = useState<'count' | 'weight'>(weighed > counted ? 'weight' : 'count');
   const [split, setSplit] = useState(false);
-  const [moves, setMoves] = useState<Move[] | null>(null);
+  const [data, setData] = useState<TrendData | null>(null);
   const [hoverA, setHoverA] = useState<number | null>(null);
   const [hoverB, setHoverB] = useState<number | null>(null);
 
+  // The database adds everything up; only totals per week or month and item come back, however long the history is
+  const startMs = start ? start.getTime() : null;
   useEffect(() => {
     let live = true;
-    (async () => {
-      const all: Move[] = [];
-      for (let offset = 0; ; offset += 1000) {
-        const { data, error } = await supabase
-          .from('movements')
-          .select('item_id, quantity_delta, unit, created_at')
-          .eq('organization_id', orgId)
-          .order('created_at', { ascending: true })
-          .range(offset, offset + 999);
-        if (error || !data) break;
-        all.push(...(data as Move[]));
-        if (data.length < 1000) break;
-      }
-      if (live) setMoves(all);
-    })();
+    setData(null);
+    rpc<TrendData>('trend_data', {
+      org: orgId,
+      since: startMs === null ? null : new Date(startMs).toISOString(),
+      tz: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
+    })
+      .then((d) => live && setData(d))
+      .catch(() => live && setData({ bucket: 'week', first: null, flow: [], moves: [], before: [], days: [] }));
     return () => {
       live = false;
     };
-  }, [orgId]);
+  }, [orgId, startMs]);
 
   const itemById = useMemo(() => new Map(items.map((i) => [i.id, i])), [items]);
   const catName = (id: string | null) => categories.find((c) => c.id === id)?.name ?? 'Other';
-  const allowed = (itemId: string | null, unit: string | null) => {
-    if (!itemId || !unit || isWeightUnit(unit)) return false;
+  // Count mode draws things counted one by one. Weight mode draws everything in pounds: things sold by weight, and
+  // things counted by the piece when one piece's weight is known. The factor turns a quantity into what is drawn.
+  const factor = (itemId: string | null, unit: string | null): number | null => {
+    if (!itemId || !unit) return null;
     const it = itemById.get(itemId);
-    if (!it) return false;
-    if (cat && it.category_id !== cat) return false;
-    return needle === '' || it.name.toLowerCase().includes(needle);
+    if (!it) return null;
+    if (cat && it.category_id !== cat) return null;
+    if (needle !== '' && !it.name.toLowerCase().includes(needle)) return null;
+    if (mode === 'count') return isWeightUnit(unit) ? null : 1;
+    if (isWeightUnit(unit)) return toPounds(1, unit);
+    if (it.piece_weight && it.piece_weight_unit && isWeightUnit(it.piece_weight_unit)) return toPounds(it.piece_weight, it.piece_weight_unit);
+    return null;
   };
+  const lbs = (v: number) => fmtQty(v) + (mode === 'weight' ? ' lb' : '');
 
   // The span drawn: from the chosen start (or the first thing that happened) until now
   const range = useMemo(() => {
-    const times: number[] = [];
-    for (const t of rows) times.push(new Date(t.created_at).getTime());
-    for (const m of moves ?? []) times.push(new Date(m.created_at).getTime());
-    const first = start ? start.getTime() : times.length ? Math.min(...times) : Date.now();
-    const lo = Math.max(first, times.length ? Math.min(...times) : first);
-    const bucket: Bucket = (Date.now() - lo) / DAY / 7 <= 26 ? 'week' : 'month';
+    const bucket: Bucket = data?.bucket ?? 'week';
     const keys: number[] = [];
-    for (let t = bucketOf(lo, bucket); t <= Date.now(); t = nextBucket(t, bucket)) keys.push(t);
-    return { bucket, keys, from: start ? start.getTime() : -Infinity };
-  }, [rows, moves, start]);
+    if (data?.first) for (let t = bucketOf(localDay(data.first), bucket); t <= Date.now(); t = nextBucket(t, bucket)) keys.push(t);
+    return { bucket, keys };
+  }, [data]);
   const { bucket, keys } = range;
 
   // ---- 1. On hand over time
   const hand = useMemo(() => {
-    if (!moves) return null;
+    if (!data) return null;
     const idx = new Map(keys.map((k, i) => [k, i]));
-    const perCat = new Map<string, number[]>(); // category id -> delta per bucket
+    const perCat = new Map<string, number[]>(); // category id -> change per bucket
     const before = new Map<string, number>();
-    for (const m of moves) {
-      if (!allowed(m.item_id, m.unit)) continue;
+    for (const m of data.before) {
+      const f = factor(m.item_id, m.unit);
+      if (f === null) continue;
       const cid = itemById.get(m.item_id)?.category_id ?? 'none';
-      const t = bucketOf(new Date(m.created_at).getTime(), bucket);
-      if (t < keys[0]) {
-        before.set(cid, (before.get(cid) ?? 0) + m.quantity_delta);
-        continue;
-      }
-      const i = idx.get(t);
+      before.set(cid, (before.get(cid) ?? 0) + m.q * f);
+    }
+    for (const m of data.moves) {
+      const f = factor(m.item_id, m.unit);
+      if (f === null) continue;
+      const i = idx.get(bucketOf(localDay(m.d), bucket));
       if (i === undefined) continue;
+      const cid = itemById.get(m.item_id)?.category_id ?? 'none';
       const arr = perCat.get(cid) ?? new Array(keys.length).fill(0);
-      arr[i] += m.quantity_delta;
+      arr[i] += m.q * f;
       perCat.set(cid, arr);
     }
     const ids = new Set([...perCat.keys(), ...before.keys()]);
@@ -178,75 +192,85 @@ export function Trends(props: {
     if (rest.length) split.push({ name: 'Other', color: OTHER, values: keys.map((_, i) => rest.reduce((s, l) => s + Math.max(l.values[i], 0), 0)) });
     return { total, split };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [moves, keys, bucket, cat, needle, itemById]);
+  }, [data, keys, bucket, cat, needle, itemById, mode]);
 
   // ---- 2. In and out
   const flow = useMemo(() => {
     const idx = new Map(keys.map((k, i) => [k, i]));
     const inn = new Array(keys.length).fill(0);
     const out = new Array(keys.length).fill(0);
-    for (const t of rows) {
-      if (t.reverses_id || undone.has(t.id) || (t.kind !== 'receive' && t.kind !== 'give')) continue;
-      const i = idx.get(bucketOf(new Date(t.created_at).getTime(), bucket));
+    for (const r of data?.flow ?? []) {
+      const f = factor(r.item_id, r.unit);
+      if (f === null) continue;
+      const i = idx.get(bucketOf(localDay(r.d), bucket));
       if (i === undefined) continue;
-      for (const l of t.transaction_lines) {
-        if (l.quantity === null || !allowed(l.item_id, l.unit)) continue;
-        if (t.kind === 'receive') inn[i] += l.quantity;
-        else out[i] += l.quantity;
-      }
+      if (r.kind === 'receive') inn[i] += r.q * f;
+      else out[i] += r.q * f;
     }
     return { inn, out };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rows, undone, keys, bucket, cat, needle, itemById]);
+  }, [data, keys, bucket, cat, needle, itemById, mode]);
 
   // ---- 3. Given out most
   const top = useMemo(() => {
     const map = new Map<string, { name: string; unit: string; qty: number }>();
-    for (const t of rows) {
-      if (t.reverses_id || undone.has(t.id) || t.kind !== 'give') continue;
-      for (const l of t.transaction_lines) {
-        if (l.quantity === null || !allowed(l.item_id, l.unit)) continue;
-        const name = itemById.get(l.item_id as string)?.name ?? 'Items';
-        const key = `${name}|${l.unit}`;
-        const cur = map.get(key) ?? { name, unit: l.unit as string, qty: 0 };
-        cur.qty += l.quantity;
-        map.set(key, cur);
-      }
+    for (const r of data?.flow ?? []) {
+      if (r.kind !== 'give') continue;
+      const f = factor(r.item_id, r.unit);
+      if (f === null) continue;
+      const name = itemById.get(r.item_id)?.name ?? 'Items';
+      const u = mode === 'weight' ? 'lb' : r.unit;
+      const key = `${name}|${u}`;
+      const cur = map.get(key) ?? { name, unit: u, qty: 0 };
+      cur.qty += r.q * f;
+      map.set(key, cur);
     }
     return [...map.values()].sort((a, b) => b.qty - a.qty).slice(0, 6);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rows, undone, cat, needle, itemById]);
+  }, [data, cat, needle, itemById, mode]);
 
   // ---- 4. Still on the shelf, given out least (items with stock, fewest given out in this period)
   const least = useMemo(() => {
-    if (!moves) return [] as { name: string; unit: string; onHand: number; out: number }[];
+    if (!data) return [] as { name: string; unit: string; onHand: number; out: number }[];
     const bal = new Map<string, number>();
-    for (const m of moves) {
-      if (!allowed(m.item_id, m.unit)) continue;
-      bal.set(m.item_id, (bal.get(m.item_id) ?? 0) + m.quantity_delta);
+    for (const m of [...data.before, ...data.moves]) {
+      const f = factor(m.item_id, m.unit);
+      if (f === null) continue;
+      bal.set(m.item_id, (bal.get(m.item_id) ?? 0) + m.q * f);
     }
     const map = new Map<string, { name: string; unit: string; onHand: number; out: number }>();
     for (const [id, b] of bal) {
       const it = itemById.get(id);
       if (!it || b <= 0) continue;
-      const key = `${it.name}|${it.unit}`;
-      const cur = map.get(key) ?? { name: it.name, unit: it.unit, onHand: 0, out: 0 };
+      const u = mode === 'weight' ? 'lb' : it.unit;
+      const key = `${it.name}|${u}`;
+      const cur = map.get(key) ?? { name: it.name, unit: u, onHand: 0, out: 0 };
       cur.onHand += b;
       map.set(key, cur);
     }
-    for (const t of rows) {
-      if (t.reverses_id || undone.has(t.id) || t.kind !== 'give') continue;
-      for (const l of t.transaction_lines) {
-        if (l.quantity === null || !allowed(l.item_id, l.unit)) continue;
-        const it = itemById.get(l.item_id as string);
-        const cur = it ? map.get(`${it.name}|${it.unit}`) : undefined;
-        if (cur) cur.out += l.quantity;
-      }
+    for (const r of data.flow) {
+      if (r.kind !== 'give') continue;
+      const f = factor(r.item_id, r.unit);
+      if (f === null) continue;
+      const it = itemById.get(r.item_id);
+      const cur = it ? map.get(`${it.name}|${mode === 'weight' ? 'lb' : it.unit}`) : undefined;
+      if (cur) cur.out += r.q * f;
     }
     return [...map.values()].sort((a, b) => a.out - b.out || b.onHand - a.onHand).slice(0, 6);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [moves, rows, undone, cat, needle, itemById]);
+  }, [data, cat, needle, itemById, mode]);
 
+  // ---- 6. Busiest days of the week: how many donations came in and how many give-outs happened (any unit)
+  const days = useMemo(() => {
+    const inn = new Array(7).fill(0);
+    const out = new Array(7).fill(0);
+    for (const r of data?.days ?? []) {
+      if (r.wd < 1 || r.wd > 7) continue;
+      if (r.kind === 'receive') inn[r.wd - 1] += Number(r.n);
+      else out[r.wd - 1] += Number(r.n);
+    }
+    return { inn, out };
+  }, [data]);
   // ---- 5. Estimated worth received, month by month (staff only, when the Value feature is on)
   const [worth, setWorth] = useState<{ key: number; total: number }[] | null>(null);
   const [cur, setCur] = useState('');
@@ -319,11 +343,11 @@ export function Trends(props: {
     const j = i ?? n - 1;
     const when = i === null ? 'Now' : wordsOf(keys[j], bucket);
     return split
-      ? `${when}: ${hand.split.map((s) => `${s.name} ${fmtQty(s.values[j])}`).join(' · ')}`
-      : `${when}: ${fmtQty(hand.total[j])} on hand`;
+      ? `${when}: ${hand.split.map((s) => `${s.name} ${lbs(s.values[j])}`).join(' · ')}`
+      : `${when}: ${lbs(hand.total[j])} on hand`;
   };
   const flowRead = (i: number | null) =>
-    i === null ? `Whole period: ${fmtQty(flow.inn.reduce((a, b) => a + b, 0))} received, ${fmtQty(flow.out.reduce((a, b) => a + b, 0))} given out` : `${wordsOf(keys[i], bucket)}: ${fmtQty(flow.inn[i])} received, ${fmtQty(flow.out[i])} given out`;
+    i === null ? `Whole period: ${lbs(flow.inn.reduce((a, b) => a + b, 0))} received, ${lbs(flow.out.reduce((a, b) => a + b, 0))} given out` : `${wordsOf(keys[i], bucket)}: ${lbs(flow.inn[i])} received, ${lbs(flow.out[i])} given out`;
 
   const noData = n === 0;
 
@@ -331,9 +355,18 @@ export function Trends(props: {
     <section className="card" aria-labelledby="h-trends">
       <h2 id="h-trends">How’s it going</h2>
       <p className="sub">
-        Things counted one by one (cans, packs, pieces); weights are not drawn here. {filterWords ? `Showing: ${filterWords}.` : 'Showing everything.'}
+        {mode === 'weight'
+          ? 'Everything in pounds: things sold by weight, and things counted by the piece when one piece’s weight is known.'
+          : 'Things counted one by one (cans, packs, pieces).'}{' '}
+        {filterWords ? `Showing: ${filterWords}.` : 'Showing everything.'}
       </p>
       <div className="tr-controls">
+        {weighed > 0 && counted > 0 && (
+          <div className="chips" role="group" aria-label="What to measure">
+            <button className="chip" aria-pressed={mode === 'count'} onClick={() => setMode('count')}>By count</button>
+            <button className="chip" aria-pressed={mode === 'weight'} onClick={() => setMode('weight')}>By weight</button>
+          </div>
+        )}
         <label htmlFor="tr-cat" className="sr-only">Category</label>
         <select id="tr-cat" value={cat} onChange={(e) => setCat(e.target.value)}>
           <option value="">All categories</option>
@@ -507,6 +540,30 @@ export function Trends(props: {
             </ul>
           )}
         </Frame>
+
+        {days.inn.some((v) => v > 0) || days.out.some((v) => v > 0) ? (
+          <Frame title="Busiest days" sub="How many donations came in and give-outs happened on each day of the week" read="">
+            <ul className="tr-days">
+              {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d, i) => {
+                const mx = Math.max(1, ...days.inn, ...days.out);
+                return (
+                  <li key={d} title={`${d}: ${days.inn[i]} donations, ${days.out[i]} give-outs`}>
+                    <span className="tr-day-bars" aria-hidden="true">
+                      <i style={{ height: `${(days.inn[i] / mx) * 100}%`, background: IN }} />
+                      <i style={{ height: `${(days.out[i] / mx) * 100}%`, background: OUT }} />
+                    </span>
+                    <span className="tr-day-name">{d}</span>
+                    <span className="sr-only">{days.inn[i]} donations, {days.out[i]} give-outs</span>
+                  </li>
+                );
+              })}
+            </ul>
+            <div className="tr-legend" aria-hidden="true">
+              <span><i style={{ background: IN }} /> Donations</span>
+              <span><i style={{ background: OUT }} /> Give-outs</span>
+            </div>
+          </Frame>
+        ) : null}
         </div>
       </div>
     </section>
