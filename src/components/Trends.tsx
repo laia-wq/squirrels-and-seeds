@@ -86,8 +86,10 @@ export function Trends(props: {
   categories: { id: string; name: string }[];
   needle: string;
   start: Date | null;
+  // Only given to staff when the Value feature is on: the estimated worth received between two dates
+  valueFor?: (since: Date, until: Date) => Promise<{ currency: string; total: number; lines: number }[]>;
 }) {
-  const { orgId, rows, undone, items, categories, needle, start } = props;
+  const { orgId, rows, undone, items, categories, needle, start, valueFor } = props;
   const [cat, setCat] = useState('');
   const [split, setSplit] = useState(false);
   const [moves, setMoves] = useState<Move[] | null>(null);
@@ -215,7 +217,72 @@ export function Trends(props: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rows, undone, cat, needle, itemById]);
 
-  const filterWords = [cat ? categories.find((c) => c.id === cat)?.name : '', needle ? `“${needle}”` : ''].filter(Boolean).join(', ');
+  // ---- 4. Still on the shelf, given out least (items with stock, fewest given out in this period)
+  const least = useMemo(() => {
+    if (!moves) return [] as { name: string; unit: string; onHand: number; out: number }[];
+    const bal = new Map<string, number>();
+    for (const m of moves) {
+      if (!allowed(m.item_id, m.unit)) continue;
+      bal.set(m.item_id, (bal.get(m.item_id) ?? 0) + m.quantity_delta);
+    }
+    const map = new Map<string, { name: string; unit: string; onHand: number; out: number }>();
+    for (const [id, b] of bal) {
+      const it = itemById.get(id);
+      if (!it || b <= 0) continue;
+      const key = `${it.name}|${it.unit}`;
+      const cur = map.get(key) ?? { name: it.name, unit: it.unit, onHand: 0, out: 0 };
+      cur.onHand += b;
+      map.set(key, cur);
+    }
+    for (const t of rows) {
+      if (t.reverses_id || undone.has(t.id) || t.kind !== 'give') continue;
+      for (const l of t.transaction_lines) {
+        if (l.quantity === null || !allowed(l.item_id, l.unit)) continue;
+        const it = itemById.get(l.item_id as string);
+        const cur = it ? map.get(`${it.name}|${it.unit}`) : undefined;
+        if (cur) cur.out += l.quantity;
+      }
+    }
+    return [...map.values()].sort((a, b) => a.out - b.out || b.onHand - a.onHand).slice(0, 6);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [moves, rows, undone, cat, needle, itemById]);
+
+  // ---- 5. Estimated worth received, month by month (staff only, when the Value feature is on)
+  const [worth, setWorth] = useState<{ key: number; total: number }[] | null>(null);
+  const [cur, setCur] = useState('');
+  const monthKeys = useMemo(() => {
+    const out: number[] = [];
+    if (keys.length === 0) return out;
+    for (let t = startOfMonth(keys[0]); t <= Date.now(); t = nextBucket(t, 'month')) out.push(t);
+    return out;
+  }, [keys]);
+  useEffect(() => {
+    if (!valueFor || monthKeys.length === 0) {
+      setWorth(null);
+      return;
+    }
+    let live = true;
+    Promise.all(
+      monthKeys.map(async (k) => {
+        const r = await valueFor(new Date(k), new Date(nextBucket(k, 'month')));
+        return { key: k, byCur: r };
+      }),
+    )
+      .then((all) => {
+        if (!live) return;
+        const first = all.flatMap((a) => a.byCur).find((x) => x)?.currency ?? '';
+        setCur(first);
+        setWorth(all.map((a) => ({ key: a.key, total: a.byCur.filter((x) => x.currency === first).reduce((s, x) => s + Number(x.total), 0) })));
+      })
+      .catch(() => live && setWorth(null));
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [monthKeys.join(','), !!valueFor]);
+  const [hoverW, setHoverW] = useState<number | null>(null);
+
+  const filterWords = [cat ? categories.find((c) => c.id === cat)?.name : '', needle ? `\u201c${needle}\u201d` : ''].filter(Boolean).join(', ');
 
   // ---- drawing helpers
   const n = keys.length;
@@ -236,7 +303,7 @@ export function Trends(props: {
   const ly = (v: number) => T + (H - T - B) * (1 - v / lineMax);
   // direct labels at the right end of each line, nudged apart so they never overlap
   const ends = split && hand ? hand.split.map((s) => ({ s, y: ly(s.values[n - 1] ?? 0) })).sort((a, b) => a.y - b.y) : [];
-  for (let i = 1; i < ends.length; i++) if (ends[i].y - ends[i - 1].y < 13) ends[i].y = ends[i - 1].y + 13;
+  for (let i = 1; i < ends.length; i++) if (ends[i].y - ends[i - 1].y < 14) ends[i].y = ends[i - 1].y + 14;
 
   // in/out scales
   const maxIn = niceMax(Math.max(0, ...flow.inn));
@@ -262,7 +329,7 @@ export function Trends(props: {
 
   return (
     <section className="card" aria-labelledby="h-trends">
-      <h2 id="h-trends">How it is going</h2>
+      <h2 id="h-trends">How’s it going</h2>
       <p className="sub">
         Things counted one by one (cans, packs, pieces); weights are not drawn here. {filterWords ? `Showing: ${filterWords}.` : 'Showing everything.'}
       </p>
@@ -283,6 +350,7 @@ export function Trends(props: {
       </div>
 
       <div className="tr-grid">
+        <div className="tr-col">
         <Frame title="On hand" sub={`At the end of each ${bucket}`} read={noData || !hand ? '' : hoverA === null ? handRead(null) : handRead(hoverA)}>
           {hand === null ? (
             <p className="sub">Loading…</p>
@@ -362,6 +430,52 @@ export function Trends(props: {
           )}
         </Frame>
 
+        {valueFor && worth && worth.some((w) => w.total > 0) && (
+          <Frame
+            title="Estimated worth received"
+            sub="Staff only. All donations with a worth noted, each month"
+            read={hoverW !== null && worth[hoverW] ? `${labelOf(worth[hoverW].key, 'month')}: ${cur === 'USD' || cur === 'CAD' || cur === '' ? '$' : cur + ' '}${Math.round(worth[hoverW].total).toLocaleString()}` : ' '}
+          >
+            {(() => {
+              const wmax = niceMax(Math.max(0, ...worth.map((w) => w.total)));
+              const wn = worth.length;
+              const wslot = (W - L - R) / wn;
+              const wy = (v: number) => T + (H - T - B) * (1 - v / wmax);
+              const wbw = Math.min(wslot * 0.6, 40);
+              return (
+                <svg
+                  viewBox={`0 0 ${W} ${H}`}
+                  className="tr-svg"
+                  role="img"
+                  aria-label={`Estimated worth received each month. ${worth.map((w) => `${labelOf(w.key, 'month')}: ${Math.round(w.total).toLocaleString()}`).join('. ')}`}
+                  onMouseMove={(e) => {
+                    const r = e.currentTarget.getBoundingClientRect();
+                    const px = ((e.clientX - r.left) / r.width) * W;
+                    setHoverW(Math.min(wn - 1, Math.max(0, Math.floor((px - L) / wslot))));
+                  }}
+                  onMouseLeave={() => setHoverW(null)}
+                >
+                  {[0, 0.5, 1].map((f) => (
+                    <g key={f}>
+                      <line x1={L} x2={W - R} y1={wy(wmax * f)} y2={wy(wmax * f)} className="tr-grid-line" />
+                      <text x={L - 6} y={wy(wmax * f) + 4} textAnchor="end" className="tr-tick">{'$' + fmtQty(wmax * f)}</text>
+                    </g>
+                  ))}
+                  {worth.map((w, i) => (
+                    <g key={w.key}>
+                      {hoverW === i && <rect x={L + wslot * i} y={T} width={wslot} height={H - T - B} className="tr-hover" />}
+                      <rect x={L + wslot * i + (wslot - wbw) / 2} y={wy(w.total)} width={wbw} height={Math.max(0, H - B - wy(w.total))} rx={3} fill={IN} />
+                      <text x={L + wslot * i + wslot / 2} y={H - 8} textAnchor="middle" className="tr-tick">{new Date(w.key).toLocaleDateString(undefined, { month: 'short' })}</text>
+                    </g>
+                  ))}
+                </svg>
+              );
+            })()}
+          </Frame>
+        )}
+        </div>
+
+        <div className="tr-col">
         <Frame title="Given out most" sub="In this period" read="">
           {top.length === 0 ? (
             <p className="sub">Nothing given out in this period.</p>
@@ -371,13 +485,31 @@ export function Trends(props: {
                 <li key={`${t.name}|${t.unit}`}>
                   <span className="tr-rank-name">{t.name}</span>
                   <span className="tr-rank-bar" aria-hidden="true"><i style={{ width: `${(t.qty / top[0].qty) * 100}%` }} /></span>
-                  <b>{fmtQty(t.qty)}</b> <small>{t.unit}</small>
+                  <span><b>{fmtQty(t.qty)}</b><small>{t.unit}</small></span>
                 </li>
               ))}
             </ul>
           )}
         </Frame>
+
+        <Frame title="Sitting on the shelf" sub="Things in stock that were given out least in this period" read="">
+          {least.length === 0 ? (
+            <p className="sub">Nothing in stock to compare.</p>
+          ) : (
+            <ul className="tr-rank">
+              {least.map((t) => (
+                <li key={`${t.name}|${t.unit}`}>
+                  <span className="tr-rank-name">{t.name}</span>
+                  <span className="tr-rank-bar" aria-hidden="true"><i className="alt" style={{ width: `${Math.min(100, (t.onHand / Math.max(...least.map((x) => x.onHand))) * 100)}%` }} /></span>
+                  <span><b>{fmtQty(t.onHand)}</b><small>on hand · {t.out === 0 ? 'none out' : `${fmtQty(t.out)} out`}</small></span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Frame>
+        </div>
       </div>
     </section>
   );
 }
+

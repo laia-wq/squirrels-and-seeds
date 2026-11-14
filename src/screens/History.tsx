@@ -327,6 +327,28 @@ export function History() {
                 </p>
               )}
 
+              <div style={{ marginTop: 16 }}>
+                <Trends
+                  orgId={org.organizationId}
+                  rows={rows}
+                  undone={undone}
+                  items={everyItem.map((i) => ({ id: i.id, name: i.name, category_id: i.category_id, unit: i.unit }))}
+                  categories={data.categories.map((c) => ({ id: c.id, name: c.name }))}
+                  needle={needle}
+                  start={range === 'custom' ? (from ? new Date(from + 'T00:00:00') : null) : rangeStart(range)}
+                  valueFor={
+                    isStaff && org.capabilities.includes('value')
+                      ? (since, until) =>
+                          rpc<{ currency: string; total: number; lines: number }[]>('value_summary', {
+                            org: org.organizationId,
+                            since: since.toISOString(),
+                            until: until.toISOString(),
+                          })
+                      : undefined
+                  }
+                />
+              </div>
+
               {byCategory.length > 0 && (
                 <div className="card" style={{ marginTop: 16 }}>
                   <h2>By category</h2>
@@ -377,18 +399,6 @@ export function History() {
             </>
           )}
         </section>
-
-        {rows !== null && (
-          <Trends
-            orgId={org.organizationId}
-            rows={rows}
-            undone={undone}
-            items={everyItem.map((i) => ({ id: i.id, name: i.name, category_id: i.category_id, unit: i.unit }))}
-            categories={data.categories.map((c) => ({ id: c.id, name: c.name }))}
-            needle={needle}
-            start={range === 'custom' ? (from ? new Date(from + 'T00:00:00') : null) : rangeStart(range)}
-          />
-        )}
 
         <section className="card" aria-labelledby="h-act">
           <h2 id="h-act">What happened</h2>
