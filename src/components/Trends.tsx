@@ -2,10 +2,12 @@ import { useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { fmtQty, isWeightUnit } from '../lib/stock';
 
-// Two pictures of how things are going, drawn the same way so they read together: what came in and went out
-// each month, and how much was on hand at the end of each month. Only things counted one by one (cans, packs,
-// pieces) are drawn, because weights and counts cannot share one axis. Both follow the "Find an item" box and
-// the category list above them.
+// Three pictures of how things are going. Only things counted one by one (cans, packs, pieces) are drawn,
+// because weights and counts cannot share one axis. All of them follow the "Find an item" box and the
+// category list above them, and the "How far back" choice at the top of the page.
+//   1. How much is on hand over time (one line, or one line per category)
+//   2. What came in (up) and went out (down), week by week or month by month
+//   3. What is given out most
 
 export interface TrendRow {
   id: string;
@@ -19,17 +21,36 @@ interface Move { item_id: string; quantity_delta: number; unit: string; created_
 
 const IN = '#2e8b57'; // green, the same "in" as the rest of the app
 const OUT = '#2f6fb5'; // blue, given out (not red: red means running out)
-const W = 640;
-const H = 200;
-const L = 44;
+// One colour per category, in a fixed order, checked to stay apart for colour-blind readers
+const CAT = ['#2e8b57', '#2f6fb5', '#b7791f', '#8a5fb0', '#c0503a'];
+const OTHER = '#7d8478';
+const W = 480;
+const H = 220;
+const L = 40;
 const R = 12;
-const T = 12;
-const B = 28;
+const T = 14;
+const B = 26;
+const DAY = 86400000;
 
-const monthKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-const monthLabel = (k: string) => new Date(k + '-15').toLocaleDateString(undefined, { month: 'short', year: '2-digit' });
+type Bucket = 'week' | 'month';
+const startOfWeek = (t: number) => {
+  const d = new Date(t);
+  const back = (d.getDay() + 6) % 7; // Monday
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate() - back).getTime();
+};
+const startOfMonth = (t: number) => {
+  const d = new Date(t);
+  return new Date(d.getFullYear(), d.getMonth(), 1).getTime();
+};
+const nextBucket = (t: number, b: Bucket) => (b === 'week' ? new Date(new Date(t).getFullYear(), new Date(t).getMonth(), new Date(t).getDate() + 7).getTime() : new Date(new Date(t).getFullYear(), new Date(t).getMonth() + 1, 1).getTime());
+const bucketOf = (t: number, b: Bucket) => (b === 'week' ? startOfWeek(t) : startOfMonth(t));
+const labelOf = (t: number, b: Bucket) =>
+  b === 'week'
+    ? new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+    : new Date(t).toLocaleDateString(undefined, { month: 'short', year: 'numeric' });
+const wordsOf = (t: number, b: Bucket) => (b === 'week' ? `Week of ${labelOf(t, b)}` : labelOf(t, b));
 
-// A tidy top for the y axis: 10, 20, 50, 100, 200, 500...
+// A tidy top for an axis: 10, 20, 50, 100, 200, 500...
 function niceMax(v: number) {
   if (v <= 0) return 10;
   const p = Math.pow(10, Math.floor(Math.log10(v)));
@@ -37,47 +58,23 @@ function niceMax(v: number) {
   return 10 * p;
 }
 
-interface Bar { k: string; a: number; b?: number }
+// Evenly spaced labels along the bottom, never more than about five
+function tickIdx(n: number) {
+  if (n <= 5) return Array.from({ length: n }, (_, i) => i);
+  const step = Math.ceil((n - 1) / 4);
+  const out: number[] = [];
+  for (let i = 0; i < n; i += step) out.push(i);
+  return out;
+}
 
-// One bar chart for both pictures: one series (a) or two (a and b) per month.
-function Bars(props: { bars: Bar[]; aName: string; bName?: string; aColor: string; bColor?: string; label: string }) {
-  const { bars, aName, bName, aColor, bColor, label } = props;
-  const [hover, setHover] = useState<string | null>(null);
-  const max = niceMax(Math.max(0, ...bars.flatMap((m) => [m.a, m.b ?? 0])));
-  const n = bars.length;
-  const slot = (W - L - R) / Math.max(n, 1);
-  const y = (v: number) => T + (H - T - B) * (1 - v / max);
-  const gw = Math.min(slot * 0.7, bName ? 90 : 56);
-  const hv = bars.find((m) => m.k === hover);
-  const words = (m: Bar) => (bName ? `${monthLabel(m.k)}: ${fmtQty(m.a)} ${aName.toLowerCase()}, ${fmtQty(m.b ?? 0)} ${bName.toLowerCase()}` : `${monthLabel(m.k)}: ${fmtQty(m.a)} ${aName.toLowerCase()}`);
+function Frame(props: { title: string; sub?: string; children: React.ReactNode; read: string }) {
   return (
-    <>
-      <div className="tr-legend" aria-hidden="true">
-        <span><i style={{ background: aColor }} /> {aName}</span>
-        {bName && <span><i style={{ background: bColor }} /> {bName}</span>}
-      </div>
-      <svg viewBox={`0 0 ${W} ${H}`} className="tr-svg" role="img" aria-label={`${label}. ${bars.map(words).join('. ')}`}>
-        {[0, 0.5, 1].map((f) => (
-          <g key={f}>
-            <line x1={L} x2={W - R} y1={y(max * f)} y2={y(max * f)} className="tr-grid" />
-            <text x={L - 6} y={y(max * f) + 4} textAnchor="end" className="tr-tick">{fmtQty(max * f)}</text>
-          </g>
-        ))}
-        {bars.map((m, i) => {
-          const x0 = L + slot * i + (slot - gw) / 2;
-          const w = bName ? (gw - 2) / 2 : gw;
-          return (
-            <g key={m.k} tabIndex={0} onMouseEnter={() => setHover(m.k)} onMouseLeave={() => setHover(null)} onFocus={() => setHover(m.k)} onBlur={() => setHover(null)}>
-              <rect x={L + slot * i} y={T} width={slot} height={H - T - B} fill="transparent" />
-              <rect x={x0} y={y(m.a)} width={w} height={Math.max(0, H - B - y(m.a))} rx={3} fill={aColor} />
-              {bName && <rect x={x0 + w + 2} y={y(m.b ?? 0)} width={w} height={Math.max(0, H - B - y(m.b ?? 0))} rx={3} fill={bColor} />}
-              <text x={L + slot * i + slot / 2} y={H - 8} textAnchor="middle" className="tr-tick">{monthLabel(m.k)}</text>
-            </g>
-          );
-        })}
-      </svg>
-      <p className="tr-read" aria-live="polite">{hv ? words(hv) : 'Point at a month to see the numbers.'}</p>
-    </>
+    <div className="tr-card">
+      <h3>{props.title}</h3>
+      {props.sub && <p className="tr-sub">{props.sub}</p>}
+      {props.children}
+      <p className="tr-read" aria-live="polite">{props.read}</p>
+    </div>
   );
 }
 
@@ -92,7 +89,10 @@ export function Trends(props: {
 }) {
   const { orgId, rows, undone, items, categories, needle, start } = props;
   const [cat, setCat] = useState('');
+  const [split, setSplit] = useState(false);
   const [moves, setMoves] = useState<Move[] | null>(null);
+  const [hoverA, setHoverA] = useState<number | null>(null);
+  const [hoverB, setHoverB] = useState<number | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -117,6 +117,7 @@ export function Trends(props: {
   }, [orgId]);
 
   const itemById = useMemo(() => new Map(items.map((i) => [i.id, i])), [items]);
+  const catName = (id: string | null) => categories.find((c) => c.id === id)?.name ?? 'Other';
   const allowed = (itemId: string | null, unit: string | null) => {
     if (!itemId || !unit || isWeightUnit(unit)) return false;
     const it = itemById.get(itemId);
@@ -125,85 +126,258 @@ export function Trends(props: {
     return needle === '' || it.name.toLowerCase().includes(needle);
   };
 
-  // What came in and went out each month
-  const flow = useMemo<Bar[]>(() => {
-    const map = new Map<string, Bar>();
+  // The span drawn: from the chosen start (or the first thing that happened) until now
+  const range = useMemo(() => {
+    const times: number[] = [];
+    for (const t of rows) times.push(new Date(t.created_at).getTime());
+    for (const m of moves ?? []) times.push(new Date(m.created_at).getTime());
+    const first = start ? start.getTime() : times.length ? Math.min(...times) : Date.now();
+    const lo = Math.max(first, times.length ? Math.min(...times) : first);
+    const bucket: Bucket = (Date.now() - lo) / DAY / 7 <= 26 ? 'week' : 'month';
+    const keys: number[] = [];
+    for (let t = bucketOf(lo, bucket); t <= Date.now(); t = nextBucket(t, bucket)) keys.push(t);
+    return { bucket, keys, from: start ? start.getTime() : -Infinity };
+  }, [rows, moves, start]);
+  const { bucket, keys } = range;
+
+  // ---- 1. On hand over time
+  const hand = useMemo(() => {
+    if (!moves) return null;
+    const idx = new Map(keys.map((k, i) => [k, i]));
+    const perCat = new Map<string, number[]>(); // category id -> delta per bucket
+    const before = new Map<string, number>();
+    for (const m of moves) {
+      if (!allowed(m.item_id, m.unit)) continue;
+      const cid = itemById.get(m.item_id)?.category_id ?? 'none';
+      const t = bucketOf(new Date(m.created_at).getTime(), bucket);
+      if (t < keys[0]) {
+        before.set(cid, (before.get(cid) ?? 0) + m.quantity_delta);
+        continue;
+      }
+      const i = idx.get(t);
+      if (i === undefined) continue;
+      const arr = perCat.get(cid) ?? new Array(keys.length).fill(0);
+      arr[i] += m.quantity_delta;
+      perCat.set(cid, arr);
+    }
+    const ids = new Set([...perCat.keys(), ...before.keys()]);
+    const lines = [...ids].map((cid) => {
+      let run = before.get(cid) ?? 0;
+      const d = perCat.get(cid) ?? new Array(keys.length).fill(0);
+      const values = d.map((x) => (run += x));
+      return { cid, name: catName(cid === 'none' ? null : cid), values };
+    });
+    const total = keys.map((_, i) => lines.reduce((s, l) => s + Math.max(l.values[i], 0), 0));
+    // keep the five biggest categories apart and fold the rest into "Other"
+    const sorted = [...lines].sort((a, b) => (b.values[b.values.length - 1] ?? 0) - (a.values[a.values.length - 1] ?? 0));
+    const top = sorted.slice(0, 5);
+    const rest = sorted.slice(5);
+    const split = top.map((l, i) => ({ name: l.name, color: CAT[i], values: l.values.map((v) => Math.max(v, 0)) }));
+    if (rest.length) split.push({ name: 'Other', color: OTHER, values: keys.map((_, i) => rest.reduce((s, l) => s + Math.max(l.values[i], 0), 0)) });
+    return { total, split };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [moves, keys, bucket, cat, needle, itemById]);
+
+  // ---- 2. In and out
+  const flow = useMemo(() => {
+    const idx = new Map(keys.map((k, i) => [k, i]));
+    const inn = new Array(keys.length).fill(0);
+    const out = new Array(keys.length).fill(0);
     for (const t of rows) {
       if (t.reverses_id || undone.has(t.id) || (t.kind !== 'receive' && t.kind !== 'give')) continue;
+      const i = idx.get(bucketOf(new Date(t.created_at).getTime(), bucket));
+      if (i === undefined) continue;
       for (const l of t.transaction_lines) {
         if (l.quantity === null || !allowed(l.item_id, l.unit)) continue;
-        const k = monthKey(new Date(t.created_at));
-        const cur = map.get(k) ?? { k, a: 0, b: 0 };
-        if (t.kind === 'receive') cur.a += l.quantity;
-        else cur.b = (cur.b ?? 0) + l.quantity;
-        map.set(k, cur);
+        if (t.kind === 'receive') inn[i] += l.quantity;
+        else out[i] += l.quantity;
       }
     }
-    return [...map.values()].sort((x, y) => x.k.localeCompare(y.k));
+    return { inn, out };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rows, undone, keys, bucket, cat, needle, itemById]);
+
+  // ---- 3. Given out most
+  const top = useMemo(() => {
+    const map = new Map<string, { name: string; unit: string; qty: number }>();
+    for (const t of rows) {
+      if (t.reverses_id || undone.has(t.id) || t.kind !== 'give') continue;
+      for (const l of t.transaction_lines) {
+        if (l.quantity === null || !allowed(l.item_id, l.unit)) continue;
+        const name = itemById.get(l.item_id as string)?.name ?? 'Items';
+        const key = `${name}|${l.unit}`;
+        const cur = map.get(key) ?? { name, unit: l.unit as string, qty: 0 };
+        cur.qty += l.quantity;
+        map.set(key, cur);
+      }
+    }
+    return [...map.values()].sort((a, b) => b.qty - a.qty).slice(0, 6);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rows, undone, cat, needle, itemById]);
 
-  // How much was on hand at the end of each month (the current month shows what is on hand now)
-  const onHand = useMemo<Bar[] | null>(() => {
-    if (!moves) return null;
-    const delta = new Map<string, number>();
-    let firstKey = '';
-    for (const m of moves) {
-      if (!allowed(m.item_id, m.unit)) continue;
-      const k = monthKey(new Date(m.created_at));
-      delta.set(k, (delta.get(k) ?? 0) + m.quantity_delta);
-      if (!firstKey || k < firstKey) firstKey = k;
-    }
-    if (!firstKey) return [];
-    const now = new Date();
-    const lastKey = monthKey(now);
-    let from = firstKey;
-    if (start && monthKey(start) > from) from = monthKey(start);
-    const out: Bar[] = [];
-    let run = 0;
-    const [fy, fm] = firstKey.split('-').map(Number);
-    for (let d = new Date(fy, fm - 1, 1); monthKey(d) <= lastKey; d = new Date(d.getFullYear(), d.getMonth() + 1, 1)) {
-      const k = monthKey(d);
-      run += delta.get(k) ?? 0;
-      if (k >= from) out.push({ k, a: Math.max(run, 0) });
-    }
-    return out;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [moves, start, cat, needle, itemById]);
-
   const filterWords = [cat ? categories.find((c) => c.id === cat)?.name : '', needle ? `“${needle}”` : ''].filter(Boolean).join(', ');
+
+  // ---- drawing helpers
+  const n = keys.length;
+  const x = (i: number) => L + (n <= 1 ? (W - L - R) / 2 : ((W - L - R) * i) / (n - 1));
+  const slot = (W - L - R) / Math.max(n, 1);
+  const xs = (i: number) => L + slot * i + slot / 2; // bar centres
+  const near = (clientX: number, el: SVGSVGElement, centres: (i: number) => number) => {
+    const r = el.getBoundingClientRect();
+    const px = ((clientX - r.left) / r.width) * W;
+    let best = 0;
+    for (let i = 0; i < n; i++) if (Math.abs(centres(i) - px) < Math.abs(centres(best) - px)) best = i;
+    return best;
+  };
+
+  // line chart scales
+  const lineSeries = hand ? (split ? hand.split : [{ name: 'On hand', color: IN, values: hand.total }]) : [];
+  const lineMax = niceMax(Math.max(0, ...lineSeries.flatMap((s) => s.values)));
+  const ly = (v: number) => T + (H - T - B) * (1 - v / lineMax);
+  // direct labels at the right end of each line, nudged apart so they never overlap
+  const ends = split && hand ? hand.split.map((s) => ({ s, y: ly(s.values[n - 1] ?? 0) })).sort((a, b) => a.y - b.y) : [];
+  for (let i = 1; i < ends.length; i++) if (ends[i].y - ends[i - 1].y < 13) ends[i].y = ends[i - 1].y + 13;
+
+  // in/out scales
+  const maxIn = niceMax(Math.max(0, ...flow.inn));
+  const maxOut = niceMax(Math.max(0, ...flow.out));
+  const fTop = T;
+  const fBottom = H - B;
+  const mid = fTop + ((fBottom - fTop) * maxIn) / (maxIn + maxOut);
+  const fy = (v: number) => (v >= 0 ? mid - ((mid - fTop) * v) / maxIn : mid + ((fBottom - mid) * -v) / maxOut);
+  const bw = Math.min(slot * 0.7, 18);
+
+  const handRead = (i: number | null) => {
+    if (!hand) return '';
+    const j = i ?? n - 1;
+    const when = i === null ? 'Now' : wordsOf(keys[j], bucket);
+    return split
+      ? `${when}: ${hand.split.map((s) => `${s.name} ${fmtQty(s.values[j])}`).join(' · ')}`
+      : `${when}: ${fmtQty(hand.total[j])} on hand`;
+  };
+  const flowRead = (i: number | null) =>
+    i === null ? `Whole period: ${fmtQty(flow.inn.reduce((a, b) => a + b, 0))} received, ${fmtQty(flow.out.reduce((a, b) => a + b, 0))} given out` : `${wordsOf(keys[i], bucket)}: ${fmtQty(flow.inn[i])} received, ${fmtQty(flow.out[i])} given out`;
+
+  const noData = n === 0;
 
   return (
     <section className="card" aria-labelledby="h-trends">
       <h2 id="h-trends">How it is going</h2>
       <p className="sub">
-        Things counted one by one (cans, packs, pieces). Weights are not drawn here. {filterWords ? `Showing: ${filterWords}.` : 'Showing everything.'}
+        Things counted one by one (cans, packs, pieces); weights are not drawn here. {filterWords ? `Showing: ${filterWords}.` : 'Showing everything.'}
       </p>
-      <label htmlFor="tr-cat" className="sr-only">Category</label>
-      <select id="tr-cat" value={cat} onChange={(e) => setCat(e.target.value)} style={{ maxWidth: 280 }}>
-        <option value="">All categories</option>
-        {categories.map((c) => (
-          <option key={c.id} value={c.id}>
-            {c.name}
-          </option>
-        ))}
-      </select>
+      <div className="tr-controls">
+        <label htmlFor="tr-cat" className="sr-only">Category</label>
+        <select id="tr-cat" value={cat} onChange={(e) => setCat(e.target.value)}>
+          <option value="">All categories</option>
+          {categories.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name}
+            </option>
+          ))}
+        </select>
+        <div className="chips" role="group" aria-label="How to draw what is on hand">
+          <button className="chip" aria-pressed={!split} onClick={() => setSplit(false)}>One line</button>
+          <button className="chip" aria-pressed={split} onClick={() => setSplit(true)} disabled={!!cat}>By category</button>
+        </div>
+      </div>
 
-      <h3 style={{ margin: '18px 0 2px' }}>Coming in and going out</h3>
-      {flow.length === 0 ? (
-        <p className="sub">Nothing received or given out in this period.</p>
-      ) : (
-        <Bars bars={flow} aName="Received" bName="Given out" aColor={IN} bColor={OUT} label="Bars of what was received and given out each month" />
-      )}
+      <div className="tr-grid">
+        <Frame title="On hand" sub={`At the end of each ${bucket}`} read={noData || !hand ? '' : hoverA === null ? handRead(null) : handRead(hoverA)}>
+          {hand === null ? (
+            <p className="sub">Loading…</p>
+          ) : noData || hand.total.every((v) => v === 0) ? (
+            <p className="sub">Nothing on hand yet for this selection.</p>
+          ) : (
+            <svg
+              viewBox={`0 0 ${W} ${H}`}
+              className="tr-svg"
+              role="img"
+              aria-label={`Line of how much is on hand, ${bucket} by ${bucket}. ${handRead(null)}`}
+              onMouseMove={(e) => setHoverA(near(e.clientX, e.currentTarget, x))}
+              onMouseLeave={() => setHoverA(null)}
+            >
+              {[0, 0.5, 1].map((f) => (
+                <g key={f}>
+                  <line x1={L} x2={W - R - (split ? 70 : 0)} y1={ly(lineMax * f)} y2={ly(lineMax * f)} className="tr-grid-line" />
+                  <text x={L - 6} y={ly(lineMax * f) + 4} textAnchor="end" className="tr-tick">{fmtQty(lineMax * f)}</text>
+                </g>
+              ))}
+              {tickIdx(n).map((i) => (
+                <text key={i} x={x(i)} y={H - 8} textAnchor={i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle'} className="tr-tick">{labelOf(keys[i], bucket)}</text>
+              ))}
+              {lineSeries.map((s, k) => (
+                <g key={s.name}>
+                  {!split && n > 1 && (
+                    <path d={`M ${x(0)} ${ly(0)} ${s.values.map((v, i) => `L ${x(i)} ${ly(v)}`).join(' ')} L ${x(n - 1)} ${ly(0)} Z`} fill={s.color} opacity={0.12} />
+                  )}
+                  <polyline points={s.values.map((v, i) => `${x(i)},${ly(v)}`).join(' ')} fill="none" stroke={s.color} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+                  {hoverA !== null && <circle cx={x(hoverA)} cy={ly(s.values[hoverA])} r={4} fill={s.color} className="tr-dot" />}
+                  {hoverA === null && <circle cx={x(n - 1)} cy={ly(s.values[n - 1])} r={3.5} fill={s.color} className="tr-dot" />}
+                  {split && <title>{lineSeries[k].name}</title>}
+                </g>
+              ))}
+              {hoverA !== null && <line x1={x(hoverA)} x2={x(hoverA)} y1={T} y2={H - B} className="tr-cross" />}
+              {ends.map(({ s, y }) => (
+                <text key={s.name} x={W - R - 66} y={y + 4} className="tr-name">{s.name.length > 11 ? s.name.slice(0, 10) + '…' : s.name}</text>
+              ))}
+            </svg>
+          )}
+        </Frame>
 
-      <h3 style={{ margin: '18px 0 2px' }}>On hand at the end of each month</h3>
-      {onHand === null ? (
-        <p className="sub">Loading…</p>
-      ) : onHand.length === 0 ? (
-        <p className="sub">Nothing on hand yet for this selection.</p>
-      ) : (
-        <Bars bars={onHand} aName="On hand" aColor={IN} label="Bars of how much was on hand at the end of each month" />
-      )}
+        <Frame title="In and out" sub={`What came in (up) and went out (down) each ${bucket}`} read={noData ? '' : hoverB === null ? flowRead(null) : flowRead(hoverB)}>
+          {noData || (flow.inn.every((v) => v === 0) && flow.out.every((v) => v === 0)) ? (
+            <p className="sub">Nothing received or given out in this period.</p>
+          ) : (
+            <>
+              <div className="tr-legend" aria-hidden="true">
+                <span><i style={{ background: IN }} /> Received</span>
+                <span><i style={{ background: OUT }} /> Given out</span>
+              </div>
+              <svg
+                viewBox={`0 0 ${W} ${H}`}
+                className="tr-svg"
+                role="img"
+                aria-label={`Bars of what was received and given out, ${bucket} by ${bucket}. ${flowRead(null)}`}
+                onMouseMove={(e) => setHoverB(near(e.clientX, e.currentTarget, xs))}
+                onMouseLeave={() => setHoverB(null)}
+              >
+                <line x1={L} x2={W - R} y1={fy(maxIn)} y2={fy(maxIn)} className="tr-grid-line" />
+                <line x1={L} x2={W - R} y1={fy(-maxOut)} y2={fy(-maxOut)} className="tr-grid-line" />
+                <text x={L - 6} y={fy(maxIn) + 4} textAnchor="end" className="tr-tick">{fmtQty(maxIn)}</text>
+                <text x={L - 6} y={fy(-maxOut) + 4} textAnchor="end" className="tr-tick">{fmtQty(maxOut)}</text>
+                {hoverB !== null && <rect x={xs(hoverB) - slot / 2} y={T} width={slot} height={H - T - B} className="tr-hover" />}
+                {keys.map((k, i) => (
+                  <g key={k}>
+                    {flow.inn[i] > 0 && <rect x={xs(i) - bw / 2} y={fy(flow.inn[i])} width={bw} height={Math.max(1, mid - fy(flow.inn[i]))} rx={3} fill={IN} />}
+                    {flow.out[i] > 0 && <rect x={xs(i) - bw / 2} y={mid + 1} width={bw} height={Math.max(1, fy(-flow.out[i]) - mid)} rx={3} fill={OUT} />}
+                  </g>
+                ))}
+                <line x1={L} x2={W - R} y1={mid} y2={mid} className="tr-zero" />
+                {tickIdx(n).map((i) => (
+                  <text key={i} x={xs(i)} y={H - 8} textAnchor={i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle'} className="tr-tick">{labelOf(keys[i], bucket)}</text>
+                ))}
+              </svg>
+            </>
+          )}
+        </Frame>
+
+        <Frame title="Given out most" sub="In this period" read="">
+          {top.length === 0 ? (
+            <p className="sub">Nothing given out in this period.</p>
+          ) : (
+            <ul className="tr-rank">
+              {top.map((t) => (
+                <li key={`${t.name}|${t.unit}`}>
+                  <span className="tr-rank-name">{t.name}</span>
+                  <span className="tr-rank-bar" aria-hidden="true"><i style={{ width: `${(t.qty / top[0].qty) * 100}%` }} /></span>
+                  <b>{fmtQty(t.qty)}</b> <small>{t.unit}</small>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Frame>
+      </div>
     </section>
   );
 }

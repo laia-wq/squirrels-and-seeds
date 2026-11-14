@@ -1,4 +1,4 @@
-/* Screen-level styles ported from the prototype. */
+﻿/* Screen-level styles ported from the prototype. */
 /* How many are at each place, on the same line as the category: bold serif numbers, a thin line between places */
 .loc { white-space: nowrap; }
 .loc + .loc { margin-left: 10px; padding-left: 10px; border-left: 1px solid var(--line); }
@@ -147,13 +147,25 @@ table.plain td div + div { margin-top: 4px; }
 }
 
 /* Trend pictures on History */
-.tr-svg { width: 100%; height: auto; display: block; margin-top: 6px; }
-.tr-grid { stroke: var(--line, #d9d5c6); stroke-width: 1; }
+.tr-controls { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin: 8px 0 4px; }
+.tr-controls select { max-width: 240px; }
+.tr-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 14px; margin-top: 10px; }
+.tr-card { border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px 8px; background: var(--card); min-width: 0; }
+.tr-card h3 { margin: 0; font-size: 16px; }
+.tr-sub { margin: 0 0 4px; color: var(--mute); font-size: 13px; }
+.tr-svg { width: 100%; height: auto; display: block; margin-top: 4px; }
+.tr-grid-line { stroke: var(--line); stroke-width: 1; }
+.tr-zero { stroke: var(--mute); stroke-width: 1; }
 .tr-tick { fill: var(--mute); font-size: 11px; }
+.tr-name { fill: var(--ink, currentColor); font-size: 11px; font-weight: 600; }
 .tr-cross { stroke: var(--mute); stroke-width: 1; stroke-dasharray: 3 3; }
-.tr-dot { stroke: var(--card, #faf6ee); stroke-width: 2; }
-.tr-read { min-height: 1.4em; margin: 4px 0 0; font-weight: 600; font-size: 14px; }
-.tr-legend { display: flex; gap: 16px; font-size: 13px; color: var(--mute); margin: 2px 0 4px; }
-.tr-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; }
-.tr-svg g[tabindex]:focus { outline: none; }
-.tr-svg g[tabindex]:focus-visible rect:first-child { stroke: var(--forest); stroke-width: 2; }
+.tr-dot { stroke: var(--card); stroke-width: 2; }
+.tr-hover { fill: var(--sagel); opacity: 0.6; }
+.tr-read { min-height: 2.6em; margin: 2px 0 4px; font-weight: 600; font-size: 13px; }
+.tr-legend { display: flex; gap: 14px; font-size: 12px; color: var(--mute); }
+.tr-legend i { display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-right: 5px; }
+.tr-rank { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; }
+.tr-rank li { display: grid; grid-template-columns: minmax(80px, 1.2fr) 2fr auto; gap: 8px; align-items: center; font-size: 14px; }
+.tr-rank-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tr-rank-bar { height: 10px; background: var(--sagel); border-radius: 99px; overflow: hidden; }
+.tr-rank-bar i { display: block; height: 100%; background: #2f6fb5; border-radius: 99px; }
