@@ -20,8 +20,12 @@ interface TrendItem { id: string; name: string; category_id: string | null; unit
 const IN = '#2e8b57'; // green, the same "in" as the rest of the app
 const OUT = '#2f6fb5'; // blue, given out (not red: red means running out)
 // One colour per category, assigned by the category's place in the list so a category keeps its colour in every picture
-const CAT = ['#2e8b57', '#2f6fb5', '#b7791f', '#8a5fb0', '#c0503a'];
+// Green and blue are kept for received and given out, so they are not used here (checked to stay apart for colour-blind readers)
+const CAT = ['#c0503a', '#8a5fb0', '#b7791f', '#c75c9d', '#00897b'];
+const ONE = '#b7791f'; // the single On hand line
 const OTHER = '#7d8478';
+const SIZES = [2, 3, 4, 6]; // how many of the 6 columns a card can take: a third, half, two thirds, the full width
+const DEFAULT_SIZE = 3;
 const W = 480;
 const H = 220;
 const L = 40;
@@ -69,18 +73,20 @@ function tickIdx(n: number) {
   return out;
 }
 
-function Frame(props: { title: string; sub?: string; children: React.ReactNode; read?: React.ReactNode; editing?: boolean; onHide?: () => void }) {
+function Frame(props: { title: string; badge?: string; children: React.ReactNode; read?: React.ReactNode; editing?: boolean; onHide?: () => void }) {
   return (
     <div className={`tr-card${props.editing ? ' editing' : ''}`}>
       <div className="tr-card-head">
-        <h3>{props.title}</h3>
+        <h3>
+          {props.title}
+          {props.badge && <span className="tr-badge">{props.badge}</span>}
+        </h3>
         {props.editing && props.onHide && (
           <button className="tr-hide" onClick={props.onHide} aria-label={`Hide ${props.title}`}>
             Hide
           </button>
         )}
       </div>
-      {props.sub && <p className="tr-sub">{props.sub}</p>}
       {props.children}
       {props.read !== undefined && (
         <p className="tr-read" aria-live="polite">
@@ -98,8 +104,8 @@ interface TrendData {
   moves: { d: string; item_id: string; unit: string; q: number }[];
   before: { item_id: string; unit: string; q: number }[];
   days: { wd: number; kind: string; n: number }[];
-  givers?: { party_id: string; n: number }[];
-  worth?: { d: string; cat: string | null; cur: string; amt: number; n: number; valued: number }[];
+  givers?: { party_id: string; cat: string | null; n: number }[];
+  worth?: { d: string; cat: string | null; item_id: string | null; cur: string; amt: number; n: number; valued: number }[];
 }
 // "2026-11-09" from the database is a local calendar date: turn it into local midnight
 const localDay = (s: string) => {
@@ -113,9 +119,9 @@ const NAMES: Record<string, string> = {
   flow: 'In and out',
   worth: 'Estimated worth received',
   top: 'Given out most',
-  least: 'Sitting on the shelf',
+  least: 'Given out least',
   cats: 'Given out by category',
-  days: 'Busiest days',
+  days: 'An average week',
   givers: 'Who gave the most',
 };
 const DEFAULT_ORDER = ['hand', 'flow', 'top', 'worth', 'cats', 'givers', 'least', 'days'];
@@ -128,7 +134,17 @@ function readList(key: string): string[] {
     return [];
   }
 }
-function writeList(key: string, v: string[]) {
+function readSizes(key: string): Record<string, number> {
+  try {
+    const v = JSON.parse(window.localStorage.getItem(key) ?? '{}');
+    const out: Record<string, number> = {};
+    if (v && typeof v === 'object') for (const [k, n] of Object.entries(v)) if (SIZES.includes(n as number)) out[k] = n as number;
+    return out;
+  } catch {
+    return {};
+  }
+}
+function writeList(key: string, v: string[] | Record<string, number>) {
   try {
     window.localStorage.setItem(key, JSON.stringify(v));
   } catch {
@@ -167,11 +183,11 @@ export function Trends(props: {
   // ---- Arrangement: hidden pictures, their order, which are wide. Remembered per organization on this device.
   const hiddenKey = `ss.trends.hidden.${orgId}`;
   const orderKey = `ss.trends.order.${orgId}`;
-  const wideKey = `ss.trends.wide.${orgId}`;
+  const sizeKey = `ss.trends.size.${orgId}`;
   const [editing, setEditing] = useState(false);
   const [hidden, setHidden] = useState<string[]>(() => readList(hiddenKey));
   const [order, setOrder] = useState<string[]>(() => readList(orderKey));
-  const [wide, setWide] = useState<string[]>(() => readList(wideKey));
+  const [sizes, setSizes] = useState<Record<string, number>>(() => readSizes(sizeKey));
   const [dragId, setDragId] = useState<string | null>(null);
   const [spans, setSpans] = useState<Record<string, number>>({});
   const saveHidden = (h: string[]) => {
@@ -182,10 +198,11 @@ export function Trends(props: {
     setOrder(o);
     writeList(orderKey, o);
   };
-  const saveWide = (w: string[]) => {
-    setWide(w);
-    writeList(wideKey, w);
+  const saveSizes = (s: Record<string, number>) => {
+    setSizes(s);
+    writeList(sizeKey, s);
   };
+  const sizeOf = (id: string) => sizes[id] ?? DEFAULT_SIZE;
 
   // The database adds everything up; only totals per week or month and item come back, however long the history is
   const startMs = start ? start.getTime() : null;
@@ -382,12 +399,25 @@ export function Trends(props: {
   // ---- 7. Who gave the most gifts (staff only)
   const giverRows = useMemo(() => {
     const nm = new Map((parties ?? []).map((p) => [p.id, p.name]));
-    return (data?.givers ?? []).map((g) => ({ name: nm.get(g.party_id) ?? 'Someone', n: Number(g.n) })).slice(0, 6);
-  }, [data, parties]);
+    // With a category chosen, only the gifts that included that category are counted
+    return (data?.givers ?? [])
+      .filter((g) => (cat ? g.cat === cat : g.cat === null))
+      .map((g) => ({ name: nm.get(g.party_id) ?? 'Someone', n: Number(g.n) }))
+      .sort((a, b) => b.n - a.n)
+      .slice(0, 6);
+  }, [data, parties, cat]);
 
   // ---- 8. Estimated worth received (staff only): month by month, split by category
   const worth = useMemo(() => {
-    const rows = data?.worth ?? [];
+    // Follows the category chosen above, and the item search
+    const rows = (data?.worth ?? []).filter((r) => {
+      if (cat && r.cat !== cat) return false;
+      if (needle !== '') {
+        const it = r.item_id ? itemById.get(r.item_id) : undefined;
+        if (!it || !it.name.toLowerCase().includes(needle)) return false;
+      }
+      return true;
+    });
     if (rows.length === 0) return null;
     const byCur = new Map<string, number>();
     for (const r of rows) byCur.set(r.cur, (byCur.get(r.cur) ?? 0) + Number(r.amt));
@@ -414,7 +444,7 @@ export function Trends(props: {
       .sort((a, b) => b.total - a.total);
     return { cur, grid, slots, totalAll, valued, lines, perSlot };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data, catIndex]);
+  }, [data, catIndex, cat, needle, itemById]);
 
   // ---- Things that have data but are not drawn because of the chosen way of measuring
   const notDrawn = useMemo(() => {
@@ -445,7 +475,7 @@ export function Trends(props: {
   };
 
   // line chart scales
-  const lineSeries = hand ? (split ? hand.split : [{ id: 'all', name: 'On hand', color: IN, values: hand.total }]) : [];
+  const lineSeries = hand ? (split ? hand.split : [{ id: 'all', name: 'On hand', color: ONE, values: hand.total }]) : [];
   const lineMax = niceMax(Math.max(0, ...lineSeries.flatMap((s) => s.values)));
   const ly = (v: number) => T + (H - T - B) * (1 - v / lineMax);
 
@@ -494,8 +524,8 @@ export function Trends(props: {
   const hide = (id: string) => saveHidden([...hidden, id]);
   const show = (id: string) => saveHidden(hidden.filter((h) => h !== id));
 
-  const frame = (id: string, sub: string | undefined, read: React.ReactNode, body: React.ReactNode) => (
-    <Frame title={NAMES[id]} sub={sub} read={read} editing={editing} onHide={() => hide(id)}>
+  const frame = (id: string, _sub: string | undefined, read: React.ReactNode, body: React.ReactNode) => (
+    <Frame title={NAMES[id]} badge={id === 'worth' || id === 'givers' ? 'Staff only' : undefined} read={read} editing={editing} onHide={() => hide(id)}>
       {loading ? <div className="tr-skel" aria-label="Loading" role="status" /> : body}
     </Frame>
   );
@@ -520,7 +550,7 @@ export function Trends(props: {
         const hs = hoverA !== null && hoverK !== null ? lineSeries[hoverK] : null;
         const tipX = hoverA !== null ? x(hoverA) : 0;
         const tipRight = tipX > W * 0.62;
-        return frame(id, `At the end of each ${bucket}`, noData || !hand ? '' : hoverA === null ? handLabel() : handRead(hoverA, hoverK), (
+        return frame(id, `At the end of each ${bucket}`, noData || !hand ? '' : hoverA === null ? handLabel() : handRead(hoverA, null), (
           noData || !hand || hand.total.every((v) => v === 0) ? (
             none('Nothing on hand yet for this selection.')
           ) : (
@@ -565,7 +595,7 @@ export function Trends(props: {
                   <text key={i} x={x(i)} y={H - 8} textAnchor={i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle'} className="tr-tick">{labelOf(keys[i], bucket)}</text>
                 ))}
                 {!split && n > 1 && (
-                  <path d={`M ${x(0)} ${ly(0)} ${lineSeries[0].values.map((v, i) => `L ${x(i)} ${ly(v)}`).join(' ')} L ${x(n - 1)} ${ly(0)} Z`} fill={IN} opacity={0.12} />
+                  <path d={`M ${x(0)} ${ly(0)} ${lineSeries[0].values.map((v, i) => `L ${x(i)} ${ly(v)}`).join(' ')} L ${x(n - 1)} ${ly(0)} Z`} fill={ONE} opacity={0.14} />
                 )}
                 {lineSeries.map((s, k) => (
                   <polyline
@@ -726,7 +756,7 @@ export function Trends(props: {
       case 'top':
         return frame(id, 'In this period', '', top.length === 0 ? none('Nothing given out in this period.') : rank(top.map((t) => ({ key: `${t.name}|${t.unit}`, name: t.name, value: t.qty, label: <><b>{fmtQty(t.qty)}</b><small>{t.unit}</small></> }))));
       case 'least':
-        return frame(id, 'Things in stock that were given out least in this period', '', least.length === 0 ? none('Nothing in stock to compare.') : rank(least.map((t) => ({ key: `${t.name}|${t.unit}`, name: t.name, value: t.onHand, color: 'alt', label: <><b>{fmtQty(t.onHand)}</b><small>on hand · {t.out === 0 ? 'none out' : `${fmtQty(t.out)} out`}</small></> }))));
+        return frame(id, 'Things in stock that were given out least in this period', '', least.length === 0 ? none('Nothing in stock to compare.') : rank(least.map((t) => ({ key: `${t.name}|${t.unit}`, name: t.name, value: t.onHand, color: 'alt', label: <><b>{fmtQty(t.onHand)}</b>{t.out > 0 && <small>{fmtQty(t.out)} out</small>}</> }))));
       case 'cats':
         return frame(id, 'What kinds of things go out, in this period', '', byCat.length === 0 ? none('Nothing given out in this period.') : rank(byCat.map((c) => ({ key: c.name, name: c.name, value: c.qty, label: <b>{lbs(c.qty)}</b> }))));
       case 'days':
@@ -737,14 +767,14 @@ export function Trends(props: {
                 {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d, i) => {
                   const mx = Math.max(0.1, ...days.inn, ...days.out);
                   return (
-                    <li key={d} title={`A typical ${d}: ${days.inn[i]} donations and ${days.out[i]} give-outs`} tabIndex={0}>
+                    <li key={d} title={`${d}: ${days.inn[i]} donations and ${days.out[i]} give-outs`} tabIndex={0}>
                       <span className="tr-day-num" aria-hidden="true">{Math.round((days.inn[i] + days.out[i]) * 10) / 10}</span>
                       <span className="tr-day-bars" aria-hidden="true">
                         <i style={{ height: `${(days.inn[i] / mx) * 100}%`, background: IN }} />
                         <i style={{ height: `${(days.out[i] / mx) * 100}%`, background: OUT }} />
                       </span>
                       <span className="tr-day-name">{d}</span>
-                      <span className="sr-only">A typical {d}: {days.inn[i]} donations and {days.out[i]} give-outs</span>
+                      <span className="sr-only">{d}: {days.inn[i]} donations and {days.out[i]} give-outs</span>
                     </li>
                   );
                 })}
@@ -759,7 +789,7 @@ export function Trends(props: {
           )
         ));
       case 'givers':
-        return frame(id, 'Most gifts in this period. Staff only', '', giverRows.length === 0 ? none('No donors were noted in this period.') : rank(giverRows.map((g, i) => ({ key: `${g.name}${i}`, name: g.name, value: g.n, label: <><b>{g.n}</b><small>{g.n === 1 ? 'gift' : 'gifts'}</small></> }))));
+        return frame(id, 'Most gifts in this period. Staff only', '', giverRows.length === 0 ? none('No donors were noted in this period.') : rank(giverRows.map((g, i) => ({ key: `${g.name}${i}`, name: g.name, value: g.n, label: <b>{g.n}</b> }))));
       default:
         return null;
     }
@@ -782,7 +812,7 @@ export function Trends(props: {
     el.style.transform = `translate(${pt.current.x - gr.left - d.ox - el.offsetLeft}px, ${pt.current.y - gr.top - d.oy - el.offsetTop}px)`;
   };
 
-  const layoutKey = `${shownIds.join()}|${wide.join()}|${JSON.stringify(spans)}|${dragId}|${editing}|${loading}`;
+  const layoutKey = `${shownIds.join()}|${JSON.stringify(sizes)}|${JSON.stringify(spans)}|${dragId}|${editing}|${loading}`;
   useLayoutEffect(() => {
     // Slide every other card from where it was to where it now is, so changes of order and size are easy to follow
     const next = new Map<string, { x: number; y: number }>();
@@ -828,7 +858,7 @@ export function Trends(props: {
       if (el.firstElementChild) ro.observe(el.firstElementChild);
     });
     return () => ro.disconnect();
-  }, [shownIds.join(), wide.join()]);
+  }, [shownIds.join()]);
 
   const move = (id: string, dir: -1 | 1) => {
     const cur = orderedIds();
@@ -838,11 +868,21 @@ export function Trends(props: {
     [cur[i], cur[j]] = [cur[j], cur[i]];
     saveOrder(cur);
   };
-  const toggleWide = (id: string, on?: boolean) => {
-    const isWide = wide.includes(id);
-    const want = on ?? !isWide;
-    if (want === isWide) return;
-    saveWide(want ? [...wide, id] : wide.filter((w) => w !== id));
+  // Sizes step through a third, a half, two thirds and the full width
+  const sizesNow = useRef(sizes);
+  sizesNow.current = sizes;
+  const setSize = (id: string, span: number) => {
+    if ((sizesNow.current[id] ?? DEFAULT_SIZE) === span) return;
+    const next = { ...sizesNow.current };
+    if (span === DEFAULT_SIZE) delete next[id];
+    else next[id] = span;
+    sizesNow.current = next;
+    saveSizes(next);
+  };
+  const stepSize = (id: string, dir: -1 | 1) => {
+    const i = SIZES.indexOf(sizesNow.current[id] ?? DEFAULT_SIZE);
+    const j = Math.min(SIZES.length - 1, Math.max(0, i + dir));
+    setSize(id, SIZES[j]);
   };
 
   const onCellDown = (e: React.PointerEvent<HTMLDivElement>, id: string) => {
@@ -902,15 +942,19 @@ export function Trends(props: {
   const onResizeDown = (e: React.PointerEvent<HTMLElement>, id: string) => {
     e.stopPropagation();
     e.preventDefault();
-    const startX = e.clientX;
-    const was = wide.includes(id);
     const target = e.currentTarget;
     target.setPointerCapture(e.pointerId);
+    // The card's right edge follows the pointer, snapping to the nearest of the four widths
     const mv = (ev: PointerEvent) => {
-      const dx = ev.clientX - startX;
-      if (dx > 50) toggleWideNow(id, true);
-      else if (dx < -50) toggleWideNow(id, false);
-      else toggleWideNow(id, was);
+      const grid = gridRef.current;
+      const cell = cells.current.get(id);
+      if (!grid || !cell) return;
+      const gw = grid.getBoundingClientRect().width;
+      const colW = (gw - 5 * GAP) / 6;
+      const want = (ev.clientX - cell.getBoundingClientRect().left + GAP) / (colW + GAP);
+      let best = SIZES[0];
+      for (const s of SIZES) if (Math.abs(s - want) < Math.abs(best - want)) best = s;
+      setSize(id, best);
     };
     const up = () => {
       target.removeEventListener('pointermove', mv);
@@ -919,19 +963,10 @@ export function Trends(props: {
     target.addEventListener('pointermove', mv);
     target.addEventListener('pointerup', up);
   };
-  // the resize grip changes sizes while the pointer is still down, so it works from the latest list each time
-  const wideNow = useRef(wide);
-  wideNow.current = wide;
-  const toggleWideNow = (id: string, on: boolean) => {
-    const isWide = wideNow.current.includes(id);
-    if (on === isWide) return;
-    const next = on ? [...wideNow.current, id] : wideNow.current.filter((w) => w !== id);
-    wideNow.current = next;
-    saveWide(next);
-  };
 
   const shownSet = shownIds.length > 0;
-  const rearranged = order.length > 0 || wide.length > 0;
+  const resized = Object.keys(sizes).length > 0;
+  const rearranged = order.length > 0 || resized;
 
   return (
     <section className="card" aria-labelledby="h-trends">
@@ -973,11 +1008,11 @@ export function Trends(props: {
 
       {editing && (
         <div className="tr-tray" role="group" aria-label="Arranging the pictures">
-          <span className="tr-sub">Drag a card to move it; the others make room. Drag its corner to make it wider or narrower.</span>
+          <span className="tr-sub">Drag a card to move it; the others make room. Drag its corner to choose its width.</span>
           {rearranged && (
             <>
-              {wide.length > 0 && (
-                <button className="chip" onClick={() => saveWide([])}>
+              {resized && (
+                <button className="chip" onClick={() => saveSizes({})}>
                   Reset sizes
                 </button>
               )}
@@ -1009,8 +1044,8 @@ export function Trends(props: {
                 if (el) cells.current.set(id, el);
                 else cells.current.delete(id);
               }}
-              className={`tr-cell${wide.includes(id) ? ' wide' : ''}${dragId === id ? ' lifting' : ''}`}
-              style={{ gridRowEnd: `span ${spans[id] ?? 36}` }}
+              className={`tr-cell${dragId === id ? ' lifting' : ''}`}
+              style={{ gridRowEnd: `span ${spans[id] ?? 36}`, gridColumn: `span ${sizeOf(id)}` }}
               tabIndex={editing ? 0 : undefined}
               aria-label={editing ? `${NAMES[id]}. Press an arrow key to move it, plus or minus to change its width.` : undefined}
               onPointerDown={(e) => onCellDown(e, id)}
@@ -1027,10 +1062,10 @@ export function Trends(props: {
                   move(id, 1);
                 } else if (e.key === '+' || e.key === '=') {
                   e.preventDefault();
-                  toggleWide(id, true);
+                  stepSize(id, 1);
                 } else if (e.key === '-') {
                   e.preventDefault();
-                  toggleWide(id, false);
+                  stepSize(id, -1);
                 }
               }}
             >
@@ -1038,9 +1073,9 @@ export function Trends(props: {
               {editing && (
                 <span
                   className="tr-resize"
-                  title="Drag sideways to change the width. Double-click to switch."
+                  title="Drag sideways to change the width. Double-click for the next size."
                   onPointerDown={(e) => onResizeDown(e, id)}
-                  onDoubleClick={() => toggleWide(id)}
+                  onDoubleClick={() => setSize(id, SIZES[(SIZES.indexOf(sizeOf(id)) + 1) % SIZES.length])}
                 />
               )}
             </div>

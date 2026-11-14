@@ -149,7 +149,7 @@ table.plain td div + div { margin-top: 4px; }
 /* Trend pictures on History */
 .tr-controls { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin: 8px 0 4px; }
 .tr-controls select { max-width: 240px; }
-.tr-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 8px; grid-auto-flow: dense; column-gap: 14px; margin-top: 10px; position: relative; }
+.tr-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); grid-auto-rows: 8px; grid-auto-flow: dense; column-gap: 14px; margin-top: 10px; position: relative; }
 
 .tr-card { border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px 8px; background: var(--card); min-width: 0;  margin: 0; }
 .tr-card h3 { margin: 0; font-size: 16px; }
@@ -193,7 +193,7 @@ table.plain td div + div { margin-top: 4px; }
 /* So it is clear which pictures answer to the mouse */
 .tr-card { transition: box-shadow 0.15s, border-color 0.15s; }
 .tr-card:hover { border-color: var(--sage); box-shadow: 0 1px 6px rgba(31, 59, 45, 0.08); }
-.tr-live { cursor: crosshair; }
+
 .tr-rank li { border-radius: 8px; padding: 3px 6px; margin: 0 -6px; transition: background 0.12s; }
 .tr-rank li:hover { background: var(--sagel); }
 .tr-days li { border-radius: 8px; transition: background 0.12s; padding: 2px 0; }
@@ -216,7 +216,7 @@ table.plain td div + div { margin-top: 4px; }
 
 /* Pictures sit on an 8px grid so they pack without gaps; they can be dragged, widened and narrowed while editing */
 .tr-cell { min-width: 0; position: relative; }
-.tr-cell.wide { grid-column: 1 / -1; }
+
 .tr-grid.arranging .tr-cell { cursor: grab; touch-action: none; user-select: none; }
 .tr-grid.arranging .tr-cell:focus-visible { outline: 3px solid var(--seed); outline-offset: 2px; border-radius: 14px; }
 .tr-cell.lifting { z-index: 5; cursor: grabbing !important; }
@@ -226,7 +226,7 @@ table.plain td div + div { margin-top: 4px; }
 .tr-resize:hover { opacity: 1; }
 @media (max-width: 760px) {
   .tr-grid { grid-template-columns: minmax(0, 1fr); }
-  .tr-cell.wide { grid-column: auto; }
+  .tr-cell { grid-column: auto !important; }
   .tr-resize { display: none; }
 }
 
@@ -245,3 +245,4 @@ table.plain td div + div { margin-top: 4px; }
 .tr-parts li:hover { background: var(--sagel); }
 .tr-parts i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
 .tr-parts small { color: var(--mute); text-align: right; }
+.tr-badge { margin-left: 8px; font: 600 11px/1 inherit; font-family: inherit; color: var(--mute); border: 1px solid var(--line); border-radius: 99px; padding: 2px 8px; vertical-align: middle; }

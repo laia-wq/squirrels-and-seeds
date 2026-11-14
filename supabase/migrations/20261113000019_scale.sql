@@ -206,26 +206,35 @@ begin
   ) x;
 
   -- Donors with the most gifts in the period (names are looked up by the app, for staff only)
-  select coalesce(jsonb_agg(jsonb_build_object('party_id', party_id, 'n', n)), '[]'::jsonb)
+  -- Gifts per donor: overall (cat is null) and per category, so the picture can follow the category chosen
+  select coalesce(jsonb_agg(jsonb_build_object('party_id', party_id, 'cat', cat, 'n', n)), '[]'::jsonb)
   into givers
   from (
-    select t.party_id, count(*) as n
+    select g.party_id, null::uuid as cat, count(*) as n
+    from public.transactions g
+    where g.organization_id = org and g.kind = 'receive' and g.reverses_id is null and g.party_id is not null
+      and (since is null or g.created_at >= since)
+      and not exists (select 1 from public.transactions r where r.reverses_id = g.id)
+    group by 1
+    union all
+    select t.party_id, coalesce(l.category_id, i.category_id) as cat, count(distinct t.id) as n
     from public.transactions t
+    join public.transaction_lines l on l.transaction_id = t.id
+    left join public.items i on i.id = l.item_id
     where t.organization_id = org and t.kind = 'receive' and t.reverses_id is null and t.party_id is not null
       and (since is null or t.created_at >= since)
       and not exists (select 1 from public.transactions r where r.reverses_id = t.id)
-    group by 1
-    order by n desc
-    limit 8
+    group by 1, 2
   ) x;
 
   -- Estimated worth of donations, month by month and category. Staff and admins only, like everywhere else.
   if app.has_role(org, array['admin', 'staff']) then
-    select coalesce(jsonb_agg(jsonb_build_object('d', d, 'cat', cat, 'cur', cur, 'amt', amt, 'n', n, 'valued', v)), '[]'::jsonb)
+    select coalesce(jsonb_agg(jsonb_build_object('d', d, 'cat', cat, 'item_id', item_id, 'cur', cur, 'amt', amt, 'n', n, 'valued', v)), '[]'::jsonb)
     into worth
     from (
       select to_char(date_trunc('month', t.created_at at time zone tz), 'YYYY-MM-DD') as d,
              coalesce(l.category_id, i.category_id) as cat,
+             l.item_id,
              coalesce(l.value_currency, 'CAD') as cur,
              coalesce(sum(l.value_amount), 0) as amt,
              count(*) as n,
@@ -238,7 +247,7 @@ begin
         and (l.to_location_id is null or l.to_location_id = any (vis))
         and (since is null or t.created_at >= since)
         and not exists (select 1 from public.transactions r where r.reverses_id = t.id)
-      group by 1, 2, 3
+      group by 1, 2, 3, 4
     ) x;
   end if;
 
