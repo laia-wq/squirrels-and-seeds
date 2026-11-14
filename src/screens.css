@@ -245,4 +245,4 @@ table.plain td div + div { margin-top: 4px; }
 .tr-parts li:hover { background: var(--sagel); }
 .tr-parts i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
 .tr-parts small { color: var(--mute); text-align: right; }
-.tr-badge { margin-left: 8px; font: 600 11px/1 inherit; font-family: inherit; color: var(--mute); border: 1px solid var(--line); border-radius: 99px; padding: 2px 8px; vertical-align: middle; }
+.tr-badge { margin-left: 8px; font-family: 'Figtree', system-ui, sans-serif; font-size: 11px; font-weight: 600; line-height: 1; color: var(--mute); border: 1px solid var(--line); border-radius: 99px; padding: 2px 8px; vertical-align: middle; }
