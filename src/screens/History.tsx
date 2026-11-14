@@ -5,6 +5,7 @@ import { fmtQty, isWeightUnit, useStock } from '../lib/stock';
 import { rangeLabels, rangeStart, type RangeKey } from '../lib/range';
 import type { Txn } from '../lib/types';
 import { Pill, useToast } from '../components/ui';
+import { Trends } from '../components/Trends';
 
 type KindFilter = 'all' | 'receive' | 'give' | 'count' | 'move';
 
@@ -207,11 +208,16 @@ export function History() {
   }, [needle, rows, everyItem, undone]);
 
   function describe(t: Row): string {
-    const parts = t.transaction_lines.map((l) => {
+    // A count that sets something to zero is not worth a line when other items were counted too
+    const shownLines =
+      t.kind === 'count' && t.transaction_lines.some((l) => (l.quantity ?? 0) > 0)
+        ? t.transaction_lines.filter((l) => (l.quantity ?? 0) > 0)
+        : t.transaction_lines;
+    const parts = shownLines.map((l) => {
       const name = everyItem.find((i) => i.id === l.item_id)?.name ?? l.description ?? 'Items';
       return l.quantity === null ? name : `${fmtQty(l.quantity)} ${l.unit ?? ''} ${name}`.replace('  ', ' ').trim();
     });
-    return parts.slice(0, 3).join(', ') + (parts.length > 3 ? `, +${parts.length - 3} more` : '');
+    return parts.slice(0, 3).join(', ') + (parts.length > 3 ? `, +${parts.length - 3} more` : '') || kindWords[t.kind];
   }
 
   const periodText = range === 'custom' ? `${from || 'the start'} to ${to || 'today'}` : rangeLabels[range].toLowerCase();
@@ -372,6 +378,18 @@ export function History() {
           )}
         </section>
 
+        {rows !== null && (
+          <Trends
+            orgId={org.organizationId}
+            rows={rows}
+            undone={undone}
+            items={everyItem.map((i) => ({ id: i.id, name: i.name, category_id: i.category_id, unit: i.unit }))}
+            categories={data.categories.map((c) => ({ id: c.id, name: c.name }))}
+            needle={needle}
+            start={range === 'custom' ? (from ? new Date(from + 'T00:00:00') : null) : rangeStart(range)}
+          />
+        )}
+
         <section className="card" aria-labelledby="h-act">
           <h2 id="h-act">What happened</h2>
           <div className="chips" role="group" aria-label="Type of activity" style={{ margin: '8px 0' }}>
@@ -398,11 +416,11 @@ export function History() {
             {activity.slice(0, shown).map((t) => (
               <li key={t.id} className="row" style={{ alignItems: 'flex-start' }}>
                 <div className="grow">
+                  {/* The words on the right say what kind of thing it was; the line here says what it was about */}
                   <b>
-                    {isImport(t) ? 'Opening stock from a spreadsheet' : t.kind === 'count' ? 'Stock check' : kindWords[t.kind]}
+                    {describe(t)}
                     {undone.has(t.id) ? ' (undone)' : ''}
                   </b>
-                  <small>{describe(t)}</small>
                   <small>
                     {when(t.created_at)}
                     {t.helper_name ? ` · by ${t.helper_name}` : ''}

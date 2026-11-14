@@ -145,3 +145,15 @@ table.plain td div + div { margin-top: 4px; }
   .g2, .co { grid-template-columns: 1fr; }
   .sticky { position: static; }
 }
+
+/* Trend pictures on History */
+.tr-svg { width: 100%; height: auto; display: block; margin-top: 6px; }
+.tr-grid { stroke: var(--line, #d9d5c6); stroke-width: 1; }
+.tr-tick { fill: var(--mute); font-size: 11px; }
+.tr-cross { stroke: var(--mute); stroke-width: 1; stroke-dasharray: 3 3; }
+.tr-dot { stroke: var(--card, #faf6ee); stroke-width: 2; }
+.tr-read { min-height: 1.4em; margin: 4px 0 0; font-weight: 600; font-size: 14px; }
+.tr-legend { display: flex; gap: 16px; font-size: 13px; color: var(--mute); margin: 2px 0 4px; }
+.tr-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; }
+.tr-svg g[tabindex]:focus { outline: none; }
+.tr-svg g[tabindex]:focus-visible rect:first-child { stroke: var(--forest); stroke-width: 2; }
