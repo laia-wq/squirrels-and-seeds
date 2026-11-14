@@ -33,6 +33,11 @@ npm run build && npm start
 npm test
 ```
 
+### Windows
+
+If PowerShell says "running scripts is disabled on this system", use `npm.cmd` in place of
+`npm` (for example `npm.cmd install`), or run the commands from Command Prompt.
+
 ### Turning on Claude
 
 Without credentials NorBu runs an **offline tutor** that only knows the two seeded ECON 101
@@ -41,6 +46,8 @@ lectures (the header shows an "Offline tutor" badge). To use Claude for any lect
 ```bash
 ANTHROPIC_API_KEY=sk-ant-... npm run dev
 ```
+
+In PowerShell, set it first with `$env:ANTHROPIC_API_KEY = "sk-ant-..."`, then `npm.cmd run dev`.
 
 The key stays on the server. `NORBU_MODEL` overrides the model (default `claude-opus-5-5`).
 The Claude path has not been exercised in this repository yet because no key was available

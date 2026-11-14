@@ -4,10 +4,10 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "dev": "node server/index.mjs & vite",
+    "dev": "node scripts/dev.mjs",
     "server": "node server/index.mjs",
     "build": "tsc --noEmit && vite build",
-    "start": "NODE_ENV=production node server/index.mjs",
+    "start": "node server/index.mjs",
     "test": "node --test server/*.test.mjs"
   },
   "engines": {
