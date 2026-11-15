@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
+import { demoRequest } from '../lib/demo';
 import { ago, fmtQty, hasManyPlaces, useStock } from '../lib/stock';
 import type { Txn } from '../lib/types';
 import { en } from '../i18n/en';
@@ -67,7 +68,7 @@ export function Home() {
             <Logo size={34} />
             <span>{org.organizationName}</span>
           </div>
-          <h1>{en.home.greeting(org.displayName ?? '')}</h1>
+          <h1>{org.readOnly ? en.home.demoGreeting(demoRequest()?.label ?? '') : en.home.greeting(org.displayName ?? '')}</h1>
         </div>
       </div>
 

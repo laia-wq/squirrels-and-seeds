@@ -133,12 +133,21 @@ export function Shell({ org, onReload }: { org: OrgContext; onReload: () => Prom
             <FeedbackButton org={org} page={view} className="pouch-link">Send feedback</FeedbackButton>
             <br />
             <button onClick={toggleTheme}>{en.theme}</button>
-            <br />
-            <button onClick={() => supabase.auth.signOut()}>{en.signOut}</button>
+            {!org.readOnly && (
+              <>
+                <br />
+                <button onClick={() => supabase.auth.signOut()}>{en.signOut}</button>
+              </>
+            )}
           </div>
         </aside>
         <main id="main" tabIndex={-1}>
           {org.role === 'station' && <HelperBar />}
+          {org.readOnly && (
+            <p className="demo-bar" role="note">
+              {en.home.demoBar}
+            </p>
+          )}
           <StockProvider org={org} params={params} go={go} reloadOrg={onReload}>
             <Screen view={view} />
           </StockProvider>
@@ -183,9 +192,11 @@ export function Shell({ org, onReload }: { org: OrgContext; onReload: () => Prom
           <button className="row click" onClick={toggleTheme}>
             <span className="grow">{en.theme}</span>
           </button>
-          <button className="row click" onClick={() => supabase.auth.signOut()}>
-            <span className="grow">{en.signOut}</span>
-          </button>
+          {!org.readOnly && (
+            <button className="row click" onClick={() => supabase.auth.signOut()}>
+              <span className="grow">{en.signOut}</span>
+            </button>
+          )}
         </div>
       )}
     </ToastProvider>

@@ -1,4 +1,5 @@
 import { supabase } from './supabase';
+import { demoOrgId } from './demo';
 
 export type Role = 'admin' | 'staff' | 'volunteer' | 'station';
 export type Capability = 'stock' | 'giveout' | 'needs' | 'drives' | 'supporters' | 'value' | 'kits' | 'maps';
@@ -21,6 +22,8 @@ export interface OrgContext {
   // What the organization means by each level, in its own words (optional).
   levelHints: Record<string, string>;
   receiveFields: ReceiveFields;
+  // A read-only guest of the public example organization (see lib/demo.ts)
+  readOnly: boolean;
 }
 
 // Suggested wording for the levels. Organizations can rewrite it in Settings.
@@ -37,14 +40,15 @@ export async function loadOrg(): Promise<OrgContext | null> {
   const userId = sessionData.session?.user.id;
   if (!userId) return null;
   // Members can read the whole team list, so ask for this person's own row explicitly.
-  const { data: member, error } = await supabase
+  // A demo visitor goes straight to the example organization they just joined; everyone else to their oldest one.
+  const demoOrg = demoOrgId();
+  let query = supabase
     .from('memberships')
-    .select('organization_id, role, display_name, organizations(name)')
+    .select('organization_id, role, display_name, read_only, organizations(name)')
     .eq('user_id', userId)
-    .is('revoked_at', null)
-    .order('created_at', { ascending: true })
-    .limit(1)
-    .maybeSingle();
+    .is('revoked_at', null);
+  if (demoOrg) query = query.eq('organization_id', demoOrg);
+  const { data: member, error } = await query.order('created_at', { ascending: true }).limit(1).maybeSingle();
   if (error) throw error;
   if (!member) return null;
 
@@ -66,6 +70,7 @@ export async function loadOrg(): Promise<OrgContext | null> {
     recipientNoun: settings.recipient_noun,
     levelHints: { ...defaultLevelHints, ...((settings.level_hints ?? {}) as Record<string, string>) },
     receiveFields: { ...defaultReceiveFields, ...((settings.receive_fields ?? {}) as Partial<ReceiveFields>) },
+    readOnly: Boolean(member.read_only),
   };
 }
 

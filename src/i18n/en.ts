@@ -31,6 +31,12 @@ export const en = {
       const part = hour < 5 ? 'Good evening' : hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
       return name ? `${part}, ${name}` : part;
     },
+    // For the public demo: addressed to whoever the link was made for.
+    demoGreeting: (name: string, hour: number = new Date().getHours()) => {
+      const part = hour < 5 ? 'Good evening' : hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+      return `${part}${name ? ` ${name}` : ''}, I hope you like my tool!`;
+    },
+    demoBar: 'Live demo with made-up example data. Look around freely: nothing you do here is saved.',
     lead: 'Today at a glance',
     comingSoon: 'This screen arrives in the next phase.',
   },

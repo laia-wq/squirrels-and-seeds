@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from './lib/supabase';
 import { loadOrg, type OrgContext } from './lib/org';
+import { demoRequest, enterDemo } from './lib/demo';
 import { Login } from './components/Login';
 import { Onboarding } from './components/Onboarding';
 import { Shell } from './components/Shell';
@@ -16,23 +17,54 @@ export function App() {
   const [orgState, setOrgState] = useState<OrgState>({ status: 'loading' });
   const [stationSetup, setStationSetup] = useState(Boolean(stationCodeFromUrl()));
 
+  // The public demo (?demo=…) opens without signing in. It is skipped for anyone already signed in to a real account.
+  const wantsDemo = useRef(demoRequest() !== null);
+  const demoPending = useRef(wantsDemo.current);
+  const [demoBusy, setDemoBusy] = useState(wantsDemo.current);
+  const [demoError, setDemoError] = useState('');
+
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => setSession(data.session));
     const { data } = supabase.auth.onAuthStateChange((_event, next) => setSession(next));
     return () => data.subscription.unsubscribe();
   }, []);
 
+  // Only the newest load may update the screen, so a slow earlier one cannot undo a later one.
+  const loadId = useRef(0);
   const refresh = useCallback(async () => {
+    const mine = ++loadId.current;
     setOrgState({ status: 'loading' });
     try {
       // Anyone invited by email is added to their organization the moment they sign in.
       await supabase.rpc('accept_invitations');
       const org = await loadOrg();
-      setOrgState(org ? { status: 'ready', org } : { status: 'none' });
+      if (mine === loadId.current) setOrgState(org ? { status: 'ready', org } : { status: 'none' });
     } catch (err) {
-      setOrgState({ status: 'error', message: err instanceof Error ? err.message : 'Could not load your organization.' });
+      if (mine === loadId.current) {
+        setOrgState({ status: 'error', message: err instanceof Error ? err.message : 'Could not load your organization.' });
+      }
     }
   }, []);
+
+  const demoStarted = useRef(false);
+  useEffect(() => {
+    if (!wantsDemo.current || session === undefined || demoStarted.current) return;
+    demoStarted.current = true;
+    if (session && !session.user.is_anonymous) {
+      // A real account asked for the demo link: carry on as that account.
+      demoPending.current = false;
+      setDemoBusy(false);
+      void refresh();
+      return;
+    }
+    enterDemo()
+      .then(() => {
+        demoPending.current = false;
+        return refresh();
+      })
+      .catch(() => setDemoError('The demo could not be opened right now. Please try again in a moment.'))
+      .finally(() => setDemoBusy(false));
+  }, [session, refresh]);
 
   // After settings change, pick up the new wording and menu without a loading flash.
   const reloadQuietly = useCallback(async () => {
@@ -46,10 +78,18 @@ export function App() {
 
   const userId = session?.user.id;
   useEffect(() => {
-    if (userId) void refresh();
+    if (userId && !demoPending.current) void refresh();
   }, [userId, refresh]);
 
-  if (session === undefined) return <main className="center"><p role="status">Loading…</p></main>;
+  if (session === undefined || demoBusy) return <main className="center"><p role="status">Loading…</p></main>;
+
+  if (demoError) {
+    return (
+      <main className="center">
+        <p className="notice error" role="alert">{demoError}</p>
+      </main>
+    );
+  }
 
   if (!session) {
     return stationSetup ? (
