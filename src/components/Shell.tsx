@@ -68,6 +68,11 @@ export function Shell({ org, onReload }: { org: OrgContext; onReload: () => Prom
   const [params, setParams] = useState<NavParams>({});
   const [more, setMore] = useState(false);
 
+  // Ends the demo guest session and returns to the public home page.
+  const leaveDemo = () => {
+    void supabase.auth.signOut().finally(() => window.location.assign('/'));
+  };
+
   const go = useCallback((v: ViewKey, p: NavParams = {}) => {
     setView(v);
     setParams(p);
@@ -133,11 +138,11 @@ export function Shell({ org, onReload }: { org: OrgContext; onReload: () => Prom
             <FeedbackButton org={org} page={view} className="pouch-link">Send feedback</FeedbackButton>
             <br />
             <button onClick={toggleTheme}>{en.theme}</button>
-            {!org.readOnly && (
-              <>
-                <br />
-                <button onClick={() => supabase.auth.signOut()}>{en.signOut}</button>
-              </>
+            <br />
+            {org.readOnly ? (
+              <button onClick={leaveDemo}>← Back to the website</button>
+            ) : (
+              <button onClick={() => supabase.auth.signOut()}>{en.signOut}</button>
             )}
           </div>
         </aside>
@@ -145,7 +150,10 @@ export function Shell({ org, onReload }: { org: OrgContext; onReload: () => Prom
           {org.role === 'station' && <HelperBar />}
           {org.readOnly && (
             <p className="demo-bar" role="note">
-              {en.home.demoBar}
+              <span>{en.home.demoBar}</span>
+              <button type="button" className="linkbtn" onClick={leaveDemo}>
+                ← Back to the website
+              </button>
             </p>
           )}
           <StockProvider org={org} params={params} go={go} reloadOrg={onReload}>

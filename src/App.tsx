@@ -102,6 +102,17 @@ export function App() {
     if (userId && !demoPending.current) void refresh();
   }, [userId, refresh]);
 
+  // A demo guest who comes back to the plain home address (for example with the Back button) is
+  // signed out, so they see the public home page instead of being stuck in the demo.
+  const leftDemo = useRef(false);
+  useEffect(() => {
+    if (leftDemo.current || wantsDemo.current || stationCodeFromUrl()) return;
+    if (session?.user.is_anonymous && orgState.status === 'ready' && orgState.org.readOnly) {
+      leftDemo.current = true;
+      void supabase.auth.signOut();
+    }
+  }, [session, orgState]);
+
   if (session === undefined || demoBusy) return <main className="center"><p role="status">Loading…</p></main>;
 
   if (demoError) {
