@@ -7,6 +7,8 @@
 export type Spotlight = {
   name: string;
   where: string;
+  /** Their logo (a file in public/logos), shown in the moving strip. Square-ish logos fit best. */
+  logo: string;
   /** One sentence about what they do, for the moving strip */
   does: string;
   /** A few numbers, each with a short label */
@@ -22,6 +24,7 @@ export const spotlight: Spotlight[] = [
   {
     name: 'Mamas for Mamas',
     where: 'Kitchener-Waterloo',
+    logo: '/logos/mamas-for-mamas.png',
     does: 'Gives parents and caregivers in crisis free diapers, formula, baby gear and clothing.',
     stats: [
       { n: '125,000+', label: 'families helped across Canada' },
@@ -35,6 +38,7 @@ export const spotlight: Spotlight[] = [
   {
     name: 'Kinbridge',
     where: 'Cambridge',
+    logo: '/logos/kinbridge.webp',
     does: 'Runs programs for kids, youth and newcomers, plus food cupboards and a community dining table.',
     stats: [
       { n: '3', label: 'sites' },

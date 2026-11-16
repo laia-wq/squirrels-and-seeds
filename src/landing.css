@@ -103,7 +103,12 @@
 .marquee-track > span { display: flex; }
 /* Each nonprofit is a little stack: name, what they do, and a few numbers. The strip gets taller, not wider. */
 .mq { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; width: 400px; flex: none; padding-right: 72px; box-sizing: content-box; }
-.mq-head { display: flex; align-items: baseline; gap: 12px; white-space: nowrap; }
+.mq-top { display: flex; align-items: center; gap: 14px; }
+/* The logo sits on a cream tile so that any logo (dark or light) shows up on the dark green band. */
+.mq-logo { flex: none; display: grid; place-items: center; width: 54px; height: 54px; border-radius: 14px; background: #f4f1e4; box-shadow: 0 1px 0 rgba(255, 255, 255, 0.12) inset; }
+.mq-logo img { display: block; width: 40px; height: 40px; object-fit: contain; }
+.mq-head { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; }
+.mq-head b { white-space: nowrap; }
 .mq b { font: 700 clamp(24px, 3vw, 32px) Fraunces, Georgia, serif; }
 .mq em { font: 600 14px Figtree, system-ui, sans-serif; font-style: normal; color: var(--gold); }
 .mq-does { font-size: 15px; line-height: 1.4; color: #c9d6be; }
@@ -264,6 +269,19 @@
 .mk-bars i.out { background: #2f6fb5; }
 .mk-chart.on .mk-bars i { height: calc(var(--h) * 1%); }
 .mk-week > span { font-size: 10.5px; color: var(--mute); white-space: nowrap; }
+/* The estimated-worth picture: three small numbers, then a column per month split by category */
+.mk-trio { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 10px; }
+.mk-trio div { padding: 8px 10px; border-radius: 12px; background: var(--bg); border: 1px solid var(--line); }
+.mk-trio b { display: block; font: 700 24px / 1 Fraunces, Georgia, serif; font-variant-numeric: tabular-nums; }
+.mk-trio span { display: block; margin-top: 4px; font-size: 11px; font-weight: 600; line-height: 1.25; color: var(--mute); }
+.mk-wchart { display: flex; align-items: stretch; gap: 10px; height: 112px; }
+.mk-wcol { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; }
+.mk-wstack { flex: 1; width: 100%; display: flex; align-items: flex-end; }
+.mk-wbar { width: 100%; height: 0; display: flex; flex-direction: column-reverse; border-radius: 5px 5px 0 0; overflow: hidden; transition: height 0.9s var(--ease); transition-delay: calc(var(--i, 0) * 90ms); }
+.mk-wbar i { display: block; flex-basis: 0; min-height: 0; }
+.mk-wbar i + i { border-bottom: 1.5px solid var(--card); }
+.mk-wchart.on .mk-wbar { height: calc(var(--t) * 1%); }
+.mk-wcol > span { font-size: 10.5px; color: var(--mute); white-space: nowrap; }
 .mk-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 6px 0 8px; font-size: 12.5px; font-weight: 700; color: var(--mute); }
 .mk-legend span::before { content: ''; display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 3px; background: var(--c, currentColor); }
 .mk-legend .in::before { background: #2e8b57; }
@@ -329,7 +347,7 @@
 .letter h2 { margin: 0 0 clamp(18px, 3vw, 28px); font: 700 clamp(34px, 5vw, 58px) / 1.05 Fraunces, Georgia, serif; letter-spacing: -0.02em; }
 .letter p { margin: 0 0 1.1em; font: 400 clamp(18px, 1.8vw, 20px) / 1.62 Fraunces, Georgia, serif; color: var(--ink); }
 .letter p:last-child { margin-bottom: 0; }
-.letter .letter-end { margin-top: clamp(20px, 3vw, 30px); padding-top: clamp(18px, 2.4vw, 26px); border-top: 1px solid var(--line); font-style: italic; color: var(--mute); }
+.letter .letter-end { margin-top: clamp(20px, 3vw, 30px); padding-top: clamp(18px, 2.4vw, 26px); border-top: 1px solid var(--line); text-align: center; font-style: italic; color: var(--mute); text-wrap: balance; }
 /* ---------- the message below the orange screen: a form, and other ways to reach me ---------- */
 .reach { position: relative; z-index: 2; background: var(--pine); color: var(--cream); padding: clamp(48px, 6vw, 80px) 0; }
 .reach-grid { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); gap: clamp(28px, 5vw, 72px); align-items: start; }
@@ -338,6 +356,8 @@
 .reach-rows { list-style: none; margin: 0; padding: 0; border-bottom: 1px solid rgba(255, 255, 255, 0.16); }
 .reach-row { width: 100%; box-sizing: border-box; display: grid; grid-template-columns: 9.5em minmax(0, 1fr); align-items: baseline; gap: 4px 14px; padding: 15px 6px; border-top: 1px solid rgba(255, 255, 255, 0.16); color: #f4f1e4; text-decoration: none; transition: background 0.2s; }
 .reach-row:hover { background: rgba(255, 255, 255, 0.07); }
+/* The email and phone lines are buttons that copy; this makes them look exactly like the links */
+button.reach-row { appearance: none; background: none; border: 0; border-top: 1px solid rgba(255, 255, 255, 0.16); font: inherit; text-align: left; cursor: pointer; }
 .reach-row span { font: 700 12px Figtree, system-ui, sans-serif; letter-spacing: 0.08em; text-transform: uppercase; color: #a5b89b; }
 .reach-row b { font: 700 17px Figtree, system-ui, sans-serif; overflow-wrap: anywhere; }
 .reach-row.more b { font: 700 21px Fraunces, Georgia, serif; color: var(--gold); }
@@ -363,6 +383,7 @@
 .about3-in { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: clamp(28px, 6vw, 80px); align-items: center; }
 .about3-text p { margin: 0 0 18px; font-size: clamp(17px, 1.8vw, 21px); max-width: 46ch; }
 .about3-text p:last-child { margin-bottom: 0; }
+.about3-text .about3-hello { margin-bottom: 4px; font-weight: 700; }
 .mark { background: linear-gradient(transparent 62%, rgba(201, 138, 43, 0.5) 62%); }
 .about3 .mark { white-space: nowrap; }
 .about3-text .about3-sign { margin-top: 22px; font: 700 22px Fraunces, Georgia, serif; white-space: nowrap; }
@@ -411,6 +432,7 @@
   .marquee-track { width: auto; flex-wrap: wrap; }
   .marquee-track > span:last-child { display: none; }
   .mk-chart .mk-bars i { height: calc(var(--h) * 1%); }
+  .mk-wbar { height: calc(var(--t) * 1%); }
   .mk-line .stroke { stroke-dashoffset: 0; }
   .mk-line .area { opacity: 0.14; }
   .mk-rank .r-bar i { width: calc(var(--w) * 1%); }

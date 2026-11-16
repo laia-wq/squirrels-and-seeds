@@ -103,7 +103,7 @@ function MockReceive({ active }: { active: boolean }) {
             </div>
           </div>,
           <div key="b">
-            <Field label="What is in it?">Winter clothes</Field>
+            <Field label="What's in it?">Winter clothes</Field>
             <div className="mk-cols">
               <Field label="How many">3</Field>
               <Field label="Counted in">bags</Field>
@@ -152,7 +152,8 @@ const giveStart: Stock[] = [
 
 function GiveRow({ item, onGive }: { item: Stock; onGive: () => void }) {
   const shown = useTween(item.n, 450);
-  const pill = item.n === 0 ? { c: 'out', t: 'Out' } : item.n < item.low ? { c: 'low', t: 'Low' } : { c: 'ok', t: 'Counted' };
+  // Giving out more than was counted is allowed; the item is then marked as needing a recount.
+  const pill = item.n < 0 ? { c: 'out', t: 'Recount' } : item.n === 0 ? { c: 'out', t: 'Out' } : item.n < item.low ? { c: 'low', t: 'Low' } : { c: 'ok', t: 'Counted' };
   return (
     <li className="mk-row">
       <div className="grow">
@@ -161,10 +162,10 @@ function GiveRow({ item, onGive }: { item: Stock; onGive: () => void }) {
       </div>
       <span className={`mk-pill ${pill.c}`}>{pill.t}</span>
       <div className="mk-qty">
-        {Math.round(shown)}
+        {Math.max(0, Math.round(shown))}
         <small>{item.unit}</small>
       </div>
-      <button className="mk-act" onClick={onGive} disabled={item.n === 0}>
+      <button className="mk-act" onClick={onGive}>
         Give out {item.step}
       </button>
     </li>
@@ -177,9 +178,13 @@ function MockGiveOut() {
   const give = (i: number) => {
     const it = items[i];
     if (!it) return;
-    const out = Math.min(it.n, it.step);
-    setItems((list) => list.map((x, j) => (j === i ? { ...x, n: Math.max(0, x.n - out) } : x)));
-    setNote(`Given out: ${out} ${it.unit} of ${it.name.toLowerCase()}. Saved to the History.`);
+    const short = it.step > it.n;
+    setItems((list) => list.map((x, j) => (j === i ? { ...x, n: x.n - x.step } : x)));
+    setNote(
+      short
+        ? `Given out: ${it.step} ${it.unit} of ${it.name.toLowerCase()}. Only ${Math.max(0, it.n)} were counted, so it's marked for a recount.`
+        : `Given out: ${it.step} ${it.unit} of ${it.name.toLowerCase()}. Saved to the History.`,
+    );
   };
   return (
     <div className="mk">
@@ -384,19 +389,36 @@ const handCats = [
   { n: 'Household', c: '#c75c9d', y: [92, 88, 90, 82, 84, 76, 72] },
   { n: 'School supplies', c: '#00897b', y: [76, 74, 80, 68, 70, 60, 58] },
 ];
+// Estimated worth received, month by month and split by category (staff only). It adds up to the $1,160 in the totals.
+const worthCats = [
+  { n: 'Food', c: '#c0503a' },
+  { n: 'Clothing', c: '#8a5fb0' },
+  { n: 'Hygiene', c: '#b7791f' },
+  { n: 'Household', c: '#c75c9d' },
+];
+const worthMonths = [
+  { l: 'Jun', p: [50, 0, 30, 0] },
+  { l: 'Jul', p: [70, 40, 0, 30] },
+  { l: 'Aug', p: [60, 0, 30, 30] },
+  { l: 'Sep', p: [90, 80, 40, 0] },
+  { l: 'Oct', p: [120, 160, 50, 50] },
+  { l: 'Nov', p: [90, 90, 30, 20] },
+];
+const worthMax = 380;
 const linePath = (ys: number[]) => ys.map((y, i) => `${i === 0 ? 'M' : 'L'}${Math.round((i * 480) / (ys.length - 1))} ${Math.round(y * 1.2)}`).join(' ');
 
 function MockHistory({ active }: { active: boolean }) {
   const [cat, setCat] = useState(false);
-  const { scene, pick } = useScenes(active, 5, 4600);
+  const { scene, pick } = useScenes(active, 6, 4600);
   const on = (i: number) => active && scene === i;
   const grown = useAfter(on(2), 250);
   const drawn = useAfter(on(1), 250);
-  const ranked = useAfter(on(3), 250);
+  const worthGrown = useAfter(on(3), 250);
+  const ranked = useAfter(on(4), 250);
   return (
     <div className="mk">
       <p className="mk-title">History</p>
-      <Gallery names={['Totals', 'On hand', 'In and out', 'Most given out', 'Log']} scene={scene} pick={pick} label="Parts of the History screen">
+      <Gallery names={['Totals', 'On hand', 'In and out', 'Worth', 'Most given out', 'Log']} scene={scene} pick={pick} label="Parts of the History screen">
         {[
           <div key="t" className="mk-stats">
             <Stat to={9} label="donations received" tone="" active={on(0)} />
@@ -405,7 +427,7 @@ function MockHistory({ active }: { active: boolean }) {
             <Stat to={1160} prefix="$" label="estimated worth, staff only" tone="" active={on(0)} />
           </div>,
           <div key="h">
-            <div className="mk-chips" role="group" aria-label="How to draw what is on hand">
+            <div className="mk-chips" role="group" aria-label="How to draw what's on hand">
               <button className={cat ? '' : 'on'} aria-pressed={!cat} onClick={() => setCat(false)}>
                 One line
               </button>
@@ -460,6 +482,42 @@ function MockHistory({ active }: { active: boolean }) {
               <span className="out">Given out</span>
             </p>
             <p className="mk-sub">Whole period: 185 received, 94 given out</p>
+          </div>,
+          <div key="w">
+            <div className="mk-trio" aria-hidden="true">
+              <div>
+                <b>$1,160</b>
+                <span>in total</span>
+              </div>
+              <div>
+                <b>$193</b>
+                <span>a month, on average</span>
+              </div>
+              <div>
+                <b>62%</b>
+                <span>of items have a worth noted</span>
+              </div>
+            </div>
+            <div className={`mk-wchart${worthGrown ? ' on' : ''}`} aria-hidden="true">
+              {worthMonths.map((m, i) => (
+                <div key={m.l} className="mk-wcol">
+                  <div className="mk-wstack">
+                    <div className="mk-wbar" style={vars({ '--i': i, '--t': Math.round((m.p.reduce((a, b) => a + b, 0) / worthMax) * 100) })}>
+                      {m.p.map((v, k) => (v > 0 ? <i key={k} style={{ flexGrow: v, background: worthCats[k]?.c }} /> : null))}
+                    </div>
+                  </div>
+                  <span>{m.l}</span>
+                </div>
+              ))}
+            </div>
+            <p className="mk-legend">
+              {worthCats.map((c) => (
+                <span key={c.n} style={vars({ '--c': c.c })}>
+                  {c.n}
+                </span>
+              ))}
+            </p>
+            <p className="mk-sub">Estimated worth received, staff only</p>
           </div>,
           <ul key="g" className={`mk-rank${ranked ? ' on' : ''}`} aria-hidden="true">
             {given.map((g, i) => (
@@ -566,7 +624,7 @@ const panels: Panel[] = [
   {
     id: 'low',
     tab: 'Low stock',
-    lead: 'See what is running low',
+    lead: "See what's running low",
     rest: ' before a shelf goes empty.',
     mock: (a) => <MockHome active={a} />,
   },
@@ -581,7 +639,7 @@ const panels: Panel[] = [
     id: 'drives',
     tab: 'Drives',
     lead: 'Run drives',
-    rest: ', track what people promise, and see who is due a thank-you.',
+    rest: ", track what people promise, and see who's due a thank-you.",
     mock: (a) => <MockDrive active={a} />,
   },
   {

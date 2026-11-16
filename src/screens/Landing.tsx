@@ -44,7 +44,9 @@ function CountUp({ to, decimals = 0, prefix = '', suffix = '' }: { to: number; d
 type Entry = { id: number; label: string; delta: number; undone?: boolean };
 
 function statusFor(count: number) {
-  if (count <= 0) return { tone: 'out', text: 'Out of stock' };
+  // Giving out more than was counted is allowed; the item is then marked as needing a recount.
+  if (count < 0) return { tone: 'out', text: 'Needs a recount' };
+  if (count === 0) return { tone: 'out', text: 'Out of stock' };
   if (count < 30) return { tone: 'low', text: 'Running low' };
   return { tone: 'ok', text: 'Looking fine' };
 }
@@ -57,7 +59,7 @@ function Shelf() {
   const shown = useTween(count);
   const st = statusFor(count);
   const target = entries.find((e) => !e.undone && !e.label.startsWith('Undid'));
-  const canUndo = Boolean(target) && count - (target?.delta ?? 0) >= 0;
+  const canUndo = Boolean(target);
 
   const box = useRef<HTMLDivElement>(null);
   const pet = useRef<SVGSVGElement>(null);
@@ -118,8 +120,8 @@ function Shelf() {
       <div className="shelf" role="group" aria-label="A shelf of canned soup you can change">
       <p className="shelf-item">Canned soup</p>
       <p className="shelf-count" ref={countEl}>
-        <span aria-hidden="true">{Math.round(shown)}</span>
-        <span className="sr-only">{count}</span>
+        <span aria-hidden="true">{Math.max(0, Math.round(shown))}</span>
+        <span className="sr-only">{Math.max(0, count)}</span>
         <small>cans</small>
       </p>
       <p className={`sh-pill ${st.tone}`} role="status">
@@ -132,7 +134,7 @@ function Shelf() {
         <button className="btn" onClick={() => add('Received', 12)} disabled={count > 900}>
           Receive 12
         </button>
-        <button className="btn seed" onClick={() => add('Given out', -6)} disabled={count < 6}>
+        <button className="btn seed" onClick={() => add('Given out', -6)}>
           Give out 6
         </button>
         <button className="btn alt" onClick={undo} disabled={!canUndo}>
@@ -286,7 +288,7 @@ function Numbers() {
               <CountUp to={s.piloting} />
             </p>
             <p className="bignum-label">
-              nonprofits piloting it, from {s.serves}.
+              nonprofits piloting it
             </p>
           </div>
           <div className="nums-pair">
@@ -327,7 +329,7 @@ function Numbers() {
             <b>
               <CountUp to={s.stockLoadSeconds} decimals={2} suffix=" s" />
             </b>
-            <span>to open the stock list, even with {fmt(s.records)} records</span>
+            <span>to open the stock list, tested with {fmt(s.records)} records</span>
           </div>
         </div>
         <div className="nums-track" data-reveal>
@@ -355,9 +357,14 @@ function Strip() {
             {[0, 1, 2, 3].flatMap((rep) =>
               spotlight.map((o) => (
                 <span className="mq" key={`${half}-${rep}-${o.name}`}>
-                  <span className="mq-head">
-                    <b>{o.name}</b>
-                    <em>{o.where}</em>
+                  <span className="mq-top">
+                    <span className="mq-logo">
+                      <img src={o.logo} alt="" width="40" height="40" decoding="async" />
+                    </span>
+                    <span className="mq-head">
+                      <b>{o.name}</b>
+                      <em>{o.where}</em>
+                    </span>
                   </span>
                   <span className="mq-does">{o.does}</span>
                   <span className="mq-stats">
@@ -593,7 +600,7 @@ export function Landing({ onSignIn }: { onSignIn: () => void }) {
               </h2>
               <p data-reveal="right" style={vars({ '--d': '150ms' })}>
                 Each of these nonprofits is doing important work for their community. Pick one and give directly to them, on their own
-                page. Nothing is collected on this site.
+                page. Nothing&apos;s collected on this site.
               </p>
             </div>
             <ul className="give-grid">
@@ -628,8 +635,9 @@ export function Landing({ onSignIn }: { onSignIn: () => void }) {
               A word from the <span className="mark">founder</span>.
             </h2>
             <div className="about3-text" data-reveal="right" style={vars({ '--d': '150ms' })}>
+              <p className="about3-hello">Hello,</p>
               <p>
-                Hi, I&apos;m Laia, a Systems Design Engineering student at the University of Waterloo. Before building this, I ran two donation
+                I&apos;m Laia, a Systems Design Engineering student at the University of Waterloo. Before building this, I ran two donation
                 drives that moved $50,000 in goods to libraries, Indigenous schools, shelters and families, so I know how much work goes into
                 keeping track of everything that comes in and goes out.
               </p>
@@ -637,6 +645,7 @@ export function Landing({ onSignIn }: { onSignIn: () => void }) {
                 I built Squirrels &amp; Seeds with feedback from the nonprofits I talked to. If something would work better for you, I&apos;d
                 love to hear it.
               </p>
+              <p>Thank you for the work you do for your community, and for taking the time to look this over.</p>
               <p className="about3-sign">-Laia Lehmann</p>
             </div>
           </div>

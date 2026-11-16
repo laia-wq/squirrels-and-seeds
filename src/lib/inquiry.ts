@@ -30,7 +30,10 @@ export async function sendInquiry(i: InquiryInput): Promise<void> {
     p_website: i.website || null,
   });
   if (error) {
-    const friendly = error.code === '53400' ? error.message : 'Something went wrong. Please try again, or use one of the other ways to reach me.';
+    let friendly = 'Something went wrong. Please try again, or use one of the other ways to reach me.';
+    if (error.code === '53400') friendly = error.message; // the "too many messages" limit
+    else if (error.code === '23514') friendly = 'Please check that your email address is complete, then try again.'; // the database turned down a value
+    else if (!error.code) friendly = "I couldn't reach the server. Please check your connection and try again, or use one of the other ways to reach me."; // no answer at all
     throw new Error(friendly);
   }
 }

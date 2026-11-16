@@ -88,7 +88,7 @@ function InquiryForm({ idPrefix = 'inq', onSent }: { idPrefix?: string; onSent?:
     return (
       <div className="inq inq-done" role="status">
         <h3>Thank you!</h3>
-        <p>I got your message and I&apos;ll get back to you soon.</p>
+        <p>I got your message and I&apos;ll get back to you soon. I look forward to talking with you.</p>
       </div>
     );
   }
@@ -114,7 +114,7 @@ function InquiryForm({ idPrefix = 'inq', onSent }: { idPrefix?: string; onSent?:
           <span>
             Email <b aria-hidden="true">*</b>
           </span>
-          <input type="email" name="email" required maxLength={200} autoComplete="email" />
+          <input type="email" name="email" required maxLength={200} autoComplete="email" pattern="[^@\s]+@[^@\s]+\.[^@\s]+" title="An email address like name@example.org" />
         </label>
         <label>
           <span>
@@ -212,8 +212,50 @@ export function TalkDialog({ open, onClose }: { open: boolean; onClose: () => vo
   );
 }
 
-/** One line in the contact list. */
-function Row({ label, value, href, external, more }: { label: string; value: string; href: string; external?: boolean; more?: boolean }) {
+/** Puts text on the clipboard (with a fallback for browsers that do not allow the modern way). */
+async function copyText(text: string) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return;
+  } catch {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0';
+    document.body.appendChild(ta);
+    ta.select();
+    try {
+      document.execCommand('copy');
+    } finally {
+      ta.remove();
+    }
+  }
+}
+
+/** One line in the contact list. A line with `copy` copies its text when clicked (it looks the same and goes nowhere); the others are links. */
+function Row({ label, value, href, external, more, copy }: { label: string; value: string; href?: string; external?: boolean; more?: boolean; copy?: boolean }) {
+  const [copied, setCopied] = useState(false);
+  const timer = useRef(0);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  if (copy) {
+    const onCopy = async () => {
+      await copyText(value);
+      setCopied(true);
+      window.clearTimeout(timer.current);
+      timer.current = window.setTimeout(() => setCopied(false), 1600);
+    };
+    return (
+      <li>
+        <button type="button" className="reach-row" onClick={onCopy} aria-label={`Copy ${label.toLowerCase()}: ${value}`}>
+          <span>{label}</span>
+          <b>{copied ? 'Copied' : value}</b>
+        </button>
+        <span className="sr-only" role="status">
+          {copied ? `${label} copied` : ''}
+        </span>
+      </li>
+    );
+  }
   return (
     <li>
       <a className={`reach-row${more ? ' more' : ''}`} href={href} {...(external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}>
@@ -226,16 +268,14 @@ function Row({ label, value, href, external, more }: { label: string; value: str
 
 /** The message below the orange screen: the form for nonprofits who want to talk first, and other ways to reach Laia. */
 export function Reach() {
-  const subject = encodeURIComponent('Squirrels & Seeds');
   return (
     <section id="contact" className="reach" aria-labelledby="reach-h">
       <div className="land-wrap reach-grid">
         <div className="reach-intro" data-reveal="left">
           <h2 id="reach-h">Contact me directly, I love questions.</h2>
-          <p>Ask me anything, or tell me about your organization and I&apos;ll get back to you.</p>
           <ul className="reach-rows">
-            <Row label="Email" value={contact.email} href={`mailto:${contact.email}?subject=${subject}`} />
-            <Row label="Phone" value={contact.phone} href={`tel:${contact.phoneTel}`} />
+            <Row label="Email" value={contact.email} copy />
+            <Row label="Phone" value={contact.phone} copy />
             <Row label="LinkedIn" value="Laia Lehmann" href={contact.linkedin} external />
             <Row label="See what else I've made" value={contact.siteLabel} href={contact.site} external more />
           </ul>
