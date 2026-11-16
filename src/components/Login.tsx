@@ -115,6 +115,16 @@ export function Login({ onStation }: { onStation: () => void }) {
             {message}
           </p>
         )}
+        <section className="about" aria-label="About Squirrels & Seeds">
+          <h2>About Squirrels &amp; Seeds</h2>
+          <p>
+            A simple inventory tool for food banks and community nonprofits: see what came in, what went out and what
+            is running low. Built by Laia Lehmann.
+          </p>
+          <a className="btn alt" href="/?demo">
+            Try the live demo
+          </a>
+        </section>
       </div>
     </main>
   );

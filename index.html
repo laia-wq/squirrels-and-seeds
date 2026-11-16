@@ -3,7 +3,40 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <title>Squirrels &amp; Seeds</title>
+    <title>Squirrels &amp; Seeds: simple inventory for food banks and community nonprofits</title>
+    <meta
+      name="description"
+      content="Squirrels &amp; Seeds is a simple inventory tool for food banks and community nonprofits, built by Laia Lehmann. Track what comes in, what goes out and what is running low. Try the live demo."
+    />
+    <link rel="canonical" href="https://squirrelsandseeds.com/" />
+    <meta name="author" content="Laia Lehmann" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Squirrels &amp; Seeds" />
+    <meta property="og:title" content="Squirrels &amp; Seeds: simple inventory for food banks and community nonprofits" />
+    <meta property="og:description" content="A simple inventory tool for food banks and community nonprofits, built by Laia Lehmann. Try the live demo." />
+    <meta property="og:url" content="https://squirrelsandseeds.com/" />
+    <meta name="theme-color" content="#1f3b2d" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebSite",
+            "name": "Squirrels & Seeds",
+            "url": "https://squirrelsandseeds.com/",
+            "description": "A simple inventory tool for food banks and community nonprofits."
+          },
+          {
+            "@type": "SoftwareApplication",
+            "name": "Squirrels & Seeds",
+            "url": "https://squirrelsandseeds.com/",
+            "applicationCategory": "BusinessApplication",
+            "operatingSystem": "Web",
+            "author": { "@type": "Person", "name": "Laia Lehmann" }
+          }
+        ]
+      }
+    </script>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -14,6 +47,14 @@
   </head>
   <body>
     <div id="root"></div>
+    <noscript>
+      <h1>Squirrels &amp; Seeds</h1>
+      <p>
+        A simple inventory tool for food banks and community nonprofits, built by Laia Lehmann. Track what comes in,
+        what goes out and what is running low. This app needs JavaScript to run.
+      </p>
+      <p><a href="https://squirrelsandseeds.com/?demo">Open the live demo</a></p>
+    </noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
