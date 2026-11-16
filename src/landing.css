@@ -26,13 +26,21 @@
 .motion-ok [data-reveal='right']:not(.is-in) { transform: translateX(80px); }
 
 /* ---------- menu ---------- */
-.land-bar { position: sticky; top: 0; z-index: 20; background: color-mix(in srgb, var(--bg) 90%, transparent); backdrop-filter: blur(10px); border-bottom: 1px solid transparent; transition: border-color 0.3s, box-shadow 0.3s; }
+.land-bar { position: sticky; top: 0; z-index: 20; background: color-mix(in srgb, var(--bg) 95%, transparent); border-bottom: 1px solid transparent; transition: border-color 0.3s, box-shadow 0.3s; }
 .land-bar.is-scrolled { border-bottom-color: var(--line); box-shadow: 0 8px 24px -18px rgba(31, 59, 45, 0.5); }
 .land-bar-in { position: relative; z-index: 1; display: flex; align-items: center; gap: 20px; min-height: 64px; }
 .land-brand { display: inline-flex; align-items: center; gap: 8px; font: 700 19px Fraunces, Georgia, serif; color: var(--forest); margin-right: auto; text-decoration: none; }
 .land-links { display: flex; gap: 4px; }
 .land-links a { color: var(--ink); text-decoration: none; font-weight: 600; font-size: 14px; padding: 10px 12px; border-radius: 10px; transition: background 0.15s; }
 .land-links a:hover, .land-links a[aria-current] { background: var(--sagel); }
+.land-links a, .land-brand b, .land-bar .btn { white-space: nowrap; }
+@media (max-width: 1140px) {
+  .land-links { gap: 0; }
+  .land-links a { padding: 10px 9px; }
+}
+@media (max-width: 1020px) {
+  .land-links { display: none; }
+}
 .land-signin { min-height: 42px; padding: 8px 18px; }
 
 /* ---------- buttons on this page ---------- */
@@ -292,6 +300,10 @@
 .give { padding: clamp(64px, 9vw, 120px) 0; background: var(--bg); }
 .give-head { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: clamp(24px, 5vw, 72px); align-items: end; }
 .give-head .big-h2 { max-width: 24ch; }
+.nw { white-space: nowrap; }
+.heart-wrap { position: relative; display: inline-block; width: 1.5em; height: 1.35em; margin: -0.4em 0 -0.4em 0.04em; vertical-align: 0.18em; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.heart-wrap svg { display: block; width: 100%; height: 100%; overflow: visible; shape-rendering: geometricPrecision; }
+.heart-bit { position: absolute; left: 50%; top: 30%; width: 10px; height: 14px; border-radius: 80% 0 80% 0; pointer-events: none; }
 .give-head p { margin: 0; max-width: 44ch; font-size: clamp(17px, 1.8vw, 20px); color: var(--mute); }
 .give-grid { list-style: none; margin: clamp(32px, 5vw, 56px) 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 18px; }
 .give-grid > li { min-width: 0; }

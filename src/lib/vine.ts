@@ -1,5 +1,5 @@
 import { useEffect, type RefObject } from 'react';
-import { COLORS, LEAF, SEED, VEIN, reducedMotion, type Bit } from './motion';
+import { COLORS, LEAF, SEED, VEIN, isGliding, reducedMotion, type Bit } from './motion';
 
 // A vine that weaves around the edge of a box like ivy on a frame. Each strand grows out from behind the box, comes over the
 // border and runs along it (sometimes just on the box, sometimes just off it), with leaves on both sides leaning the way the
@@ -479,10 +479,11 @@ export function useCardVine(area: RefObject<HTMLElement>, card: RefObject<HTMLEl
 
     // The vine starts growing the first time the area is well on screen, and rests while it is off screen.
     let visible = false;
+    let wantsStart = false;
     const io = new IntersectionObserver(
       ([en]) => {
         visible = Boolean(en?.isIntersecting);
-        if (visible && startedAt === 0 && (en?.intersectionRatio ?? 0) > 0.2) startedAt = performance.now();
+        if (visible && startedAt === 0 && (en?.intersectionRatio ?? 0) > 0.2) wantsStart = true;
       },
       { threshold: [0, 0.2, 0.5] },
     );
@@ -491,12 +492,23 @@ export function useCardVine(area: RefObject<HTMLElement>, card: RefObject<HTMLEl
     let raf = 0;
     let last = performance.now();
     let seen = 0;
+    let lastY = window.scrollY;
+    let movingUntil = 0;
     const REACH = 140;
     const tick = (nowMs: number) => {
       raf = requestAnimationFrame(tick);
       const dt = Math.min(0.05, (nowMs - last) / 1000);
       last = nowMs;
       if (!visible || document.hidden) return;
+      // While the page is scrolling, the vine rests (it moves with the page anyway, so nobody can tell), which keeps
+      // scrolling smooth. It starts to grow only once the page has settled.
+      const y = window.scrollY;
+      if (Math.abs(y - lastY) > 0.5) {
+        lastY = y;
+        movingUntil = nowMs + 140;
+      }
+      if (nowMs < movingUntil || isGliding()) return;
+      if (wantsStart && startedAt === 0) startedAt = nowMs;
       const time = nowMs / 1000;
       mouse.vx *= 0.9;
       mouse.vy *= 0.9;

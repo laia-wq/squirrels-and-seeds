@@ -160,6 +160,116 @@ function Shelf() {
   );
 }
 
+/**
+ * A heart made of two leaves, tips together at the bottom. Like the squirrel, it leans toward the mouse, and the leaves
+ * open a little when the mouse is close. Click it and it pulses and a few small leaves float up.
+ * All the movement is done inside the picture (not by scaling it), so it stays sharp.
+ */
+function LeafHeart() {
+  const wrap = useRef<HTMLSpanElement>(null);
+  const body = useRef<SVGGElement>(null);
+  const left = useRef<SVGGElement>(null);
+  const right = useRef<SVGGElement>(null);
+  const beatAt = useRef(-1e9);
+  // One plump leaf, pointing up from its tip at the origin.
+  const leaf = 'M0 0C14-8 16-26 4-33C2-34-2-34-4-33C-16-26-14-8 0 0Z';
+  const vein = 'M0-3C0-12 0-22 0-30';
+
+  useEffect(() => {
+    const el = wrap.current;
+    const g = body.current;
+    const l = left.current;
+    const r = right.current;
+    if (!el || !g || !l || !r) return;
+    const set = (lean: number, open: number, beat: number) => {
+      g.setAttribute('transform', `translate(24 42) rotate(${lean.toFixed(2)}) scale(${beat.toFixed(3)}) translate(-24 -42)`);
+      l.setAttribute('transform', `translate(24 42) rotate(${(-27 - open).toFixed(2)})`);
+      r.setAttribute('transform', `translate(24 42) rotate(${(27 + open).toFixed(2)})`);
+    };
+    set(0, 0, 1);
+    if (reducedMotion()) return;
+    let mx = -1e4;
+    let my = -1e4;
+    let lean = 0;
+    let open = 0;
+    let raf = 0;
+    let visible = false;
+    const frame = (t: number) => {
+      raf = visible ? requestAnimationFrame(frame) : 0;
+      const b = el.getBoundingClientRect();
+      const dx = mx - (b.left + b.width / 2);
+      const dy = my - (b.top + b.height * 0.6);
+      const d = Math.hypot(dx, dy);
+      const near = d < 380 ? 1 - d / 380 : 0;
+      const wantLean = d < 1000 ? Math.max(-1, Math.min(1, dx / 240)) * 10 : 0;
+      lean += (wantLean + Math.sin(t / 1500) * 2 - lean) * 0.1;
+      open += (near * 8 - open) * 0.12;
+      const p = (t - beatAt.current) / 480;
+      const beat = p >= 0 && p < 1 ? 1 + 0.15 * Math.sin(p * Math.PI) : 1;
+      set(lean, open, beat);
+    };
+    const wake = () => {
+      if (visible && !raf) raf = requestAnimationFrame(frame);
+    };
+    const onMove = (e: PointerEvent) => {
+      mx = e.clientX;
+      my = e.clientY;    };
+    const io = new IntersectionObserver(([en]) => {
+      visible = Boolean(en?.isIntersecting);
+      wake();
+    });
+    io.observe(el);
+    window.addEventListener('pointermove', onMove, { passive: true });
+    return () => {
+      cancelAnimationFrame(raf);
+      io.disconnect();
+      window.removeEventListener('pointermove', onMove);
+    };
+  }, []);
+
+  // A pulse, and a few small leaves that float up and fade.
+  const pop = () => {
+    beatAt.current = performance.now();
+    const el = wrap.current;
+    if (!el || reducedMotion()) return;
+    const colors = ['#8fb07f', '#2f5d46', '#c98a2b', '#8fb07f'];
+    for (let i = 0; i < 6; i++) {
+      const bit = document.createElement('i');
+      bit.className = 'heart-bit';
+      bit.style.background = colors[i % colors.length] as string;
+      el.appendChild(bit);
+      const dx = (i - 2.5) * 16 + (Math.random() - 0.5) * 12;
+      const rise = 46 + Math.random() * 40;
+      const anim = bit.animate(
+        [
+          { transform: 'translate(-50%, 0) rotate(0deg) scale(0.4)', opacity: 0 },
+          { transform: `translate(calc(-50% + ${dx * 0.6}px), ${-rise * 0.55}px) rotate(${(Math.random() - 0.5) * 90}deg) scale(1)`, opacity: 1, offset: 0.35 },
+          { transform: `translate(calc(-50% + ${dx}px), ${-rise}px) rotate(${(Math.random() - 0.5) * 200}deg) scale(0.9)`, opacity: 0 },
+        ],
+        { duration: 900 + Math.random() * 400, delay: i * 40, easing: 'cubic-bezier(0.25, 0.1, 0.3, 1)', fill: 'backwards' },
+      );
+      anim.onfinish = () => bit.remove();
+    }
+  };
+
+  return (
+    <span className="heart-wrap" ref={wrap} onClick={pop} aria-hidden="true">
+      <svg viewBox="-6 -4 60 54" focusable="false">
+        <g ref={body}>
+          <g ref={left}>
+            <path d={leaf} fill="#8fb07f" />
+            <path d={vein} fill="none" stroke="#f4f1e4" strokeWidth="1.2" strokeLinecap="round" opacity="0.7" />
+          </g>
+          <g ref={right}>
+            <path d={leaf} fill="#2f5d46" />
+            <path d={vein} fill="none" stroke="#f4f1e4" strokeWidth="1.2" strokeLinecap="round" opacity="0.7" />
+          </g>
+        </g>
+      </svg>
+    </span>
+  );
+}
+
 /* ---------- numbers ---------- */
 
 function Numbers() {
@@ -272,7 +382,7 @@ const sections = [
   { id: 'features', label: 'Features' },
   { id: 'why', label: 'Why' },
   { id: 'numbers', label: 'Numbers' },
-  { id: 'give', label: 'Give' },
+  { id: 'give', label: 'Donate' },
   { id: 'about', label: 'Founder' },
   { id: 'contact', label: 'Contact' },
 ];
@@ -283,7 +393,7 @@ export function Landing({ onSignIn }: { onSignIn: () => void }) {
   const wind = useRef<HTMLCanvasElement>(null);
   const run = useRef<HTMLDivElement>(null);
   const [scrolled, setScrolled] = useState(false);
-  const [current, setCurrent] = useState('');
+  const nav = useRef<HTMLElement>(null);
   // Which way the little squirrel faces (it runs the way you scroll).
   const [runDir, setRunDir] = useState<'down' | 'up'>('down');
 
@@ -303,6 +413,7 @@ export function Landing({ onSignIn }: { onSignIn: () => void }) {
     let lastY = window.scrollY;
     let stopRun = 0;
     let facing: 'down' | 'up' = 'down';
+    let shown = '';
     let tops: number[] = [];
     let bands: [number, number][] = [];
     let docMax = 0;
@@ -347,7 +458,14 @@ export function Landing({ onSignIn }: { onSignIn: () => void }) {
         const line = s.id === 'contact' ? y + vh * 0.75 : y + NAV + vh * 0.35;
         if ((tops[i] ?? Infinity) <= line) now = s.id;
       });
-      setCurrent(now);
+      // Which menu link is lit is set directly on the page, not through React, so passing a section never re-draws the whole page mid-scroll.
+      if (now !== shown) {
+        shown = now;
+        nav.current?.querySelectorAll<HTMLAnchorElement>('a[data-sec]').forEach((a) => {
+          if (a.dataset.sec === now) a.setAttribute('aria-current', 'true');
+          else a.removeAttribute('aria-current');
+        });
+      }
     };
     const schedule = () => {
       if (!raf) raf = requestAnimationFrame(update);
@@ -397,9 +515,9 @@ export function Landing({ onSignIn }: { onSignIn: () => void }) {
             <Logo size={34} />
             <b>Squirrels &amp; Seeds</b>
           </a>
-          <nav aria-label="Page sections" className="land-links">
-            {sections.filter((s) => s.id !== 'contact').map((s) => (
-              <a key={s.id} href={`#${s.id}`} onClick={jump(s.id)} aria-current={current === s.id ? 'true' : undefined}>
+          <nav aria-label="Page sections" className="land-links" ref={nav}>
+            {sections.map((s) => (
+              <a key={s.id} href={`#${s.id}`} data-sec={s.id} onClick={jump(s.id)}>
                 {s.label}
               </a>
             ))}
@@ -467,7 +585,11 @@ export function Landing({ onSignIn }: { onSignIn: () => void }) {
           <div className="land-wrap">
             <div className="give-head">
               <h2 id="give-h" className="big-h2" data-reveal>
-                Give to the nonprofits using it.
+                Donate to the nonprofits{' '}
+                <span className="nw">
+                  using it.
+                  <LeafHeart />
+                </span>
               </h2>
               <p data-reveal="right" style={vars({ '--d': '150ms' })}>
                 Each of these nonprofits is doing important work for their community. Pick one and give directly to them, on their own
@@ -487,7 +609,7 @@ export function Landing({ onSignIn }: { onSignIn: () => void }) {
                         <em>{o.where}</em>
                       </span>
                       <span className="give-go">
-                        Give
+                        Donate
                         <span className="sr-only"> (opens their website)</span>
                       </span>
                     </span>
@@ -512,8 +634,8 @@ export function Landing({ onSignIn }: { onSignIn: () => void }) {
                 keeping track of everything that comes in and goes out.
               </p>
               <p>
-                I built Squirrels &amp; Seeds with feedback from the nonprofits I talked to. If something would work better for you, tell
-                me and I&apos;ll work on it.
+                I built Squirrels &amp; Seeds with feedback from the nonprofits I talked to. If something would work better for you, I&apos;d
+                love to hear it.
               </p>
               <p className="about3-sign">-Laia Lehmann</p>
             </div>

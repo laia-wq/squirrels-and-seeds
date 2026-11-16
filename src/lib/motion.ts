@@ -72,50 +72,38 @@ export function smoothScrollTo(top: number, opts: { ms?: number; firm?: boolean 
 }
 
 /**
- * Makes a hard scroll stop when an element reaches the top of the screen (plus `offset`), instead of flying past it.
- * It only holds while the wheel or trackpad is still moving; scrolling again carries on. Menu glides, the End key
- * and clicks on the scroll bar are not held.
+ * A soft stop: when a scroll down would carry the page past an element (the top of the screen, plus `offset`), the page
+ * glides to it instead, and the scrolling that is still coming in for a moment after is absorbed, so it resists a little
+ * and then lets go. Nothing here moves the page on every scroll event (that is what made it stutter): it only acts on the
+ * wheel, once, and a short hold ends by itself. Menu glides, keys and the scroll bar are not held.
  */
 export function useStopAt(target: RefObject<HTMLElement>, offset = 0) {
   useEffect(() => {
     const el = target.current;
     if (!el) return;
-    let lastTop = el.getBoundingClientRect().top;
-    let lastWheel = 0;
-    let holding = false;
-    let holdUntil = 0;
-    const guard = () => {
-      const r = el.getBoundingClientRect();
-      const now = performance.now();
-      if (!isGliding() && now - lastWheel < 400 && lastTop > offset + 1 && r.top <= offset + 1) {
-        holding = true;
-        holdUntil = now + 450;
-      }
-      lastTop = r.top;
-      if (!holding) return;
-      if (now >= holdUntil || isGliding()) {
-        holding = false;
-      } else if (r.top < offset - 1) {
-        window.scrollTo({ top: Math.round(window.scrollY + r.top - offset), left: 0, behavior: 'instant' as ScrollBehavior });
-      }
-    };
+    let resistUntil = 0; // downward wheel movement is absorbed until then...
+    let resistEnd = 0; // ...which can be pushed back while it keeps coming, but never past this
     const onWheel = (e: WheelEvent) => {
-      if (e.ctrlKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+      if (e.ctrlKey || e.deltaY <= 0 || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
       const now = performance.now();
-      lastWheel = now;
-      // Only keep an active hold going; one that already ended must not come back to life.
-      if (holding) {
-        if (now < holdUntil) holdUntil = Math.max(holdUntil, now + 260);
-        else holding = false;
+      if (now < resistUntil) {
+        if (e.cancelable) e.preventDefault();
+        resistUntil = Math.min(resistEnd, Math.max(resistUntil, now + 110));
+        return;
       }
-      guard();
+      if (isGliding()) return;
+      const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaMode === 2 ? e.deltaY * window.innerHeight : e.deltaY;
+      const top = el.getBoundingClientRect().top - offset;
+      if (top > 1 && top - dy <= 0) {
+        // This scroll would go past it: land on it instead.
+        if (e.cancelable) e.preventDefault();
+        smoothScrollTo(window.scrollY + top, { ms: 340, firm: true });
+        resistUntil = now + 450;
+        resistEnd = now + 750;
+      }
     };
-    window.addEventListener('wheel', onWheel, { passive: true });
-    window.addEventListener('scroll', guard, { passive: true });
-    return () => {
-      window.removeEventListener('wheel', onWheel);
-      window.removeEventListener('scroll', guard);
-    };
+    window.addEventListener('wheel', onWheel, { passive: false });
+    return () => window.removeEventListener('wheel', onWheel);
   }, [target, offset]);
 }
 
