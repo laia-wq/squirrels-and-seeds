@@ -46,7 +46,7 @@
 .land-eyebrow.on-dark { color: #a5b89b; }
 
 .big-h { font-size: clamp(46px, 8.4vw, 112px); line-height: 0.98; letter-spacing: -0.03em; }
-.big-h .w { display: inline-block; overflow: hidden; vertical-align: top; padding: 0 0 0.1em; margin-right: 0.2em; }
+.big-h .w { display: inline-block; overflow: hidden; vertical-align: top; padding: 0 0 0.1em; }
 .big-h .w > span { display: inline-block; animation: rise 1s var(--ease) backwards; animation-delay: calc(var(--i) * 90ms + 120ms); }
 .big-h .w.hl > span {
   background: linear-gradient(transparent 64%, rgba(201, 138, 43, 0.5) 64%) no-repeat left / 100% 100%;

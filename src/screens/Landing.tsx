@@ -443,14 +443,13 @@ export function Landing({ onSignIn }: { onSignIn: () => void }) {
                 For food banks and community nonprofits
               </p>
               <h1 className="big-h">
-                <span className="sr-only">Know what&apos;s on every shelf.</span>
-                <span aria-hidden="true">
-                  {headline.map((w, i) => (
-                    <span key={w} className={`w${i === headline.length - 1 ? ' hl' : ''}`} style={vars({ '--i': i })}>
+                {headline.map((w, i) => (
+                  <span key={w}>
+                    <span className={`w${i === headline.length - 1 ? ' hl' : ''}`} style={vars({ '--i': i })}>
                       <span>{w}</span>
-                    </span>
-                  ))}
-                </span>
+                    </span>{' '}
+                  </span>
+                ))}
               </h1>
               <p className="land-lead" data-reveal style={vars({ '--d': '200ms' })}>
                 Squirrels &amp; Seeds is an inventory tool for small nonprofits. It replaces the spreadsheet and the paper tally sheet,
