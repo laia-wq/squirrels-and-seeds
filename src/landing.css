@@ -429,6 +429,10 @@
 .talk-card h2 { margin: 0 0 8px; padding-right: 80px; font-size: clamp(28px, 4vw, 40px); letter-spacing: -0.02em; color: #f4f1e4; }
 .talk-card > p { margin: 0 0 20px; max-width: 54ch; font-size: 16px; line-height: 1.55; color: #c9d6be; }
 .talk-card::-webkit-scrollbar { display: none; }
+.talk-card { overscroll-behavior: contain; }
+/* While the form is open, the page behind it does not scroll. */
+html:has(dialog.talk[open]) { overflow: hidden; }
+.talk .inq-done { padding: 44px 8px 30px; }
 /* No scroll bar on the home page: the page and the pop-up still scroll, there is just no bar or arrows. */
 html:has(.landing) { scrollbar-width: none; -ms-overflow-style: none; }
 html:has(.landing)::-webkit-scrollbar { display: none; }

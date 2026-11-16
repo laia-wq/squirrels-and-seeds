@@ -19,6 +19,9 @@ export function useMediaQuery(query: string) {
   return matches;
 }
 
+/** True while a pop-up (a modal dialog) is open. The page behind it must not scroll or glide, so the scroll helpers stand down. */
+export const dialogOpen = () => typeof document !== 'undefined' && document.querySelector('dialog[open]') !== null;
+
 let stopGlide: (() => void) | null = null;
 
 /** True while a glide started by smoothScrollTo is still running. */
@@ -28,7 +31,7 @@ export const isGliding = () => stopGlide !== null;
  * Scrolls the page to a height with an eased glide. A newer glide replaces it. Unless `firm` is set,
  * a wheel, touch or key press (or anything else moving the page) stops it; a firm glide always finishes.
  */
-export function smoothScrollTo(top: number, opts: { ms?: number; firm?: boolean } = {}) {
+export function smoothScrollTo(top: number, opts: { ms?: number; firm?: boolean; native?: boolean } = {}) {
   stopGlide?.();
   const target = Math.max(0, Math.round(top));
   const from = window.scrollY;
@@ -36,6 +39,32 @@ export function smoothScrollTo(top: number, opts: { ms?: number; firm?: boolean 
   const jump = () => window.scrollTo({ top: target, left: 0, behavior: 'instant' as ScrollBehavior });
   if (reducedMotion() || Math.abs(dist) < 4) {
     jump();
+    return;
+  }
+  if (opts.native) {
+    // The browser's own smooth scroll runs off the main thread, so it stays smooth even when the page is busy.
+    // All that is done here is to notice when it has arrived (or stopped), so isGliding() stays honest.
+    window.scrollTo({ top: target, left: 0, behavior: 'smooth' });
+    const t0 = performance.now();
+    let y = window.scrollY;
+    let still = 0;
+    let raf = 0;
+    const stop = () => {
+      cancelAnimationFrame(raf);
+      if (stopGlide === stop) stopGlide = null;
+    };
+    stopGlide = stop;
+    const check = () => {
+      const now = window.scrollY;
+      still = Math.abs(now - y) < 0.5 ? still + 1 : 0;
+      y = now;
+      if (Math.abs(now - target) <= 1 || still > 10 || performance.now() - t0 > 2500) {
+        stop();
+        return;
+      }
+      raf = requestAnimationFrame(check);
+    };
+    raf = requestAnimationFrame(check);
     return;
   }
   const duration = opts.ms ?? Math.min(1300, Math.max(550, Math.abs(dist) * 0.4));
@@ -72,6 +101,35 @@ export function smoothScrollTo(top: number, opts: { ms?: number; firm?: boolean 
 }
 
 /**
+ * Listens to the wheel with a listener that is allowed to cancel scrolling, but only while `isNear()` says it might be
+ * needed. A listener like that makes the browser wait for the page's own code on every wheel movement, so having it
+ * everywhere (instead of only near the places that use it) makes scrolling heavier for nothing. `isNear` is checked as
+ * the page scrolls, so it has to be cheap (no measuring the page). Call `sync()` when what it depends on changes.
+ */
+export function gatedWheel(isNear: () => boolean, handler: (e: WheelEvent) => void) {
+  let on = false;
+  const sync = () => {
+    const want = isNear();
+    if (want === on) return;
+    on = want;
+    if (want) window.addEventListener('wheel', handler, { passive: false });
+    else window.removeEventListener('wheel', handler);
+  };
+  window.addEventListener('scroll', sync, { passive: true });
+  window.addEventListener('resize', sync);
+  sync();
+  return {
+    sync,
+    destroy: () => {
+      window.removeEventListener('scroll', sync);
+      window.removeEventListener('resize', sync);
+      if (on) window.removeEventListener('wheel', handler);
+      on = false;
+    },
+  };
+}
+
+/**
  * A soft stop: when a scroll down would carry the page past an element (the top of the screen, plus `offset`), the page
  * glides to it instead, and the scrolling that is still coming in for a moment after is absorbed, so it resists a little
  * and then lets go. Nothing here moves the page on every scroll event (that is what made it stutter): it only acts on the
@@ -83,8 +141,14 @@ export function useStopAt(target: RefObject<HTMLElement>, offset = 0) {
     if (!el) return;
     let resistUntil = 0; // downward wheel movement is absorbed until then...
     let resistEnd = 0; // ...which can be pushed back while it keeps coming, but never past this
+    // Where the element is in the page, measured now and when the page changes size, so the wheel never has to measure.
+    let docTop = 0;
+    const measure = () => {
+      docTop = el.getBoundingClientRect().top + window.scrollY - offset;
+    };
+    measure();
     const onWheel = (e: WheelEvent) => {
-      if (e.ctrlKey || e.deltaY <= 0 || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+      if (e.ctrlKey || e.deltaY <= 0 || Math.abs(e.deltaX) > Math.abs(e.deltaY) || dialogOpen()) return;
       const now = performance.now();
       if (now < resistUntil) {
         if (e.cancelable) e.preventDefault();
@@ -93,17 +157,28 @@ export function useStopAt(target: RefObject<HTMLElement>, offset = 0) {
       }
       if (isGliding()) return;
       const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaMode === 2 ? e.deltaY * window.innerHeight : e.deltaY;
-      const top = el.getBoundingClientRect().top - offset;
+      const top = docTop - window.scrollY;
       if (top > 1 && top - dy <= 0) {
         // This scroll would go past it: land on it instead.
         if (e.cancelable) e.preventDefault();
-        smoothScrollTo(window.scrollY + top, { ms: 340, firm: true });
+        smoothScrollTo(docTop, { ms: 340, firm: true });
         resistUntil = now + 450;
         resistEnd = now + 750;
       }
     };
-    window.addEventListener('wheel', onWheel, { passive: false });
-    return () => window.removeEventListener('wheel', onWheel);
+    const gate = gatedWheel(() => {
+      const rel = docTop - window.scrollY;
+      return performance.now() < resistUntil || (rel > -window.innerHeight * 0.3 && rel < window.innerHeight * 2.5);
+    }, onWheel);
+    const ro = new ResizeObserver(() => {
+      measure();
+      gate.sync();
+    });
+    ro.observe(document.body);
+    return () => {
+      ro.disconnect();
+      gate.destroy();
+    };
   }, [target, offset]);
 }
 

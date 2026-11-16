@@ -53,7 +53,7 @@ export function Why() {
 type Status = 'idle' | 'sending' | 'sent' | 'error';
 
 /** The form: a few things I need, and the rest optional, so I can get back to them and walk them through it. */
-function InquiryForm({ idPrefix = 'inq' }: { idPrefix?: string }) {
+function InquiryForm({ idPrefix = 'inq', onSent }: { idPrefix?: string; onSent?: () => void }) {
   const [status, setStatus] = useState<Status>('idle');
   const [error, setError] = useState('');
 
@@ -77,6 +77,7 @@ function InquiryForm({ idPrefix = 'inq' }: { idPrefix?: string }) {
         website: get('website'),
       });
       setStatus('sent');
+      onSent?.();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Something went wrong. Please try again.');
       setStatus('error');
@@ -171,6 +172,8 @@ function InquiryForm({ idPrefix = 'inq' }: { idPrefix?: string }) {
 /** The form in a pop-up, so it can be opened from the menu, the first screen and the orange screen. */
 export function TalkDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
+  // Once the message is sent, only the thank-you is shown (the heading and intro would just repeat it).
+  const [sent, setSent] = useState(false);
   useEffect(() => {
     const d = ref.current;
     if (!d) return;
@@ -180,12 +183,13 @@ export function TalkDialog({ open, onClose }: { open: boolean; onClose: () => vo
       d.querySelector<HTMLInputElement>('input[name="name"]')?.focus();
     }
     if (!open && d.open) d.close();
+    if (!open) setSent(false);
   }, [open]);
   return (
     <dialog
       ref={ref}
       className="talk"
-      aria-labelledby="talk-h"
+      {...(sent ? { 'aria-label': 'Message sent' } : { 'aria-labelledby': 'talk-h' })}
       onClose={onClose}
       onClick={(e) => {
         // A click on the dimmed area outside the card closes it.
@@ -196,9 +200,13 @@ export function TalkDialog({ open, onClose }: { open: boolean; onClose: () => vo
         <button type="button" className="talk-x" onClick={onClose}>
           Close
         </button>
-        <h2 id="talk-h">Talk to me</h2>
-        <p>Tell me about your organization and I&apos;ll get back to you.</p>
-        {open && <InquiryForm idPrefix="inq-talk" />}
+        {!sent && (
+          <>
+            <h2 id="talk-h">Talk to me</h2>
+            <p>Tell me about your organization and I&apos;ll get back to you.</p>
+          </>
+        )}
+        {open && <InquiryForm idPrefix="inq-talk" onSent={() => setSent(true)} />}
       </div>
     </dialog>
   );

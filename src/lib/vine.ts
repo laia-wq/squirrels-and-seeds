@@ -494,21 +494,29 @@ export function useCardVine(area: RefObject<HTMLElement>, card: RefObject<HTMLEl
     let seen = 0;
     let lastY = window.scrollY;
     let movingUntil = 0;
+    let skipFrame = false;
     const REACH = 140;
     const tick = (nowMs: number) => {
       raf = requestAnimationFrame(tick);
-      const dt = Math.min(0.05, (nowMs - last) / 1000);
-      last = nowMs;
-      if (!visible || document.hidden) return;
-      // While the page is scrolling, the vine rests (it moves with the page anyway, so nobody can tell), which keeps
-      // scrolling smooth. It starts to grow only once the page has settled.
+      if (!visible || document.hidden) {
+        last = nowMs;
+        return;
+      }
+      // While the page is scrolling the vine keeps moving, but at half the frame rate (every other frame), which halves
+      // the work exactly when the page needs it most. It starts to grow only once the page has settled.
       const y = window.scrollY;
       if (Math.abs(y - lastY) > 0.5) {
         lastY = y;
         movingUntil = nowMs + 140;
       }
-      if (nowMs < movingUntil || isGliding()) return;
-      if (wantsStart && startedAt === 0) startedAt = nowMs;
+      const busy = nowMs < movingUntil || isGliding();
+      if (busy) {
+        skipFrame = !skipFrame;
+        if (skipFrame) return; // (time keeps counting, so the next frame covers both)
+      }
+      const dt = Math.min(0.05, (nowMs - last) / 1000);
+      last = nowMs;
+      if (wantsStart && startedAt === 0 && !busy) startedAt = nowMs;
       const time = nowMs / 1000;
       mouse.vx *= 0.9;
       mouse.vy *= 0.9;

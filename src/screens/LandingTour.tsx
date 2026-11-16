@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { isGliding, reducedMotion, smoothScrollTo, useAfter, useMediaQuery, useTween } from '../lib/motion';
+import { dialogOpen, gatedWheel, isGliding, reducedMotion, smoothScrollTo, useAfter, useMediaQuery, useTween } from '../lib/motion';
 
 const vars = (o: Record<string, string | number>) => o as CSSProperties;
 
@@ -641,20 +641,36 @@ export function Tour({ onSkip }: { onSkip: () => void }) {
     let idle = 0;
     let last = -1;
 
-    const span = () => Math.max(1, s.offsetHeight - p.clientHeight);
-    const progress = () => Math.min(1, Math.max(0, (NAV - s.getBoundingClientRect().top) / span()));
-    const scrollFor = (i: number) => window.scrollY + s.getBoundingClientRect().top - NAV + (i / (n - 1)) * span();
+    // Where the tour is in the page, measured now and again whenever the page changes size, so that scrolling and the
+    // wheel never have to measure anything (measuring in the middle of a scroll makes the browser lay the page out again).
+    let top0 = 0;
+    let height0 = 0;
+    let pinH = 0;
+    let viewW = 0;
+    let vh = window.innerHeight;
+    const measure = () => {
+      top0 = s.getBoundingClientRect().top + window.scrollY;
+      height0 = s.offsetHeight;
+      pinH = p.clientHeight;
+      viewW = v.clientWidth;
+      vh = window.innerHeight;
+    };
+    measure();
+    const span = () => Math.max(1, height0 - pinH);
+    const relTop = () => top0 - window.scrollY;
+    const progress = () => Math.min(1, Math.max(0, (NAV - relTop()) / span()));
+    const scrollFor = (i: number) => top0 - NAV + (i / (n - 1)) * span();
     const current = () => Math.round(progress() * (n - 1));
     // True while the tour is fixed in place on screen.
     const inZone = () => {
-      const r = s.getBoundingClientRect();
-      return r.top <= NAV + 1 && r.bottom >= window.innerHeight - 1;
+      const t = relTop();
+      return t <= NAV + 1 && t + height0 >= vh - 1;
     };
 
     const update = () => {
       raf = 0;
       const f = progress() * (n - 1);
-      tr.style.transform = `translate3d(${-Math.round(f * v.clientWidth)}px, 0, 0)`;
+      tr.style.transform = `translate3d(${-Math.round(f * viewW)}px, 0, 0)`;
       els.forEach((el, i) => {
         const d = f - i;
         el.style.setProperty('--cx', `${Math.round(d * 80)}px`);
@@ -671,6 +687,7 @@ export function Tour({ onSkip }: { onSkip: () => void }) {
     // Glide to a panel. Longer trips take a little longer. Further wheel movement is ignored until it is over.
     let locked = false;
     let lockTimer = 0;
+    let acc = 0;
     const unlockSoon = () => {
       window.clearTimeout(lockTimer);
       lockTimer = window.setTimeout(() => {
@@ -680,93 +697,73 @@ export function Tour({ onSkip }: { onSkip: () => void }) {
         }
         locked = false;
         acc = 0;
-      }, 150);
+      }, 90);
     };
     const to = (k: number) => {
       const trip = Math.abs(k - current());
       locked = true;
-      smoothScrollTo(scrollFor(k), { ms: Math.min(1200, 700 + (trip - 1) * 160), firm: true });
+      smoothScrollTo(scrollFor(k), { ms: Math.min(1100, 520 + (trip - 1) * 150), firm: true });
       unlockSoon();
     };
     goPinned.current = to;
     // From the last feature, one flick glides on to the start of the next section, so the page never just jumps.
+    // This one uses the browser's own smooth scroll, which stays smooth even when the page is busy.
     const toNext = () => {
       const next = document.getElementById('why');
       if (!next) return;
       locked = true;
-      smoothScrollTo(next.getBoundingClientRect().top + window.scrollY - NAV, { ms: 900, firm: true });
+      smoothScrollTo(next.getBoundingClientRect().top + window.scrollY - NAV, { firm: true, native: true });
       unlockSoon();
     };
 
-    // Arriving: when the page scrolls into the tour (from above or from below) it is held at the first (or last)
-    // feature while the scroll is still going, so a hard flick cannot fly through the features. It lets go a moment
-    // after the scrolling stops (or, for a wheel, when no more wheel movement comes).
-    let hold = 0;
-    let holdUntil = 0;
-    let lastTop = s.getBoundingClientRect().top;
-    let lastBottom = s.getBoundingClientRect().bottom;
-    // Called on every scroll and wheel event.
-    const guard = () => {
-      const r = s.getBoundingClientRect();
-      const now = performance.now();
-      // Only arms while the wheel (or trackpad) is moving, so End, Home and clicks on the scroll bar still jump where they should.
-      if (!isGliding() && !locked && now - lastWheel < 400) {
-        if (lastTop > NAV + 1 && r.top <= NAV + 1) {
-          hold = 1; // just arrived from above
-          holdUntil = now + 450;
-        } else if (lastBottom < window.innerHeight - 1 && r.bottom >= window.innerHeight - 1) {
-          hold = -1; // just arrived from below
-          holdUntil = now + 450;
-        }
-      }
-      lastTop = r.top;
-      lastBottom = r.bottom;
-      if (hold !== 0) {
-        if (now >= holdUntil || isGliding()) {
-          hold = 0;
-        } else if ((hold > 0 && r.top < NAV - 1) || (hold < 0 && r.bottom > window.innerHeight + 1)) {
-          // Scrolled further than the first (or last) feature, even if the whole tour was jumped over: bring it back.
-          window.scrollTo({ top: Math.round(scrollFor(hold > 0 ? 0 : n - 1)), left: 0, behavior: 'instant' as ScrollBehavior });
-        }
-      }
+    // Arriving: a scroll that would carry the page into the tour (from above or from below) lands on the first (or last)
+    // feature instead, and the movement still coming in for a moment after is absorbed, so a hard flick cannot fly through
+    // the features. It only acts on the wheel, once, and the hold ends by itself, so going back is not held up.
+    let resistUntil = 0;
+    let resistEnd = 0;
+    const land = (k: number, now: number) => {
+      locked = true;
+      smoothScrollTo(scrollFor(k), { ms: 340, firm: true });
+      unlockSoon();
+      resistUntil = now + 420;
+      resistEnd = now + 720;
     };
 
-    // Wheel: a gesture that starts inside the tour moves one panel.
-    let acc = 0;
+    // Wheel: a gesture inside the tour moves one panel.
     let lastWheel = 0;
-    let startedInside = false;
     const onWheel = (e: WheelEvent) => {
-      if (e.ctrlKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+      if (e.ctrlKey || Math.abs(e.deltaX) > Math.abs(e.deltaY) || dialogOpen()) return;
       const now = performance.now();
       const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaMode === 2 ? e.deltaY * window.innerHeight : e.deltaY;
-      const zone = inZone();
-      if (now - lastWheel > 160) {
-        acc = 0;
-        startedInside = zone;
-      }
-      lastWheel = now;
-      // Keep an active hold going while the wheel is still moving; one that already ended must not come back to life.
-      if (hold !== 0) {
-        if (now < holdUntil) holdUntil = Math.max(holdUntil, now + 260);
-        else hold = 0;
-      }
-      guard();
-      if (!zone) return;
-      if (!startedInside) {
-        // This gesture carried the page in from outside: it is held at the edge until it ends.
-        if (hold === 0) {
-          hold = dy > 0 ? 1 : -1;
-          holdUntil = now + 260;
-        }
+      if (now < resistUntil) {
         if (e.cancelable) e.preventDefault();
-        unlockSoon();
+        resistUntil = Math.min(resistEnd, Math.max(resistUntil, now + 110));
+        lastWheel = now;
         return;
       }
       if (locked) {
         if (e.cancelable) e.preventDefault();
         unlockSoon();
+        lastWheel = now;
         return;
       }
+      if (isGliding()) return;
+      const rel = relTop();
+      if (dy > 0 && rel > NAV + 1 && rel - NAV - dy <= 0) {
+        // Coming from above and about to go past the first feature.
+        if (e.cancelable) e.preventDefault();
+        land(0, now);
+        return;
+      }
+      if (dy < 0 && rel + height0 < vh - 1 && rel + height0 - dy >= vh) {
+        // Coming from below and about to go past the last feature.
+        if (e.cancelable) e.preventDefault();
+        land(n - 1, now);
+        return;
+      }
+      if (!inZone()) return;
+      if (now - lastWheel > 160) acc = 0;
+      lastWheel = now;
       const a = current();
       if (dy < 0 && a <= 0) return; // at the first feature, scrolling up: let the page carry on
       if (e.cancelable) e.preventDefault();
@@ -776,7 +773,7 @@ export function Tour({ onSkip }: { onSkip: () => void }) {
       else to(a + (acc > 0 ? 1 : -1));
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.altKey || e.ctrlKey || e.metaKey || !inZone()) return;
+      if (e.altKey || e.ctrlKey || e.metaKey || !inZone() || dialogOpen()) return;
       const t = e.target as HTMLElement | null;
       if (t?.closest('input, textarea, select, [contenteditable="true"]')) return;
       const down = e.key === 'ArrowDown' || e.key === 'PageDown' || e.key === 'ArrowRight' || (e.key === ' ' && !e.shiftKey);
@@ -801,22 +798,37 @@ export function Tour({ onSkip }: { onSkip: () => void }) {
       smoothScrollTo(scrollFor(Math.round(f)));
     };
     const onScroll = () => {
-      guard();
       if (!raf) raf = requestAnimationFrame(update);
       window.clearTimeout(idle);
       idle = window.setTimeout(settle, 180);
     };
 
+    // The wheel listener that can cancel scrolling is only on while the tour is on, or close to, the screen.
+    const gate = gatedWheel(() => {
+      if (performance.now() < resistUntil || locked) return true;
+      const t = relTop();
+      return t < vh * 1.8 && t + height0 > -vh * 0.8;
+    }, onWheel);
+    const remeasure = () => {
+      measure();
+      gate.sync();
+      onScroll();
+    };
+    const ro = new ResizeObserver(remeasure);
+    ro.observe(document.body);
+    ro.observe(s);
+    void document.fonts?.ready.then(remeasure);
+
     update();
     window.addEventListener('scroll', onScroll, { passive: true });
-    window.addEventListener('resize', onScroll);
-    window.addEventListener('wheel', onWheel, { passive: false });
+    window.addEventListener('resize', remeasure);
     window.addEventListener('keydown', onKey);
     return () => {
       window.removeEventListener('scroll', onScroll);
-      window.removeEventListener('resize', onScroll);
-      window.removeEventListener('wheel', onWheel);
+      window.removeEventListener('resize', remeasure);
       window.removeEventListener('keydown', onKey);
+      gate.destroy();
+      ro.disconnect();
       window.clearTimeout(idle);
       window.clearTimeout(lockTimer);
       cancelAnimationFrame(raf);

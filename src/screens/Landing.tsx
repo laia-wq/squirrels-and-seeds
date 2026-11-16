@@ -585,7 +585,7 @@ export function Landing({ onSignIn }: { onSignIn: () => void }) {
           <div className="land-wrap">
             <div className="give-head">
               <h2 id="give-h" className="big-h2" data-reveal>
-                Donate to the nonprofits{' '}
+                Give to the nonprofits{' '}
                 <span className="nw">
                   using it.
                   <LeafHeart />
