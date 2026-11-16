@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties, type MouseEvent } from
 import '../landing.css';
 import { Logo } from '../components/Logo';
 import { siteStats } from '../lib/siteStats';
-import { spotlight } from '../lib/spotlight';
+import { giving, spotlight } from '../lib/spotlight';
 import { reducedMotion, smoothScrollTo, useCountUp, usePetLook, useReveal, useStopAt, useTween, useWindLeaves } from '../lib/motion';
 import { Tour } from './LandingTour';
 import { Reach, TalkDialog, Why } from './LandingLetter';
@@ -347,7 +347,7 @@ function Numbers() {
 
 /* ---------- the page ---------- */
 
-/** The strip of nonprofits that slides across the page. Add a nonprofit to src/lib/spotlight.ts and it appears here and in the Give section. */
+/** The strip of nonprofits that slides across the page. It comes from src/lib/spotlight.ts (see the notes there). */
 function Strip() {
   return (
     <div className="marquee" aria-hidden="true">
@@ -359,7 +359,7 @@ function Strip() {
                 <span className="mq" key={`${half}-${rep}-${o.name}`}>
                   <span className="mq-top">
                     <span className="mq-logo">
-                      <img src={o.logo} alt="" width="40" height="40" decoding="async" />
+                      {o.logo ? <img src={o.logo} alt="" width="40" height="40" decoding="async" /> : <span className="mq-initial">{o.name.charAt(0)}</span>}
                     </span>
                     <span className="mq-head">
                       <b>{o.name}</b>
@@ -385,11 +385,13 @@ function Strip() {
 }
 
 const headline = ['Know', "what's", 'on', 'every', 'shelf.'];
+// The Donate section (and its menu link) only exists once a real nonprofit with a giving page is listed in src/lib/spotlight.ts.
+const GIVE_ON = giving.length > 0;
 const sections = [
   { id: 'features', label: 'Features' },
   { id: 'why', label: 'Why' },
   { id: 'numbers', label: 'Numbers' },
-  { id: 'give', label: 'Donate' },
+  ...(GIVE_ON ? [{ id: 'give', label: 'Donate' }] : []),
   { id: 'about', label: 'Founder' },
   { id: 'contact', label: 'Contact' },
 ];
@@ -428,7 +430,7 @@ export function Landing({ onSignIn }: { onSignIn: () => void }) {
       const y = window.scrollY;
       const top = (el: Element | null) => (el ? el.getBoundingClientRect().top + y : Infinity);
       // The founder section sticks while the orange screen slides over it, so its place is where the section before it ends.
-      tops = sections.map((s) => (s.id === 'about' ? (document.getElementById('give')?.getBoundingClientRect().bottom ?? Infinity) + y : top(document.getElementById(s.id))));
+      tops = sections.map((s) => (s.id === 'about' ? (document.getElementById(GIVE_ON ? 'give' : 'numbers')?.getBoundingClientRect().bottom ?? Infinity) + y : top(document.getElementById(s.id))));
       bands = ['#numbers', '.marquee', '#contact'].map((sel) => {
         const b = document.querySelector(sel)?.getBoundingClientRect();
         return b ? [b.top + y, b.bottom + y] : [Infinity, Infinity];
@@ -588,6 +590,7 @@ export function Landing({ onSignIn }: { onSignIn: () => void }) {
         <Why />
         <Numbers />
 
+        {GIVE_ON && (
         <section id="give" className="give" aria-labelledby="give-h">
           <div className="land-wrap">
             <div className="give-head">
@@ -604,7 +607,7 @@ export function Landing({ onSignIn }: { onSignIn: () => void }) {
               </p>
             </div>
             <ul className="give-grid">
-              {spotlight.map((o, i) => (
+              {giving.map((o, i) => (
                 <li key={o.name} data-reveal={i % 2 ? 'right' : 'left'}>
                   <a className="give-card" href={o.url} target="_blank" rel="noopener noreferrer">
                     <span className="give-top">
@@ -628,6 +631,7 @@ export function Landing({ onSignIn }: { onSignIn: () => void }) {
             </ul>
           </div>
         </section>
+        )}
 
         <section id="about" className="about3" aria-labelledby="about-h">
           <div className="land-wrap about3-in">

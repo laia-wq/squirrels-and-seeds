@@ -1,26 +1,66 @@
-// Nonprofits using Squirrels & Seeds, shown in the moving strip and in the "Give" section of the public home page.
+// Nonprofits shown in the moving strip of the public home page, and (for the ones with a giving page) in the "Give" section.
 //
-// Money never passes through this site: each card links to the nonprofit's own page (or the giving page it points
+// Until real nonprofits are using Squirrels & Seeds, the strip shows two made-up EXAMPLE nonprofits, each marked
+// "Example" on the card, and the Give section and its menu link are left out (there is nobody real to give to yet).
+// When a real nonprofit has started and said yes to being listed, add it to `spotlight` below (the two real ones
+// waiting in `pending` are ready to move over). As soon as one entry has a `url`, the Give section and the "Donate"
+// menu link appear by themselves.
+//
+// Money never passes through this site: each Give card links to the nonprofit's own page (or the giving page it points
 // donors to), where they take the donation. Only list a nonprofit once it has said yes.
-// The descriptions and published numbers come from each nonprofit's own website (checked November 2026).
 
 export type Spotlight = {
   name: string;
+  /** Where they are. For an example, start it with "Example". */
   where: string;
-  /** Their logo (a file in public/logos), shown in the moving strip. Square-ish logos fit best. */
-  logo: string;
+  /** Their logo (a file in public/logos). Without one, a tile with the first letter is shown. */
+  logo?: string;
   /** One sentence about what they do, for the moving strip */
   does: string;
   /** A few numbers, each with a short label */
   stats: { n: string; label: string }[];
-  /** A fuller, natural description of how they help and who, for the card */
-  detail: string;
-  /** Where the Give button goes, and a short note about it */
-  url: string;
-  giveNote: string;
+  /** A made-up nonprofit that only shows what the page would look like. It is never shown in the Give section. */
+  example?: boolean;
+  /** For the Give section: a fuller, natural description of how they help and who */
+  detail?: string;
+  /** For the Give section: where the Give button goes, and a short note about it */
+  url?: string;
+  giveNote?: string;
 };
 
 export const spotlight: Spotlight[] = [
+  {
+    name: 'Maple Street Pantry',
+    where: 'Example · Riverside',
+    does: 'Hands out groceries, hygiene items and winter coats to families every week.',
+    stats: [
+      { n: '3', label: 'staff using it' },
+      { n: '12', label: 'volunteers' },
+    ],
+    example: true,
+  },
+  {
+    name: 'Harbour Closet',
+    where: 'Example · Harbourtown',
+    does: 'Runs a clothing closet, a food cupboard and back-to-school supply drives.',
+    stats: [
+      { n: '2', label: 'sites' },
+      { n: '5', label: 'staff using it' },
+    ],
+    example: true,
+  },
+];
+
+/** The nonprofits that have a giving page, for the Give section. Empty until a real one is added above. */
+export type Giver = Spotlight & { url: string; detail: string; giveNote: string };
+export const giving: Giver[] = spotlight.filter((o): o is Giver => !o.example && Boolean(o.url && o.detail && o.giveNote));
+
+/**
+ * Real nonprofits waiting for the day they have started using it. Move an entry up into `spotlight` once they have
+ * started and agreed to be listed. (Their descriptions and published numbers come from their own websites, checked
+ * November 2026; the "using it" numbers are Laia's and need to be true when they are shown.)
+ */
+export const pending: Spotlight[] = [
   {
     name: 'Mamas for Mamas',
     where: 'Kitchener-Waterloo',

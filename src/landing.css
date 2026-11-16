@@ -107,8 +107,9 @@
 /* The logo sits on a cream tile so that any logo (dark or light) shows up on the dark green band. */
 .mq-logo { flex: none; display: grid; place-items: center; width: 54px; height: 54px; border-radius: 14px; background: #f4f1e4; box-shadow: 0 1px 0 rgba(255, 255, 255, 0.12) inset; }
 .mq-logo img { display: block; width: 40px; height: 40px; object-fit: contain; }
+.mq-initial { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 10px; background: var(--pine); color: #f4f1e4; font: 700 22px Fraunces, Georgia, serif; }
 .mq-head { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; }
-.mq-head b { white-space: nowrap; }
+.mq-head b { overflow-wrap: anywhere; }
 .mq b { font: 700 clamp(24px, 3vw, 32px) Fraunces, Georgia, serif; }
 .mq em { font: 600 14px Figtree, system-ui, sans-serif; font-style: normal; color: var(--gold); }
 .mq-does { font-size: 15px; line-height: 1.4; color: #c9d6be; }
