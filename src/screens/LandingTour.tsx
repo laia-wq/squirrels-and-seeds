@@ -4,45 +4,140 @@ import { isGliding, reducedMotion, smoothScrollTo, useAfter, useMediaQuery, useT
 const vars = (o: Record<string, string | number>) => o as CSSProperties;
 
 /* ---------- small pictures of the real screens ---------- */
-// They copy the look of the app (cards, rows, pills, big numbers) so visitors know what they will see.
+// They copy the look of the app (cards, rows, pills, big numbers) and only show things the app really does.
+
+/** Flips through a few scenes on its own while its panel is showing. A click picks one and stops the flipping. */
+function useScenes(active: boolean, count: number, ms = 4300) {
+  const [scene, setScene] = useState(0);
+  const [auto, setAuto] = useState(true);
+  useEffect(() => {
+    if (active) return;
+    const t = window.setTimeout(() => {
+      setScene(0);
+      setAuto(true);
+    }, 500);
+    return () => window.clearTimeout(t);
+  }, [active]);
+  useEffect(() => {
+    if (!active || !auto || reducedMotion()) return;
+    const id = window.setInterval(() => setScene((s) => (s + 1) % count), ms);
+    return () => window.clearInterval(id);
+  }, [active, auto, count, ms]);
+  return {
+    scene,
+    pick: (i: number) => {
+      setScene(i);
+      setAuto(false);
+    },
+  };
+}
+
+/** The buttons above a gallery, and the stage under them. Every scene sits in the same spot, so nothing around it moves. */
+function Gallery({ names, scene, pick, label, children }: { names: string[]; scene: number; pick: (i: number) => void; label: string; children: ReactNode[] }) {
+  return (
+    <>
+      <div className="mk-seg" role="group" aria-label={label}>
+        {names.map((n, i) => (
+          <button key={n} className={i === scene ? 'on' : ''} aria-pressed={i === scene} onClick={() => pick(i)}>
+            {n}
+          </button>
+        ))}
+      </div>
+      <div className="mk-stage">
+        {children.map((c, i) => (
+          <div key={names[i]} className={`mk-scene${i === scene ? ' on' : ''}`} aria-hidden={i !== scene} {...(i !== scene ? ({ inert: '' } as Record<string, string>) : {})}>
+            {c}
+          </div>
+        ))}
+      </div>
+    </>
+  );
+}
+
+function Field({ label, children, soft }: { label: string; children: ReactNode; soft?: boolean }) {
+  return (
+    <div className="mk-field">
+      <span className="mk-label">{label}</span>
+      <div className={`mk-input${soft ? ' soft' : ''}`}>{children}</div>
+    </div>
+  );
+}
 
 function MockReceive({ active }: { active: boolean }) {
-  const filled = useAfter(active, 500);
-  const saved = useAfter(active, 2300);
-  const n = useTween(filled ? 24 : 0, 1200);
+  const { scene, pick } = useScenes(active, 3);
+  const filled = useAfter(active && scene === 0, 450);
+  const n = useTween(filled ? 24 : 0, 1100);
   return (
-    <div className="mk" aria-hidden="true">
+    <div className="mk">
       <p className="mk-title">Receive a donation</p>
-      <div className="mk-seg">
-        <span className="on">An item on our list</span>
-        <span>A mixed bag or box</span>
-      </div>
-      <div className="mk-field">
-        <span className="mk-label">Item</span>
-        <div className="mk-input">
-          Diapers <i>· Size 3</i>
-        </div>
-      </div>
-      <div className="mk-field">
-        <span className="mk-label">How many</span>
-        <div className="mk-qtyrow">
-          <span className="mk-step">{'−'}</span>
-          <b className="mk-num">{Math.round(n)}</b>
-          <span className="mk-step">+</span>
-          <span className="mk-units">
-            <span className="on">packs</span>
-            <span>pieces</span>
-            <span>kg</span>
-          </span>
-        </div>
-      </div>
-      <div className="mk-field">
-        <span className="mk-label">Who gave it (optional)</span>
-        <div className="mk-input soft">Maple Street Elementary</div>
-      </div>
+      <Gallery names={['An item', 'A mixed bag', 'Who gave it']} scene={scene} pick={pick} label="Parts of the Receive screen">
+        {[
+          <div key="a">
+            <Field label="Item">
+              Diapers <i>· Size 3</i>
+            </Field>
+            <div className="mk-field">
+              <span className="mk-label">How many (packs)</span>
+              <div className="mk-qtyrow">
+                <span className="mk-step">{'−'}</span>
+                <b className="mk-num">{Math.round(n)}</b>
+                <span className="mk-step">+</span>
+              </div>
+            </div>
+            <div className="mk-field">
+              <span className="mk-label">How full is it?</span>
+              <div className="mk-levels" aria-hidden="true">
+                <span>Out</span>
+                <span>Low</span>
+                <span className="on">Okay</span>
+                <span>Plenty</span>
+              </div>
+            </div>
+            <div className="mk-cols">
+              <Field label="Which shelf or spot" soft>
+                Closet B, shelf 2
+              </Field>
+              <Field label="Lowest amount to keep" soft>
+                20
+              </Field>
+            </div>
+          </div>,
+          <div key="b">
+            <Field label="What is in it?">Baby clothes</Field>
+            <div className="mk-cols">
+              <Field label="How many">3</Field>
+              <Field label="Counted in">bags</Field>
+            </div>
+            <div className="mk-cols">
+              <Field label="Category">Clothing</Field>
+              <Field label="Bag size (optional)" soft>
+                Large
+              </Field>
+            </div>
+            <div className="mk-cols">
+              <Field label="Each weighs (optional)" soft>
+                4 lb
+              </Field>
+              <Field label="Worth of one (CAD, optional)" soft>
+                $15
+              </Field>
+            </div>
+          </div>,
+          <div key="c">
+            <Field label="Donor (optional)">Maple Street Elementary</Field>
+            <Field label="Part of a drive?">Diaper Drive</Field>
+            <Field label="Is this something that was promised?" soft>
+              Maple Street Elementary: Winter jackets
+            </Field>
+            <p className="mk-check">
+              <span className="mk-box">{'✓'}</span> This completes the promise
+            </p>
+          </div>,
+        ]}
+      </Gallery>
       <div className="mk-foot">
-        <span className={`mk-btn${saved ? ' pressed' : ''}`}>Save donation</span>
-        <span className={`mk-toast${saved ? ' show' : ''}`}>Saved. Diapers are now at 72.</span>
+        <span className="mk-btn">Save donation</span>
+        <span className="mk-sub">2 lines in this donation</span>
       </div>
     </div>
   );
@@ -101,11 +196,14 @@ function MockGiveOut() {
   );
 }
 
-function Stat({ to, label, tone, active }: { to: number; label: string; tone: string; active: boolean }) {
+function Stat({ to, label, tone, active, prefix = '' }: { to: number; label: string; tone: string; active: boolean; prefix?: string }) {
   const v = useTween(active ? to : 0, 1100);
   return (
     <div className={`mk-stat ${tone}`}>
-      <b>{Math.round(v)}</b>
+      <b>
+        {prefix}
+        {Math.round(v).toLocaleString('en-CA')}
+      </b>
       <span>{label}</span>
     </div>
   );
@@ -268,41 +366,111 @@ const weeks = [
   { l: 'Nov 9', a: 64, b: 50 },
 ];
 
+const given = [
+  { n: 'Baby food pouches', q: '43 pouches', w: 100 },
+  { n: 'Diapers, size 3', q: '31 packs', w: 72 },
+  { n: 'Baby wipes', q: '24 packs', w: 56 },
+  { n: 'Hats and mittens', q: '17 pieces', w: 40 },
+  { n: 'Formula, stage 1', q: '12 cans', w: 28 },
+];
+
 function MockHistory({ active }: { active: boolean }) {
-  const on = useAfter(active, 350);
+  const { scene, pick } = useScenes(active, 5, 4600);
+  const on = (i: number) => active && scene === i;
+  const grown = useAfter(on(2), 250);
+  const drawn = useAfter(on(1), 250);
+  const ranked = useAfter(on(3), 250);
   return (
-    <div className="mk" aria-hidden="true">
+    <div className="mk">
       <p className="mk-title">History</p>
-      <div className={`mk-chart${on ? ' on' : ''}`}>
-        {weeks.map((w, i) => (
-          <div key={w.l} className="mk-week" style={vars({ '--i': i })}>
-            <div className="mk-bars">
-              <i className="in" style={vars({ '--h': w.a })} />
-              <i className="out" style={vars({ '--h': w.b })} />
+      <Gallery names={['Totals', 'On hand', 'In and out', 'Most given out', 'Log']} scene={scene} pick={pick} label="Parts of the History screen">
+        {[
+          <div key="t" className="mk-stats">
+            <Stat to={9} label="donations received" tone="" active={on(0)} />
+            <Stat to={11} label="give-outs to people" tone="" active={on(0)} />
+            <Stat to={68} label="items counted or imported" tone="" active={on(0)} />
+            <Stat to={1160} prefix="$" label="estimated worth, staff only" tone="" active={on(0)} />
+          </div>,
+          <div key="h">
+            <div className="mk-chips" aria-hidden="true">
+              <span className="on">One line</span>
+              <span>By category</span>
             </div>
-            <span>{w.l}</span>
-          </div>
-        ))}
-      </div>
-      <p className="mk-legend">
-        <span className="in">Received</span>
-        <span className="out">Given out</span>
-      </p>
-      <ul className="mk-list tight">
-        <li className="mk-row">
-          <b className="mk-delta in">+24</b>
-          <span className="grow">Received, Maple Street Elementary</span>
-        </li>
-        <li className="mk-row">
-          <b className="mk-delta out">{'−'}48</b>
-          <span className="grow gone">Given out, busy week</span>
-          <em>undone</em>
-        </li>
-        <li className="mk-row">
-          <b className="mk-delta in">+48</b>
-          <span className="grow">Undid “Given out, busy week”</span>
-        </li>
-      </ul>
+            <p className="mk-barlabel">
+              Now: <b>1,185</b> on hand
+            </p>
+            <svg className={`mk-line${drawn ? ' on' : ''}`} viewBox="0 0 300 100" aria-hidden="true" preserveAspectRatio="none">
+              <path className="area" d="M0 78 L50 70 L100 74 L150 52 L200 56 L250 34 L300 22 L300 100 L0 100Z" />
+              <path className="stroke" pathLength={1} d="M0 78 L50 70 L100 74 L150 52 L200 56 L250 34 L300 22" />
+            </svg>
+            <div className="mk-axis" aria-hidden="true">
+              <span>Oct 26</span>
+              <span>Nov 2</span>
+              <span>Nov 9</span>
+              <span>Now</span>
+            </div>
+          </div>,
+          <div key="f">
+            <div className={`mk-chart${grown ? ' on' : ''}`} aria-hidden="true">
+              {weeks.map((w, i) => (
+                <div key={w.l} className="mk-week" style={vars({ '--i': i })}>
+                  <div className="mk-bars">
+                    <i className="in" style={vars({ '--h': w.a })} />
+                    <i className="out" style={vars({ '--h': w.b })} />
+                  </div>
+                  <span>{w.l}</span>
+                </div>
+              ))}
+            </div>
+            <p className="mk-legend">
+              <span className="in">Received</span>
+              <span className="out">Given out</span>
+            </p>
+            <p className="mk-sub">Whole period: 185 received, 94 given out</p>
+          </div>,
+          <ul key="g" className={`mk-rank${ranked ? ' on' : ''}`} aria-hidden="true">
+            {given.map((g, i) => (
+              <li key={g.n} style={vars({ '--i': i, '--w': g.w })}>
+                <span className="r-name">{g.n}</span>
+                <span className="r-bar">
+                  <i />
+                </span>
+                <b>{g.q}</b>
+              </li>
+            ))}
+          </ul>,
+          <div key="l">
+            <div className="mk-chips" aria-hidden="true">
+              <span className="on">All</span>
+              <span>Received</span>
+              <span>Gave out</span>
+              <span>Counted</span>
+              <span>Moved</span>
+            </div>
+            <ul className="mk-list tight" aria-hidden="true">
+              <li className="mk-row">
+                <b className="mk-delta in">+24</b>
+                <span className="grow">Diapers, size 3</span>
+                <span className="mk-pill ok">In</span>
+              </li>
+              <li className="mk-row">
+                <b className="mk-delta out">{'−'}6</b>
+                <span className="grow">Diapers, size 3</span>
+                <span className="mk-pill info">Out</span>
+              </li>
+              <li className="mk-row">
+                <b className="mk-delta out">{'−'}48</b>
+                <span className="grow gone">Given out, busy week</span>
+                <em>undone</em>
+              </li>
+              <li className="mk-row">
+                <b className="mk-delta in">+48</b>
+                <span className="grow">Undid “Given out, busy week”</span>
+              </li>
+            </ul>
+          </div>,
+        ]}
+      </Gallery>
     </div>
   );
 }
@@ -310,14 +478,14 @@ function MockHistory({ active }: { active: boolean }) {
 function MockTeam({ active }: { active: boolean }) {
   const on = useAfter(active, 400);
   const people = [
-    { i: 'A', r: 'Admin', t: 'Sets up the team and the settings' },
-    { i: 'S', r: 'Staff', t: 'Receives, gives out and sees donors' },
-    { i: 'V', r: 'Volunteer', t: 'Counts stock and gives out' },
-    { i: 'T', r: 'Shared tablet', t: 'Front desk, set up with a code' },
+    { i: 'A', r: 'Admin', t: 'Everything, including settings and the team.' },
+    { i: 'S', r: 'Staff', t: 'Add items and drives, see donor contact details, and correct entries.' },
+    { i: 'V', r: 'Volunteer', t: 'Receive, give out, move and count. No donor contact details.' },
+    { i: 'T', r: 'Shared tablet', t: 'Receive, give out, move and count. No donor details or settings.' },
   ];
   return (
     <div className="mk" aria-hidden="true">
-      <p className="mk-title">Team</p>
+      <p className="mk-title">What each role can do</p>
       <ul className="mk-list">
         {people.map((p) => (
           <li key={p.r} className="mk-row">
@@ -331,12 +499,13 @@ function MockTeam({ active }: { active: boolean }) {
       </ul>
       <p className="mk-label strong">Tablet setup code</p>
       <div className={`mk-code${on ? ' on' : ''}`}>
-        {[4, 8, 2, 9, 1, 7].map((d, i) => (
-          <i key={i} style={vars({ '--i': i })}>
-            {d}
+        {'7f3a-92c4-1be8'.split('').map((d, i) => (
+          <i key={i} className={d === '-' ? 'dash' : ''} style={vars({ '--i': i })}>
+            {d === '-' ? '' : d}
           </i>
         ))}
       </div>
+      <p className="mk-sub">Works once and expires in 24 hours. Switch the tablet off any time.</p>
     </div>
   );
 }
@@ -350,7 +519,7 @@ const panels: Panel[] = [
     id: 'receive',
     tab: 'Receive',
     title: 'A donation arrives.',
-    body: 'Pick the item, type how many, save. Count by pieces, packs or weight. Donor details are optional, so nobody has to stop and give a name.',
+    body: 'Add each item or a mixed bag. Say how full it is and where it went, and note who gave it if you like.',
     mock: (a) => <MockReceive active={a} />,
   },
   {
@@ -385,55 +554,47 @@ const panels: Panel[] = [
     id: 'history',
     tab: 'History',
     title: 'A record you can trust.',
-    body: 'Every change is an entry. Nothing is edited or deleted, and an undo is an entry too. Charts show what came in and went out each week.',
+    body: 'Every change is an entry, and nothing is edited or deleted. Look back at totals, charts and the full log for any period.',
     mock: (a) => <MockHistory active={a} />,
   },
   {
     id: 'team',
     tab: 'Team',
-    title: 'No passwords. No training.',
-    body: 'Staff sign in with a code sent to their email. A shared front-desk tablet needs one short setup code. Everyone gets a role.',
+    title: 'No passwords. Clear roles.',
+    body: 'Invite people by email and choose what each can do. A shared tablet gets a one-time setup code, and you can switch it off any time.',
     mock: (a) => <MockTeam active={a} />,
   },
 ];
 
 const NAV = 64; // height of the sticky menu
-const STEP = 68; // how far to scroll (in screen heights, %) for each panel
+const STEP = 62; // how far to scroll (in screen heights, %) for each panel
 
 /**
- * The feature tour. On a big screen it stays in place while you scroll and the panels glide past from left to right.
- * On a phone, or when the device asks for less motion, it is a row you swipe through. Either way it can be skipped.
+ * The feature tour. On a computer it stays in place and the panels glide past from left to right. One flick of the
+ * wheel (or a key press) moves exactly one feature, and a hard flick cannot skip any. On a phone, a touch screen, or when
+ * the device asks for less motion, it is a row you swipe through. Either way it can be skipped.
  */
 export function Tour({ onSkip }: { onSkip: () => void }) {
-  const pinned = useMediaQuery('(min-width: 900px) and (min-height: 680px) and (prefers-reduced-motion: no-preference)');
+  const pinned = useMediaQuery('(min-width: 900px) and (min-height: 680px) and (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)');
   const sec = useRef<HTMLElement>(null);
   const pin = useRef<HTMLDivElement>(null);
   const view = useRef<HTMLDivElement>(null);
   const track = useRef<HTMLDivElement>(null);
-  const bar = useRef<HTMLElement>(null);
+  const goPinned = useRef<(i: number) => void>(() => undefined);
   const [active, setActive] = useState(0);
   const n = panels.length;
-
-  // Where the scroll position for panel i is (pinned mode).
-  const scrollFor = (i: number) => {
-    const s = sec.current;
-    const p = pin.current;
-    if (!s || !p) return 0;
-    const span = Math.max(1, s.offsetHeight - p.clientHeight);
-    return window.scrollY + s.getBoundingClientRect().top - NAV + (i / (n - 1)) * span;
-  };
 
   const go = (i: number) => {
     const k = Math.max(0, Math.min(n - 1, i));
     if (pinned) {
-      smoothScrollTo(scrollFor(k));
+      goPinned.current(k);
     } else {
       const tr = track.current;
       if (tr) tr.scrollTo({ left: k * tr.clientWidth, behavior: reducedMotion() ? 'auto' : 'smooth' });
     }
   };
 
-  // Pinned: the page scroll moves the panels sideways.
+  // Pinned: the page scroll moves the panels sideways, and wheel / keys step one panel at a time.
   useEffect(() => {
     if (!pinned) return;
     const s = sec.current;
@@ -446,15 +607,19 @@ export function Tour({ onSkip }: { onSkip: () => void }) {
     let idle = 0;
     let last = -1;
 
-    const progress = () => {
+    const span = () => Math.max(1, s.offsetHeight - p.clientHeight);
+    const progress = () => Math.min(1, Math.max(0, (NAV - s.getBoundingClientRect().top) / span()));
+    const scrollFor = (i: number) => window.scrollY + s.getBoundingClientRect().top - NAV + (i / (n - 1)) * span();
+    const current = () => Math.round(progress() * (n - 1));
+    // True while the tour is fixed in place on screen.
+    const inZone = () => {
       const r = s.getBoundingClientRect();
-      const span = Math.max(1, r.height - p.clientHeight);
-      return Math.min(1, Math.max(0, (NAV - r.top) / span));
+      return r.top <= NAV + 1 && r.bottom >= window.innerHeight - 1;
     };
+
     const update = () => {
       raf = 0;
-      const pr = progress();
-      const f = pr * (n - 1);
+      const f = progress() * (n - 1);
       tr.style.transform = `translate3d(${-Math.round(f * v.clientWidth)}px, 0, 0)`;
       els.forEach((el, i) => {
         const d = f - i;
@@ -462,16 +627,89 @@ export function Tour({ onSkip }: { onSkip: () => void }) {
         el.style.setProperty('--mx', `${Math.round(d * -50)}px`);
         el.style.setProperty('--o', Math.max(0, 1 - Math.abs(d) * 1.25).toFixed(2));
       });
-      if (bar.current) bar.current.style.transform = `scaleX(${pr})`;
       const a = Math.round(f);
       if (a !== last) {
         last = a;
         setActive(a);
       }
     };
-    // When scrolling stops between two panels, settle on the nearest one.
+
+    // Glide to a panel. Longer trips take a little longer. Further wheel movement is ignored until it is over.
+    let locked = false;
+    let lockTimer = 0;
+    const unlockSoon = () => {
+      window.clearTimeout(lockTimer);
+      lockTimer = window.setTimeout(() => {
+        if (isGliding()) {
+          unlockSoon();
+          return;
+        }
+        locked = false;
+        carried = 0;
+        acc = 0;
+      }, 150);
+    };
+    const to = (k: number) => {
+      const trip = Math.abs(k - current());
+      locked = true;
+      smoothScrollTo(scrollFor(k), { ms: Math.min(1200, 700 + (trip - 1) * 160), firm: true });
+      unlockSoon();
+    };
+    goPinned.current = to;
+
+    // Wheel: a gesture that starts inside the tour moves one panel. A gesture that started outside and carried
+    // us in is held at the edge of the tour until it ends, so a hard scroll cannot fly through the features.
+    let acc = 0;
+    let lastWheel = 0;
+    let startedInside = false;
+    let carried = 0;
+    const onWheel = (e: WheelEvent) => {
+      if (e.ctrlKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+      const now = performance.now();
+      const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaMode === 2 ? e.deltaY * window.innerHeight : e.deltaY;
+      const zone = inZone();
+      if (now - lastWheel > 160) {
+        acc = 0;
+        carried = 0;
+        startedInside = zone;
+      }
+      lastWheel = now;
+      if (!zone) return;
+      if (!startedInside) {
+        carried = dy > 0 ? 1 : -1;
+        if (e.cancelable) e.preventDefault();
+        unlockSoon();
+        return;
+      }
+      if (locked) {
+        if (e.cancelable) e.preventDefault();
+        unlockSoon();
+        return;
+      }
+      const a = current();
+      if ((dy > 0 && a >= n - 1) || (dy < 0 && a <= 0)) return; // at either end: let the page carry on
+      if (e.cancelable) e.preventDefault();
+      acc += dy;
+      if (Math.abs(acc) < 8) return;
+      to(a + (acc > 0 ? 1 : -1));
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.altKey || e.ctrlKey || e.metaKey || !inZone()) return;
+      const t = e.target as HTMLElement | null;
+      if (t?.closest('input, textarea, select, [contenteditable="true"]')) return;
+      const down = e.key === 'ArrowDown' || e.key === 'PageDown' || e.key === 'ArrowRight' || (e.key === ' ' && !e.shiftKey);
+      const up = e.key === 'ArrowUp' || e.key === 'PageUp' || e.key === 'ArrowLeft' || (e.key === ' ' && e.shiftKey);
+      if (!down && !up) return;
+      if (e.key === ' ' && t?.closest('button, a')) return;
+      const a = current();
+      if ((down && a >= n - 1) || (up && a <= 0)) return;
+      e.preventDefault();
+      if (!locked) to(a + (down ? 1 : -1));
+    };
+
+    // When scrolling stops between two panels (a dragged scroll bar, for example), settle on the nearest one.
     const settle = () => {
-      if (isGliding()) return;
+      if (isGliding() || locked) return;
       const pr = progress();
       if (pr <= 0.002 || pr >= 0.998) return;
       const f = pr * (n - 1);
@@ -479,18 +717,31 @@ export function Tour({ onSkip }: { onSkip: () => void }) {
       smoothScrollTo(scrollFor(Math.round(f)));
     };
     const onScroll = () => {
+      // Momentum carried the page into the tour: hold it at the first (or last) panel.
+      if (carried !== 0 && inZone()) {
+        const k = carried > 0 ? 0 : n - 1;
+        const pr = progress();
+        if ((carried > 0 && pr > 0.001) || (carried < 0 && pr < 0.999)) window.scrollTo({ top: Math.round(scrollFor(k)), left: 0, behavior: 'instant' as ScrollBehavior });
+      }
       if (!raf) raf = requestAnimationFrame(update);
       window.clearTimeout(idle);
       idle = window.setTimeout(settle, 180);
     };
+
     update();
     window.addEventListener('scroll', onScroll, { passive: true });
     window.addEventListener('resize', onScroll);
+    window.addEventListener('wheel', onWheel, { passive: false });
+    window.addEventListener('keydown', onKey);
     return () => {
       window.removeEventListener('scroll', onScroll);
       window.removeEventListener('resize', onScroll);
+      window.removeEventListener('wheel', onWheel);
+      window.removeEventListener('keydown', onKey);
       window.clearTimeout(idle);
+      window.clearTimeout(lockTimer);
       cancelAnimationFrame(raf);
+      goPinned.current = () => undefined;
       tr.style.transform = '';
       els.forEach((el) => {
         el.style.removeProperty('--cx');
@@ -498,7 +749,6 @@ export function Tour({ onSkip }: { onSkip: () => void }) {
         el.style.removeProperty('--o');
       });
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pinned, n]);
 
   // Swipe mode: the row's own scroll position says which panel is showing.
@@ -509,7 +759,6 @@ export function Tour({ onSkip }: { onSkip: () => void }) {
     const onScroll = () => {
       const a = Math.round(tr.scrollLeft / Math.max(1, tr.clientWidth));
       setActive(Math.max(0, Math.min(n - 1, a)));
-      if (bar.current) bar.current.style.transform = `scaleX(${(a + 1) / n})`;
     };
     onScroll();
     tr.addEventListener('scroll', onScroll, { passive: true });
@@ -551,7 +800,6 @@ export function Tour({ onSkip }: { onSkip: () => void }) {
             </button>
           </div>
         </div>
-        <i className="tour-line" ref={bar} aria-hidden="true" />
         <div className="tour-view" ref={view}>
           <div className="tour-track" ref={track} style={vars({ '--n': n })}>
             {panels.map((p, i) => (

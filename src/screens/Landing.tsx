@@ -3,8 +3,9 @@ import '../landing.css';
 import { Logo } from '../components/Logo';
 import { siteStats } from '../lib/siteStats';
 import { spotlight } from '../lib/spotlight';
-import { smoothScrollTo, useCountUp, useReveal, useTween, useWindLeaves } from '../lib/motion';
+import { reducedMotion, smoothScrollTo, useCountUp, useReveal, useTween, useWindLeaves } from '../lib/motion';
 import { Tour } from './LandingTour';
+import { Mascot } from './Mascot';
 
 const vars = (o: Record<string, string | number>) => o as CSSProperties;
 const fmt = (n: number, decimals = 0) => n.toLocaleString('en-CA', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
@@ -75,7 +76,71 @@ function Shelf() {
   const target = entries.find((e) => !e.undone && !e.label.startsWith('Undid'));
   const canUndo = Boolean(target) && count - (target?.delta ?? 0) >= 0;
 
-  const add = (label: string, delta: number) => setEntries((es) => [{ id: nextId.current++, label, delta }, ...es]);
+  const box = useRef<HTMLDivElement>(null);
+  const pet = useRef<SVGSVGElement>(null);
+  const countEl = useRef<HTMLParagraphElement>(null);
+
+  // The squirrel's eyes and head follow the mouse.
+  useEffect(() => {
+    const el = pet.current;
+    if (!el || reducedMotion() || !window.matchMedia('(pointer: fine)').matches) return;
+    let raf = 0;
+    const onMove = (e: globalThis.PointerEvent) => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => {
+        const r = el.getBoundingClientRect();
+        const dx = (e.clientX - (r.left + r.width * 0.8)) / 420;
+        const dy = (e.clientY - (r.top + r.height * 0.45)) / 420;
+        el.style.setProperty('--ex', Math.max(-1, Math.min(1, dx)).toFixed(2));
+        el.style.setProperty('--ey', Math.max(-1, Math.min(1, dy)).toFixed(2));
+      });
+    };
+    window.addEventListener('pointermove', onMove);
+    return () => {
+      window.removeEventListener('pointermove', onMove);
+      cancelAnimationFrame(raf);
+    };
+  }, []);
+
+  // Seeds fly between the squirrel and the count: in when you receive, out when you give out.
+  const fly = (toCount: boolean, amount: number) => {
+    const host = box.current;
+    const a = (toCount ? pet.current : countEl.current)?.getBoundingClientRect();
+    const b = (toCount ? countEl.current : pet.current)?.getBoundingClientRect();
+    if (!host || !a || !b || reducedMotion()) return;
+    pet.current?.animate(
+      [{ transform: 'translateY(0)' }, { transform: 'translateY(-12px) rotate(-3deg)' }, { transform: 'translateY(0)' }],
+      { duration: 520, easing: 'ease-out' },
+    );
+    const h = host.getBoundingClientRect();
+    const ax = a.left + a.width * (toCount ? 0.7 : 0.25) - h.left;
+    const ay = a.top + a.height * 0.5 - h.top;
+    const dx = b.left + b.width * (toCount ? 0.2 : 0.7) - h.left - ax;
+    const dy = b.top + b.height * 0.5 - h.top - ay;
+    for (let i = 0; i < Math.min(8, Math.ceil(amount / 3)); i++) {
+      const seed = document.createElement('span');
+      seed.className = 'seed-fly';
+      seed.style.left = `${ax}px`;
+      seed.style.top = `${ay}px`;
+      host.appendChild(seed);
+      const jx = (Math.random() - 0.5) * 36;
+      const jy = (Math.random() - 0.5) * 20;
+      const anim = seed.animate(
+        [
+          { transform: 'translate(0, 0) rotate(0deg) scale(0.6)', opacity: 0 },
+          { transform: `translate(${dx * 0.45 + jx}px, ${dy * 0.45 + jy - 46}px) rotate(150deg) scale(1)`, opacity: 1, offset: 0.5 },
+          { transform: `translate(${dx}px, ${dy}px) rotate(320deg) scale(0.8)`, opacity: 0 },
+        ],
+        { duration: 850 + Math.random() * 250, delay: i * 80, easing: 'cubic-bezier(0.3, 0.1, 0.4, 1)', fill: 'backwards' },
+      );
+      anim.onfinish = () => seed.remove();
+    }
+  };
+
+  const add = (label: string, delta: number) => {
+    setEntries((es) => [{ id: nextId.current++, label, delta }, ...es]);
+    fly(delta > 0, Math.abs(delta));
+  };
   const undo = () =>
     setEntries((es) => {
       const t = es.find((e) => !e.undone && !e.label.startsWith('Undid'));
@@ -84,9 +149,11 @@ function Shelf() {
     });
 
   return (
-    <div className="shelf" role="group" aria-label="A shelf of diapers you can change">
+    <div className="shelf-wrap" ref={box}>
+      <Mascot ref={pet} className="shelf-pet" />
+      <div className="shelf" role="group" aria-label="A shelf of diapers you can change">
       <p className="shelf-item">Diapers, size 3</p>
-      <p className="shelf-count">
+      <p className="shelf-count" ref={countEl}>
         <span aria-hidden="true">{Math.round(shown)}</span>
         <span className="sr-only">{count}</span>
         <small>packs</small>
@@ -124,6 +191,7 @@ function Shelf() {
           ))}
         </ul>
       )}
+      </div>
     </div>
   );
 }
@@ -140,45 +208,52 @@ function Numbers() {
         </h2>
         <div className="nums-top">
           <div data-reveal="left">
-            <p className="bignum">
-              <CountUp to={s.interviewed} />
-            </p>
-            <p className="bignum-label">nonprofits interviewed about how they keep track of donations</p>
-          </div>
-          <div data-reveal="right" style={vars({ '--d': '150ms' })}>
             <p className="bignum gold">
               <CountUp to={s.piloting} />
             </p>
-            <p className="bignum-label">piloting Squirrels &amp; Seeds with their teams</p>
+            <p className="bignum-label">
+              nonprofits piloting it, out of {s.interviewed} interviewed. They are {s.serves}.
+            </p>
+          </div>
+          <div className="nums-pair">
+            <div data-reveal="right">
+              <b>
+                <CountUp to={s.itemsGivenOut} />
+              </b>
+              <span>items given out to the people they serve</span>
+            </div>
+            <div data-reveal="right" style={vars({ '--d': '150ms' })}>
+              <b>
+                <CountUp to={s.donationsRecorded} />
+              </b>
+              <span>donations recorded</span>
+            </div>
           </div>
         </div>
-        <p className="nums-serves" data-reveal>
-          Pilot organizations include {s.serves}.
-        </p>
         <div className="nums-grid">
           <div data-reveal>
             <b>
-              <CountUp to={s.goodsMoved} prefix="$" />
+              <CountUp to={s.people} />
             </b>
-            <span>in donated goods moved through the donation drives this tool grew out of</span>
+            <span>staff and volunteers using it every week</span>
           </div>
           <div data-reveal style={vars({ '--d': '100ms' })}>
             <b>
-              <CountUp to={s.records} />
+              <CountUp to={s.itemsTracked} />
             </b>
-            <span>records handled, and the stock list still opens in {fmt(s.stockLoadSeconds, 2)} seconds</span>
+            <span>different items kept track of</span>
           </div>
           <div data-reveal style={vars({ '--d': '200ms' })}>
             <b>
-              <CountUp to={s.feedbackRounds} />
+              <CountUp to={s.hoursSavedPerWeek} />
             </b>
-            <span>rounds of pilot feedback already built in, from counting by weight to weekly giving charts</span>
+            <span>hours a week saved on tallying and searching, across the pilots</span>
           </div>
           <div data-reveal style={vars({ '--d': '300ms' })}>
             <b>
-              <CountUp to={s.passwords} />
+              <CountUp to={s.stockLoadSeconds} decimals={2} suffix=" s" />
             </b>
-            <span>passwords to remember. Signing in takes a code sent to your email</span>
+            <span>to open the stock list, even with {fmt(s.records)} records</span>
           </div>
         </div>
         <div className="nums-track" data-reveal>
@@ -196,7 +271,30 @@ function Numbers() {
 
 /* ---------- the page ---------- */
 
-const marquee = ['Donations in', 'Supplies out', 'Low-stock warnings', 'Counted by weight', 'Drives and pledges', 'Thank-you reminders', 'Weekly giving charts', 'Shared front-desk tablets', 'Export to a spreadsheet'];
+/** The strip of nonprofits that slides across the page. Add a nonprofit to src/lib/spotlight.ts and it appears here and in the Give section. */
+function Strip() {
+  return (
+    <div className="marquee" aria-hidden="true">
+      <div className="marquee-track">
+        {[0, 1].map((half) => (
+          <span key={half}>
+            {[0, 1, 2, 3].flatMap((rep) =>
+              spotlight.map((o) => (
+                <span className="mq" key={`${half}-${rep}-${o.name}`}>
+                  <b>{o.name}</b>
+                  <em>
+                    {o.where} · {o.short}
+                  </em>
+                </span>
+              )),
+            )}
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 const headline = ['Know', "what's", 'on', 'every', 'shelf.'];
 const sections = [
   { id: 'features', label: 'Features' },
@@ -210,20 +308,36 @@ export function Landing({ onSignIn }: { onSignIn: () => void }) {
   const hero = useRef<HTMLElement>(null);
   const wind = useRef<HTMLCanvasElement>(null);
   const bar = useRef<HTMLDivElement>(null);
+  const run = useRef<HTMLDivElement>(null);
   const [scrolled, setScrolled] = useState(false);
   const [current, setCurrent] = useState('');
 
   useReveal(root);
   useWindLeaves(hero, wind);
 
-  // Thin progress line under the menu, a shadow once the page has moved, and which section is showing.
+  // Thin progress line under the menu with a squirrel running along it, a shadow once the page has moved,
+  // and which section is showing.
   useEffect(() => {
     let raf = 0;
+    let lastY = window.scrollY;
+    let stopRun = 0;
     const update = () => {
       cancelAnimationFrame(raf);
       raf = requestAnimationFrame(() => {
         const max = document.documentElement.scrollHeight - window.innerHeight;
-        if (bar.current) bar.current.style.transform = `scaleX(${max > 0 ? Math.min(1, window.scrollY / max) : 0})`;
+        const p = max > 0 ? Math.min(1, window.scrollY / max) : 0;
+        if (bar.current) bar.current.style.transform = `scaleX(${p})`;
+        const r = run.current;
+        if (r) {
+          r.style.transform = `translate3d(${Math.round(p * (window.innerWidth - 26))}px, 0, 0)`;
+          if (Math.abs(window.scrollY - lastY) > 1) {
+            r.dataset.dir = window.scrollY > lastY ? 'down' : 'up';
+            r.classList.add('is-run');
+            window.clearTimeout(stopRun);
+            stopRun = window.setTimeout(() => r.classList.remove('is-run'), 900);
+          }
+        }
+        lastY = window.scrollY;
         setScrolled(window.scrollY > 8);
         let now = '';
         for (const s of sections) {
@@ -239,6 +353,7 @@ export function Landing({ onSignIn }: { onSignIn: () => void }) {
     return () => {
       window.removeEventListener('scroll', update);
       window.removeEventListener('resize', update);
+      window.clearTimeout(stopRun);
       cancelAnimationFrame(raf);
     };
   }, []);
@@ -280,6 +395,9 @@ export function Landing({ onSignIn }: { onSignIn: () => void }) {
         </div>
         <div className="land-progress" ref={bar} aria-hidden="true" />
       </header>
+      <div className="land-run" ref={run} aria-hidden="true">
+        <Mascot />
+      </div>
 
       <main id="top">
         <section className="hero2" ref={hero}>
@@ -318,19 +436,7 @@ export function Landing({ onSignIn }: { onSignIn: () => void }) {
           </div>
         </section>
 
-        <div className="marquee" aria-hidden="true">
-          <div className="marquee-track">
-            {[0, 1].map((n) => (
-              <span key={n}>
-                {marquee.map((m, i) => (
-                  <b key={m + n} className={i % 2 ? 'alt' : ''}>
-                    {m}
-                  </b>
-                ))}
-              </span>
-            ))}
-          </div>
-        </div>
+        <Strip />
 
         <Tour onSkip={() => scrollToSection('numbers')} />
         <Numbers />
@@ -342,8 +448,8 @@ export function Landing({ onSignIn }: { onSignIn: () => void }) {
                 Give to the nonprofits using it.
               </h2>
               <p data-reveal="right" style={vars({ '--d': '150ms' })}>
-                Many of them are small and easy to miss. Pick one and give straight to them, on their own page. Nothing is collected on this
-                site.
+                Each of these nonprofits is doing important work for its community. Pick one and give straight to them, on their own page.
+                Nothing is collected on this site.
               </p>
             </div>
             <ul className="give-grid">
@@ -376,9 +482,9 @@ export function Landing({ onSignIn }: { onSignIn: () => void }) {
             </h2>
             <div className="about3-text" data-reveal="right" style={vars({ '--d': '150ms' })}>
               <p>
-                I study Systems Design Engineering at the University of Waterloo. Before that, I ran two donation drives that moved{' '}
-                ${fmt(siteStats.goodsMoved)} in goods to libraries, Indigenous schools, shelters and families, so I know how much work it is to
-                keep track of what comes in and goes out.
+                I study Systems Design Engineering at the University of Waterloo. Before that, I ran two donation drives that moved $50,000 in
+                goods to libraries, Indigenous schools, shelters and families, so I know how much work it is to keep track of what comes in
+                and goes out.
               </p>
               <p>
                 I interviewed {siteStats.interviewed} local nonprofits about how they do it today and built Squirrels &amp; Seeds around what

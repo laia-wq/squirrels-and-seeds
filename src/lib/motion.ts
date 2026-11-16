@@ -24,8 +24,11 @@ let stopGlide: (() => void) | null = null;
 /** True while a glide started by smoothScrollTo is still running. */
 export const isGliding = () => stopGlide !== null;
 
-/** Scrolls the page to a height with an eased glide. A wheel, touch or key press stops it, and a newer glide replaces it. */
-export function smoothScrollTo(top: number) {
+/**
+ * Scrolls the page to a height with an eased glide. A newer glide replaces it. Unless `firm` is set,
+ * a wheel, touch or key press (or anything else moving the page) stops it; a firm glide always finishes.
+ */
+export function smoothScrollTo(top: number, opts: { ms?: number; firm?: boolean } = {}) {
   stopGlide?.();
   const target = Math.max(0, Math.round(top));
   const from = window.scrollY;
@@ -35,7 +38,7 @@ export function smoothScrollTo(top: number) {
     jump();
     return;
   }
-  const duration = Math.min(1300, Math.max(550, Math.abs(dist) * 0.4));
+  const duration = opts.ms ?? Math.min(1300, Math.max(550, Math.abs(dist) * 0.4));
   const t0 = performance.now();
   let raf = 0;
   const stop = () => {
@@ -46,16 +49,25 @@ export function smoothScrollTo(top: number) {
     if (stopGlide === stop) stopGlide = null;
   };
   stopGlide = stop;
+  let expected = from;
   const tick = (t: number) => {
+    // Something else moved the page (a dragged scroll bar, for example): let go.
+    if (!opts.firm && Math.abs(window.scrollY - expected) > 3) {
+      stop();
+      return;
+    }
     const p = Math.min(1, (t - t0) / duration);
     const e = p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
-    window.scrollTo({ top: Math.round(from + dist * e), left: 0, behavior: 'instant' as ScrollBehavior });
+    expected = Math.round(from + dist * e);
+    window.scrollTo({ top: expected, left: 0, behavior: 'instant' as ScrollBehavior });
     if (p < 1) raf = requestAnimationFrame(tick);
     else stop();
   };
-  window.addEventListener('wheel', stop, { passive: true });
-  window.addEventListener('touchstart', stop, { passive: true });
-  window.addEventListener('keydown', stop);
+  if (!opts.firm) {
+    window.addEventListener('wheel', stop, { passive: true });
+    window.addEventListener('touchstart', stop, { passive: true });
+    window.addEventListener('keydown', stop);
+  }
   raf = requestAnimationFrame(tick);
 }
 
