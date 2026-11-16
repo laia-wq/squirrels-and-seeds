@@ -179,7 +179,7 @@ function MockGiveOut() {
     if (!it) return;
     const out = Math.min(it.n, it.step);
     setItems((list) => list.map((x, j) => (j === i ? { ...x, n: Math.max(0, x.n - out) } : x)));
-    setNote(`Given out: ${out} ${it.unit} of ${it.name.toLowerCase()}. It is in the History.`);
+    setNote(`Given out: ${out} ${it.unit} of ${it.name.toLowerCase()}. Saved to the History.`);
   };
   return (
     <div className="mk">
@@ -374,7 +374,20 @@ const given = [
   { n: 'Formula, stage 1', q: '12 cans', w: 28 },
 ];
 
+// Heights (0 is the top, 100 the bottom) of the "on hand" line at seven moments, drawn across the full width.
+const handOne = [78, 70, 74, 52, 56, 34, 22];
+// One line per category, in the same colours the app uses (green and blue are kept for received and given out).
+const handCats = [
+  { n: 'Baby supplies', c: '#c0503a', y: [70, 66, 68, 54, 56, 44, 38] },
+  { n: 'Clothing', c: '#8a5fb0', y: [84, 82, 76, 74, 66, 62, 56] },
+  { n: 'Diapers', c: '#b7791f', y: [56, 50, 58, 42, 40, 30, 20] },
+  { n: 'Formula', c: '#c75c9d', y: [92, 88, 90, 82, 84, 76, 72] },
+  { n: 'Hygiene supplies', c: '#00897b', y: [76, 74, 80, 68, 70, 60, 58] },
+];
+const linePath = (ys: number[]) => ys.map((y, i) => `${i === 0 ? 'M' : 'L'}${Math.round((i * 480) / (ys.length - 1))} ${Math.round(y * 1.2)}`).join(' ');
+
 function MockHistory({ active }: { active: boolean }) {
+  const [cat, setCat] = useState(false);
   const { scene, pick } = useScenes(active, 5, 4600);
   const on = (i: number) => active && scene === i;
   const grown = useAfter(on(2), 250);
@@ -392,16 +405,36 @@ function MockHistory({ active }: { active: boolean }) {
             <Stat to={1160} prefix="$" label="estimated worth, staff only" tone="" active={on(0)} />
           </div>,
           <div key="h">
-            <div className="mk-chips" aria-hidden="true">
-              <span className="on">One line</span>
-              <span>By category</span>
+            <div className="mk-chips" role="group" aria-label="How to draw what is on hand">
+              <button className={cat ? '' : 'on'} aria-pressed={!cat} onClick={() => setCat(false)}>
+                One line
+              </button>
+              <button className={cat ? 'on' : ''} aria-pressed={cat} onClick={() => setCat(true)}>
+                By category
+              </button>
             </div>
-            <p className="mk-barlabel">
-              Now: <b>1,185</b> on hand
-            </p>
-            <svg className={`mk-line${drawn ? ' on' : ''}`} viewBox="0 0 300 100" aria-hidden="true" preserveAspectRatio="none">
-              <path className="area" d="M0 78 L50 70 L100 74 L150 52 L200 56 L250 34 L300 22 L300 100 L0 100Z" />
-              <path className="stroke" pathLength={1} d="M0 78 L50 70 L100 74 L150 52 L200 56 L250 34 L300 22" />
+            {cat ? (
+              <p className="mk-legend">
+                {handCats.map((c) => (
+                  <span key={c.n} style={vars({ '--c': c.c })}>
+                    {c.n}
+                  </span>
+                ))}
+              </p>
+            ) : (
+              <p className="mk-barlabel">
+                Now: <b>1,185</b> on hand
+              </p>
+            )}
+            <svg key={cat ? 'cat' : 'one'} className={`mk-line${drawn ? ' on' : ''}`} viewBox="0 0 480 120" preserveAspectRatio="none" aria-hidden="true">
+              {cat ? (
+                handCats.map((c, i) => <path key={c.n} className="stroke" pathLength={1} d={linePath(c.y)} style={vars({ '--c': c.c, '--i': i })} />)
+              ) : (
+                <>
+                  <path className="area" d={`${linePath(handOne)} L480 120 L0 120Z`} />
+                  <path className="stroke" pathLength={1} d={linePath(handOne)} style={vars({ '--c': '#b7791f', '--i': 0 })} />
+                </>
+              )}
             </svg>
             <div className="mk-axis" aria-hidden="true">
               <span>Oct 26</span>
@@ -512,56 +545,57 @@ function MockTeam({ active }: { active: boolean }) {
 
 /* ---------- the tour ---------- */
 
-type Panel = { id: string; tab: string; title: string; body: string; mock: (active: boolean) => ReactNode };
+/** `lead` is the highlighted start of the sentence and `rest` finishes it. */
+type Panel = { id: string; tab: string; lead: string; rest: string; mock: (active: boolean) => ReactNode };
 
 const panels: Panel[] = [
   {
     id: 'receive',
     tab: 'Receive',
-    title: 'A donation arrives.',
-    body: 'Add each item or a mixed bag. Say how full it is and where it went, and note who gave it if you like.',
+    lead: 'Record every donation',
+    rest: ', item by item or as a mixed bag, with how full it is, where it went and who gave it.',
     mock: (a) => <MockReceive active={a} />,
   },
   {
     id: 'give',
     tab: 'Give out',
-    title: 'A family comes in.',
-    body: 'Tap Give out and the shelf updates straight away. There is no tally sheet to add up on Friday.',
+    lead: 'Give supplies out in one tap',
+    rest: ' and the count updates straight away.',
     mock: () => <MockGiveOut />,
   },
   {
     id: 'low',
     tab: 'Low stock',
-    title: 'See what needs attention.',
-    body: 'The home screen shows what looks fine, what is running low and what needs a recount, before a shelf is empty.',
+    lead: 'See what is running low',
+    rest: ' before a shelf goes empty.',
     mock: (a) => <MockHome active={a} />,
   },
   {
     id: 'find',
     tab: 'Find',
-    title: 'Find it in seconds.',
-    body: 'Search every shelf, room and site at once. Know which place has the kids’ coats without calling anyone.',
+    lead: 'Find anything fast',
+    rest: ' by searching every shelf, room and site at once.',
     mock: (a) => <MockFind active={a} />,
   },
   {
     id: 'drives',
     tab: 'Drives',
-    title: 'Run a drive. Thank your supporters.',
-    body: 'Post what you need, set a goal, track what people promise and see who is due a thank-you.',
+    lead: 'Run drives',
+    rest: ', track what people promise, and see who is due a thank-you.',
     mock: (a) => <MockDrive active={a} />,
   },
   {
     id: 'history',
     tab: 'History',
-    title: 'A record you can trust.',
-    body: 'Every change is an entry, and nothing is edited or deleted. Look back at totals, charts and the full log for any period.',
+    lead: 'Keep a record you can trust',
+    rest: ', with every change saved and totals, charts and a full log to look back on.',
     mock: (a) => <MockHistory active={a} />,
   },
   {
     id: 'team',
     tab: 'Team',
-    title: 'No passwords. Clear roles.',
-    body: 'Invite people by email and choose what each can do. A shared tablet gets a one-time setup code, and you can switch it off any time.',
+    lead: 'Add your team by email',
+    rest: ', choose what each person can do, and set up shared tablets with a one-time code.',
     mock: (a) => <MockTeam active={a} />,
   },
 ];
@@ -789,14 +823,8 @@ export function Tour({ onSkip }: { onSkip: () => void }) {
             {active + 1} / {n}
           </span>
           <div className="tour-ctl">
-            <button className="tour-arrow" onClick={() => go(active - 1)} disabled={active === 0} aria-label="Previous feature">
-              {'←'}
-            </button>
-            <button className="tour-arrow" onClick={() => go(active + 1)} disabled={active === n - 1} aria-label="Next feature">
-              {'→'}
-            </button>
             <button className="tour-skip" onClick={onSkip}>
-              Skip the tour {'↓'}
+              Skip the tour
             </button>
           </div>
         </div>
@@ -810,8 +838,10 @@ export function Tour({ onSkip }: { onSkip: () => void }) {
               >
                 <div className="tour-in">
                   <div className="tour-copy">
-                    <h3>{p.title}</h3>
-                    <p>{p.body}</p>
+                    <h3>
+                      <span className="mark">{p.lead}</span>
+                      {p.rest}
+                    </h3>
                   </div>
                   <div className="tour-mock">{p.mock(i === active)}</div>
                 </div>

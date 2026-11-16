@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type MouseEvent } from 'react';
 import '../landing.css';
 import { Logo } from '../components/Logo';
 import { siteStats } from '../lib/siteStats';
@@ -18,24 +18,6 @@ function scrollToSection(id: string) {
 }
 
 /* ---------- small pieces ---------- */
-
-/** A button or link that leans toward the mouse. Moves in whole pixels so the text stays sharp. */
-function Magnetic({ children }: { children: ReactNode }) {
-  const onMove = (e: PointerEvent<HTMLSpanElement>) => {
-    if (e.pointerType !== 'mouse') return;
-    const el = e.currentTarget;
-    const r = el.getBoundingClientRect();
-    el.style.transform = `translate(${Math.round((e.clientX - (r.left + r.width / 2)) * 0.18)}px, ${Math.round((e.clientY - (r.top + r.height / 2)) * 0.24)}px)`;
-  };
-  const onLeave = (e: PointerEvent<HTMLSpanElement>) => {
-    e.currentTarget.style.transform = '';
-  };
-  return (
-    <span className="magnetic" onPointerMove={onMove} onPointerLeave={onLeave}>
-      {children}
-    </span>
-  );
-}
 
 /** A big number that counts up when it scrolls into view. The real value is also in the page text for search engines and screen readers. */
 function CountUp({ to, decimals = 0, prefix = '', suffix = '' }: { to: number; decimals?: number; prefix?: string; suffix?: string }) {
@@ -212,7 +194,7 @@ function Numbers() {
               <CountUp to={s.piloting} />
             </p>
             <p className="bignum-label">
-              nonprofits piloting it, out of {s.interviewed} interviewed. They are {s.serves}.
+              nonprofits piloting it, out of {s.interviewed} interviewed: {s.serves}.
             </p>
           </div>
           <div className="nums-pair">
@@ -283,7 +265,7 @@ function Strip() {
                 <span className="mq" key={`${half}-${rep}-${o.name}`}>
                   <b>{o.name}</b>
                   <em>
-                    {o.where} · {o.short}
+                    {o.where}. {o.short}. {o.facts}
                   </em>
                 </span>
               )),
@@ -330,6 +312,15 @@ export function Landing({ onSignIn }: { onSignIn: () => void }) {
         const r = run.current;
         if (r) {
           r.style.transform = `translate3d(${Math.round(p * (window.innerWidth - 26))}px, 0, 0)`;
+          // Over the dark green bands the squirrel turns cream so it does not disappear.
+          const at = window.innerHeight - 20;
+          r.classList.toggle(
+            'on-dark',
+            ['#numbers', '.marquee'].some((sel) => {
+              const b = document.querySelector(sel)?.getBoundingClientRect();
+              return Boolean(b && b.top < at && b.bottom > at);
+            }),
+          );
           if (Math.abs(window.scrollY - lastY) > 1) {
             r.dataset.dir = window.scrollY > lastY ? 'down' : 'up';
             r.classList.add('is-run');
@@ -414,20 +405,16 @@ export function Landing({ onSignIn }: { onSignIn: () => void }) {
                 ))}
               </h1>
               <p className="land-lead" data-reveal style={vars({ '--d': '200ms' })}>
-                Squirrels &amp; Seeds replaces the spreadsheet and the paper tally sheet with one simple tool for small nonprofits. It works on
-                any phone, keeps a record of every change, and needs no training.
+                Squirrels &amp; Seeds keeps a live count of the donated goods at your nonprofit, so your team always knows what is on the shelf
+                and what to ask for next. Anyone can use it from a phone, with no training.
               </p>
               <div className="land-cta" data-reveal style={vars({ '--d': '320ms' })}>
-                <Magnetic>
-                  <button className="btn seed big" onClick={onSignIn}>
-                    Sign in or sign up
-                  </button>
-                </Magnetic>
-                <Magnetic>
-                  <a className="btn alt big" href="/?demo">
-                    Try the live demo
-                  </a>
-                </Magnetic>
+                <button className="btn seed big" onClick={onSignIn}>
+                  Sign in or sign up
+                </button>
+                <a className="btn alt big" href="/?demo">
+                  Try the live demo
+                </a>
               </div>
             </div>
             <div data-reveal="scale" style={vars({ '--d': '250ms' })}>
@@ -465,7 +452,7 @@ export function Landing({ onSignIn }: { onSignIn: () => void }) {
                       <span>{o.what}</span>
                     </span>
                     <span className="give-go">
-                      Give {'↗'}
+                      Give
                       <span className="sr-only"> (opens their website)</span>
                     </span>
                   </a>
@@ -483,12 +470,12 @@ export function Landing({ onSignIn }: { onSignIn: () => void }) {
             <div className="about3-text" data-reveal="right" style={vars({ '--d': '150ms' })}>
               <p>
                 I study Systems Design Engineering at the University of Waterloo. Before that, I ran two donation drives that moved $50,000 in
-                goods to libraries, Indigenous schools, shelters and families, so I know how much work it is to keep track of what comes in
-                and goes out.
+                goods to libraries, Indigenous schools, shelters and families, so I know how hard it is to keep track of what comes in and
+                goes out.
               </p>
               <p>
                 I interviewed {siteStats.interviewed} local nonprofits about how they do it today and built Squirrels &amp; Seeds around what
-                they asked for. It is a working app, not a mock-up, and each organization only ever sees its own records.
+                they asked for. It works today, and each organization only ever sees its own records.
               </p>
             </div>
           </div>
@@ -500,26 +487,14 @@ export function Landing({ onSignIn }: { onSignIn: () => void }) {
               Ready to count your shelves?
             </h2>
             <div className="land-cta" data-reveal style={vars({ '--d': '150ms' })}>
-              <Magnetic>
-                <button className="btn big dark" onClick={onSignIn}>
-                  Sign in or sign up
-                </button>
-              </Magnetic>
-              <Magnetic>
-                <a className="btn big outline" href="/?demo">
-                  Try the live demo
-                </a>
-              </Magnetic>
+              <button className="btn big dark" onClick={onSignIn}>
+                Sign up
+              </button>
+              <a className="btn big outline" href="/?demo">
+                Try the live demo
+              </a>
             </div>
           </div>
-          <footer className="land-foot">
-            <div className="land-wrap">
-              <span>Squirrels &amp; Seeds, built by Laia Lehmann</span>
-              <button className="linkbtn" onClick={onSignIn}>
-                Sign in
-              </button>
-            </div>
-          </footer>
         </section>
       </main>
     </div>

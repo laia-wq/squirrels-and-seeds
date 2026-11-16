@@ -140,7 +140,7 @@ export function Shell({ org, onReload }: { org: OrgContext; onReload: () => Prom
             <button onClick={toggleTheme}>{en.theme}</button>
             <br />
             {org.readOnly ? (
-              <button onClick={leaveDemo}>← Back to the website</button>
+              <button onClick={leaveDemo}>Back to the website</button>
             ) : (
               <button onClick={() => supabase.auth.signOut()}>{en.signOut}</button>
             )}
@@ -152,7 +152,7 @@ export function Shell({ org, onReload }: { org: OrgContext; onReload: () => Prom
             <p className="demo-bar" role="note">
               <span>{en.home.demoBar}</span>
               <button type="button" className="linkbtn" onClick={leaveDemo}>
-                ← Back to the website
+                Back to the website
               </button>
             </p>
           )}

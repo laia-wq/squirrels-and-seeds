@@ -117,7 +117,7 @@ export function Login({ onStation, onBack }: { onStation: () => void; onBack: ()
         )}
         <p className="sub" style={{ marginTop: 10 }}>
           <button type="button" className="linkbtn" style={{ color: 'var(--forest)' }} onClick={onBack}>
-            ← What is Squirrels &amp; Seeds?
+            What is Squirrels &amp; Seeds?
           </button>{' '}
           <a className="linkbtn" style={{ display: 'inline-flex', alignItems: 'center' }} href="/?demo">
             Try the live demo
