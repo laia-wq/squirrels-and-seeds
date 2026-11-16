@@ -1,55 +1,30 @@
-import { useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
 import '../landing.css';
 import { Logo } from '../components/Logo';
 import { siteStats } from '../lib/siteStats';
-import { useCountUp, usePointerVars, useReveal, useSeedTrail, useTween } from '../lib/motion';
+import { spotlight } from '../lib/spotlight';
+import { smoothScrollTo, useCountUp, useReveal, useTween, useWindLeaves } from '../lib/motion';
+import { Tour } from './LandingTour';
 
 const vars = (o: Record<string, string | number>) => o as CSSProperties;
 const fmt = (n: number, decimals = 0) => n.toLocaleString('en-CA', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+const NAV = 64; // height of the sticky menu
+
+/** Glides the page so a section starts just under the menu. */
+function scrollToSection(id: string) {
+  const el = document.getElementById(id);
+  if (el) smoothScrollTo(el.getBoundingClientRect().top + window.scrollY - NAV);
+}
 
 /* ---------- small pieces ---------- */
 
-function Leaf() {
-  return (
-    <svg viewBox="-4 6 56 66" aria-hidden="true">
-      <path d="M28 70C4 64 -2 36 20 8C44 22 50 52 28 70Z" fill="currentColor" />
-      <path d="M27 64C18 48 18 30 20 18" stroke="#1f3b2d" strokeOpacity=".55" strokeWidth="2.5" fill="none" strokeLinecap="round" />
-    </svg>
-  );
-}
-
-function Seed() {
-  return (
-    <svg viewBox="0 0 20 28" aria-hidden="true">
-      <ellipse cx="10" cy="14" rx="7" ry="11" fill="currentColor" />
-      <path d="M10 5C8 10 8 18 10 23" stroke="#1f3b2d" strokeOpacity=".4" strokeWidth="1.6" fill="none" strokeLinecap="round" />
-    </svg>
-  );
-}
-
-// Drifting leaves and seeds. They bob on their own and lean away from the mouse (depth = how far).
-const floaters = [
-  { k: 'leaf', c: 'sage', x: 4, y: 14, s: 64, depth: 26, t: 9, d: 0, r: -24 },
-  { k: 'seed', c: 'gold', x: 14, y: 70, s: 26, depth: 44, t: 7, d: 1.2, r: 20 },
-  { k: 'leaf', c: 'moss', x: 24, y: 36, s: 38, depth: 14, t: 11, d: 2.4, r: 40 },
-  { k: 'seed', c: 'gold', x: 46, y: 8, s: 22, depth: 38, t: 8, d: 0.6, r: -30 },
-  { k: 'leaf', c: 'sage', x: 52, y: 84, s: 52, depth: 30, t: 10, d: 3, r: 12 },
-  { k: 'seed', c: 'sage', x: 64, y: 22, s: 30, depth: 20, t: 9, d: 1.8, r: 50 },
-  { k: 'leaf', c: 'gold', x: 76, y: 6, s: 34, depth: 48, t: 12, d: 0.3, r: -50 },
-  { k: 'leaf', c: 'moss', x: 90, y: 40, s: 72, depth: 18, t: 10, d: 2, r: 28 },
-  { k: 'seed', c: 'gold', x: 84, y: 78, s: 24, depth: 40, t: 7, d: 2.8, r: -12 },
-  { k: 'seed', c: 'moss', x: 34, y: 92, s: 28, depth: 22, t: 8, d: 1, r: 64 },
-  { k: 'leaf', c: 'sage', x: 96, y: 88, s: 44, depth: 34, t: 11, d: 3.4, r: -36 },
-  { k: 'leaf', c: 'gold', x: 2, y: 52, s: 30, depth: 42, t: 9, d: 0.9, r: 58 },
-] as const;
-
-/** A button or link that leans toward the mouse. */
+/** A button or link that leans toward the mouse. Moves in whole pixels so the text stays sharp. */
 function Magnetic({ children }: { children: ReactNode }) {
   const onMove = (e: PointerEvent<HTMLSpanElement>) => {
     if (e.pointerType !== 'mouse') return;
     const el = e.currentTarget;
     const r = el.getBoundingClientRect();
-    el.style.transform = `translate(${((e.clientX - (r.left + r.width / 2)) * 0.22).toFixed(1)}px, ${((e.clientY - (r.top + r.height / 2)) * 0.3).toFixed(1)}px)`;
+    el.style.transform = `translate(${Math.round((e.clientX - (r.left + r.width / 2)) * 0.18)}px, ${Math.round((e.clientY - (r.top + r.height / 2)) * 0.24)}px)`;
   };
   const onLeave = (e: PointerEvent<HTMLSpanElement>) => {
     e.currentTarget.style.transform = '';
@@ -61,40 +36,18 @@ function Magnetic({ children }: { children: ReactNode }) {
   );
 }
 
-/** A feature tile that tilts toward the mouse and lights up under it. */
-function Tile({ children, className = '' }: { children: ReactNode; className?: string }) {
-  const onMove = (e: PointerEvent<HTMLDivElement>) => {
-    if (e.pointerType !== 'mouse') return;
-    const el = e.currentTarget;
-    const r = el.getBoundingClientRect();
-    const x = e.clientX - r.left;
-    const y = e.clientY - r.top;
-    el.style.setProperty('--sx', `${x}px`);
-    el.style.setProperty('--sy', `${y}px`);
-    el.style.setProperty('--rx', `${((y / r.height - 0.5) * -7).toFixed(2)}deg`);
-    el.style.setProperty('--ry', `${((x / r.width - 0.5) * 7).toFixed(2)}deg`);
-  };
-  const onLeave = (e: PointerEvent<HTMLDivElement>) => {
-    e.currentTarget.style.setProperty('--rx', '0deg');
-    e.currentTarget.style.setProperty('--ry', '0deg');
-  };
-  return (
-    <div className={`tile ${className}`} onPointerMove={onMove} onPointerLeave={onLeave}>
-      {children}
-    </div>
-  );
-}
-
 /** A big number that counts up when it scrolls into view. The real value is also in the page text for search engines and screen readers. */
-function CountUp({ to, decimals = 0, suffix = '' }: { to: number; decimals?: number; suffix?: string }) {
+function CountUp({ to, decimals = 0, prefix = '', suffix = '' }: { to: number; decimals?: number; prefix?: string; suffix?: string }) {
   const [ref, v] = useCountUp(to);
   return (
     <>
       <span ref={ref} aria-hidden="true">
+        {prefix}
         {fmt(v, decimals)}
         {suffix}
       </span>
       <span className="sr-only">
+        {prefix}
         {fmt(to, decimals)}
         {suffix}
       </span>
@@ -110,23 +63,6 @@ function statusFor(count: number) {
   if (count <= 0) return { tone: 'out', text: 'Out of stock' };
   if (count < 30) return { tone: 'low', text: 'Running low' };
   return { tone: 'ok', text: 'Looking fine' };
-}
-
-function LogList({ entries }: { entries: Entry[] }) {
-  return (
-    <ul className="shelf-log">
-      {entries.slice(0, 4).map((e) => (
-        <li key={e.id} className={e.undone ? 'undone' : ''}>
-          <b className={e.delta > 0 ? 'in' : 'out'}>
-            {e.delta > 0 ? '+' : '−'}
-            {Math.abs(e.delta)}
-          </b>
-          <span>{e.label}</span>
-          {e.undone && <em>undone</em>}
-        </li>
-      ))}
-    </ul>
-  );
 }
 
 function Shelf() {
@@ -148,10 +84,7 @@ function Shelf() {
     });
 
   return (
-    <div className="shelf" role="group" aria-label="Try it: a shelf of diapers">
-      <p className="shelf-try">
-        <span className="dot" aria-hidden="true" /> Try it. Nothing is saved.
-      </p>
+    <div className="shelf" role="group" aria-label="A shelf of diapers you can change">
       <p className="shelf-item">Diapers, size 3</p>
       <p className="shelf-count">
         <span aria-hidden="true">{Math.round(shown)}</span>
@@ -175,188 +108,87 @@ function Shelf() {
           Undo last
         </button>
       </div>
-      {entries.length === 0 ? <p className="shelf-hint">Press a button. Every change becomes an entry, and undo adds one more instead of erasing.</p> : <LogList entries={entries} />}
+      {entries.length === 0 ? (
+        <p className="shelf-hint">Every change becomes an entry, and undo adds one more instead of erasing.</p>
+      ) : (
+        <ul className="shelf-log">
+          {entries.slice(0, 3).map((e) => (
+            <li key={e.id} className={e.undone ? 'undone' : ''}>
+              <b className={e.delta > 0 ? 'in' : 'out'}>
+                {e.delta > 0 ? '+' : '−'}
+                {Math.abs(e.delta)}
+              </b>
+              <span>{e.label}</span>
+              {e.undone && <em>undone</em>}
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
-  );
-}
-
-/* ---------- scroll story ---------- */
-
-const e1: Entry = { id: 1, label: 'Received', delta: 24 };
-const e2: Entry = { id: 2, label: 'Given out', delta: -6 };
-const e3: Entry = { id: 3, label: 'Given out, busy week', delta: -48 };
-const e4: Entry = { id: 4, label: 'Undid “Given out, busy week”', delta: 48 };
-
-const story = [
-  {
-    title: 'A donation arrives.',
-    body: 'Someone drops off 24 packs of diapers. Tap Receive, pick the item, type 24. The shelf count goes up, and the entry keeps the date and who recorded it.',
-    count: 72,
-    banner: { tone: 'ok', text: 'Looking fine' },
-    log: [e1],
-  },
-  {
-    title: 'A family comes in.',
-    body: 'Tap Give out and type what they took. The count drops straight away. There is no tally sheet to add up at the end of the week.',
-    count: 66,
-    banner: { tone: 'ok', text: 'Looking fine' },
-    log: [e2, e1],
-  },
-  {
-    title: 'The shelf runs low.',
-    body: 'After a busy week the home screen flags what is running low, so you can ask for more before the day it is empty.',
-    count: 18,
-    banner: { tone: 'low', text: 'Running low: time to ask for donations' },
-    log: [e3, e2, e1],
-  },
-  {
-    title: 'Typed the wrong number?',
-    body: 'Entries cannot be edited or deleted, so the record stays honest. You undo one, and the undo is its own entry that anyone can see.',
-    count: 66,
-    banner: { tone: 'ok', text: 'Back to normal' },
-    log: [e4, { ...e3, undone: true }, e2, e1],
-  },
-] as const;
-
-function StoryCard({ step }: { step: number }) {
-  const s = story[step] ?? story[0];
-  const shown = useTween(s.count);
-  const st = statusFor(s.count);
-  return (
-    <div className="scard">
-      <div className="scard-head">
-        <span className="dots">
-          <i />
-          <i />
-          <i />
-        </span>
-        <span>Diapers, size 3</span>
-      </div>
-      <p className="scard-count">
-        {Math.round(shown)}
-        <small>packs</small>
-      </p>
-      <div className="shelf-bar">
-        <i className={st.tone} style={{ width: `${Math.max(2, Math.min(100, (shown / 72) * 100))}%` }} />
-      </div>
-      <p key={step} className={`scard-banner ${s.banner.tone}`}>
-        {s.banner.text}
-      </p>
-      <LogList entries={[...s.log]} />
-    </div>
-  );
-}
-
-function Story() {
-  const [active, setActive] = useState(0);
-  const list = useRef<HTMLOListElement>(null);
-  useEffect(() => {
-    const el = list.current;
-    if (!el || !('IntersectionObserver' in window)) return;
-    const io = new IntersectionObserver(
-      (entries) => {
-        for (const e of entries) if (e.isIntersecting) setActive(Number((e.target as HTMLElement).dataset.i));
-      },
-      { rootMargin: '-42% 0px -42% 0px' },
-    );
-    el.querySelectorAll('.story-step').forEach((n) => io.observe(n));
-    return () => io.disconnect();
-  }, []);
-  return (
-    <section id="story" className="land-section story" aria-labelledby="story-h">
-      <div className="land-wrap">
-        <p className="land-eyebrow" data-reveal>
-          How it works
-        </p>
-        <h2 id="story-h" className="big-h2" data-reveal>
-          A day at the pantry, in four taps.
-        </h2>
-        <div className="story-grid">
-          <div className="story-visual" aria-hidden="true">
-            <StoryCard step={active} />
-          </div>
-          <ol className="story-steps" ref={list}>
-            {story.map((s, i) => (
-              <li key={s.title} data-i={i} className={`story-step${active === i ? ' on' : ''}`}>
-                <span className="story-n">{i + 1}</span>
-                <h3>{s.title}</h3>
-                <p>{s.body}</p>
-              </li>
-            ))}
-          </ol>
-        </div>
-      </div>
-    </section>
   );
 }
 
 /* ---------- numbers ---------- */
-
-function Race({ title, before, after }: { title: string; before: number; after: number }) {
-  const times = Math.round(before / after);
-  return (
-    <div className="race" data-reveal>
-      <h3>{title}</h3>
-      <div className="race-row">
-        <span>Before</span>
-        <div className="bar bad">
-          <i style={vars({ '--w': 1 })} />
-        </div>
-        <b>{fmt(before, before < 10 ? 1 : 0)} s</b>
-      </div>
-      <div className="race-row">
-        <span>After</span>
-        <div className="bar good">
-          <i style={vars({ '--w': after / before })} />
-        </div>
-        <b>{fmt(after, 2)} s</b>
-      </div>
-      <p className="race-x">
-        <CountUp to={times} suffix={'×'} /> <span>faster</span>
-      </p>
-    </div>
-  );
-}
 
 function Numbers() {
   const s = siteStats;
   return (
     <section id="numbers" className="nums" aria-labelledby="numbers-h">
       <div className="land-wrap">
-        <p className="land-eyebrow on-dark" data-reveal>
-          By the numbers
-        </p>
         <h2 id="numbers-h" className="sr-only">
-          By the numbers
+          Squirrels &amp; Seeds in numbers
         </h2>
-        <p className="bignum" data-reveal>
-          <CountUp to={s.loadTest.extraRecords} />
-        </p>
-        <p className="bignum-label" data-reveal>
-          extra records thrown at it in a load test. Then everything was rolled back, and the app was still quick.
-        </p>
-        <div className="races">
-          <Race title="Loading the stock list" before={s.loadTest.stockBefore} after={s.loadTest.stockAfter} />
-          <Race title="Building the history charts" before={s.loadTest.chartBefore} after={s.loadTest.chartAfter} />
+        <div className="nums-top">
+          <div data-reveal="left">
+            <p className="bignum">
+              <CountUp to={s.interviewed} />
+            </p>
+            <p className="bignum-label">nonprofits interviewed about how they keep track of donations</p>
+          </div>
+          <div data-reveal="right" style={vars({ '--d': '150ms' })}>
+            <p className="bignum gold">
+              <CountUp to={s.piloting} />
+            </p>
+            <p className="bignum-label">piloting Squirrels &amp; Seeds with their teams</p>
+          </div>
         </div>
-        <div className="mini-nums">
+        <p className="nums-serves" data-reveal>
+          Pilot organizations include {s.serves}.
+        </p>
+        <div className="nums-grid">
           <div data-reveal>
             <b>
-              <CountUp to={s.nonprofitsSetUp} />
+              <CountUp to={s.goodsMoved} prefix="$" />
             </b>
-            <span>local nonprofits set up to try it, using example stock while they decide</span>
+            <span>in donated goods moved through the donation drives this tool grew out of</span>
           </div>
-          <div data-reveal style={vars({ '--d': '120ms' })}>
+          <div data-reveal style={vars({ '--d': '100ms' })}>
             <b>
-              <CountUp to={0} />
+              <CountUp to={s.records} />
             </b>
-            <span>passwords to remember. Sign-in is a code sent to your email</span>
+            <span>records handled, and the stock list still opens in {fmt(s.stockLoadSeconds, 2)} seconds</span>
+          </div>
+          <div data-reveal style={vars({ '--d': '200ms' })}>
+            <b>
+              <CountUp to={s.feedbackRounds} />
+            </b>
+            <span>rounds of pilot feedback already built in, from counting by weight to weekly giving charts</span>
+          </div>
+          <div data-reveal style={vars({ '--d': '300ms' })}>
+            <b>
+              <CountUp to={s.passwords} />
+            </b>
+            <span>passwords to remember. Signing in takes a code sent to your email</span>
           </div>
         </div>
-        <p className="nums-note" data-reveal>
-          Squirrels &amp; Seeds is new, so these are honest numbers about how it is built and how far it has got, as of {s.asOf}.
-          Real usage numbers will go here once nonprofits start counting real stock.
-        </p>
+        <div className="nums-track" data-reveal>
+          <span>The pilots track</span>
+          <ul>
+            {s.tracked.map((t) => (
+              <li key={t}>{t}</li>
+            ))}
+          </ul>
+        </div>
       </div>
     </section>
   );
@@ -364,21 +196,27 @@ function Numbers() {
 
 /* ---------- the page ---------- */
 
-const marquee = ['Receive', 'Give out', 'Move', 'Count', 'Undo', 'Drives', 'Supporters', 'Shared tablets', 'No passwords'];
+const marquee = ['Donations in', 'Supplies out', 'Low-stock warnings', 'Counted by weight', 'Drives and pledges', 'Thank-you reminders', 'Weekly giving charts', 'Shared front-desk tablets', 'Export to a spreadsheet'];
 const headline = ['Know', "what's", 'on', 'every', 'shelf.'];
+const sections = [
+  { id: 'features', label: 'Features' },
+  { id: 'numbers', label: 'Numbers' },
+  { id: 'give', label: 'Give' },
+  { id: 'about', label: 'About' },
+];
 
 export function Landing({ onSignIn }: { onSignIn: () => void }) {
   const root = useRef<HTMLDivElement>(null);
   const hero = useRef<HTMLElement>(null);
-  const drops = useRef<HTMLDivElement>(null);
+  const wind = useRef<HTMLCanvasElement>(null);
   const bar = useRef<HTMLDivElement>(null);
   const [scrolled, setScrolled] = useState(false);
+  const [current, setCurrent] = useState('');
 
   useReveal(root);
-  usePointerVars(hero);
-  useSeedTrail(hero, drops);
+  useWindLeaves(hero, wind);
 
-  // Thin progress line under the menu, and a shadow once the page has moved.
+  // Thin progress line under the menu, a shadow once the page has moved, and which section is showing.
   useEffect(() => {
     let raf = 0;
     const update = () => {
@@ -387,6 +225,12 @@ export function Landing({ onSignIn }: { onSignIn: () => void }) {
         const max = document.documentElement.scrollHeight - window.innerHeight;
         if (bar.current) bar.current.style.transform = `scaleX(${max > 0 ? Math.min(1, window.scrollY / max) : 0})`;
         setScrolled(window.scrollY > 8);
+        let now = '';
+        for (const s of sections) {
+          const el = document.getElementById(s.id);
+          if (el && el.getBoundingClientRect().top <= NAV + window.innerHeight * 0.35) now = s.id;
+        }
+        setCurrent(now);
       });
     };
     update();
@@ -399,6 +243,11 @@ export function Landing({ onSignIn }: { onSignIn: () => void }) {
     };
   }, []);
 
+  const jump = (id: string) => (e: MouseEvent) => {
+    e.preventDefault();
+    scrollToSection(id);
+  };
+
   return (
     <div className="landing" ref={root}>
       <a className="skip-link" href="#top">
@@ -406,15 +255,23 @@ export function Landing({ onSignIn }: { onSignIn: () => void }) {
       </a>
       <header className={`land-bar${scrolled ? ' is-scrolled' : ''}`}>
         <div className="land-wrap land-bar-in">
-          <span className="land-brand">
+          <a
+            className="land-brand"
+            href="/"
+            onClick={(e) => {
+              e.preventDefault();
+              smoothScrollTo(0);
+            }}
+          >
             <Logo size={34} />
             <b>Squirrels &amp; Seeds</b>
-          </span>
+          </a>
           <nav aria-label="Page sections" className="land-links">
-            <a href="#story">How it works</a>
-            <a href="#numbers">By the numbers</a>
-            <a href="#features">Features</a>
-            <a href="#about">About</a>
+            {sections.map((s) => (
+              <a key={s.id} href={`#${s.id}`} onClick={jump(s.id)} aria-current={current === s.id ? 'true' : undefined}>
+                {s.label}
+              </a>
+            ))}
             <a href="/?demo">Live demo</a>
           </nav>
           <button className="btn land-signin" onClick={onSignIn}>
@@ -426,22 +283,9 @@ export function Landing({ onSignIn }: { onSignIn: () => void }) {
 
       <main id="top">
         <section className="hero2" ref={hero}>
-          <div className="hero2-glow" aria-hidden="true" />
-          <div className="floaters" aria-hidden="true">
-            {floaters.map((f, i) => (
-              <span key={i} className={`fl ${f.c}`} style={vars({ left: `${f.x}%`, top: `${f.y}%`, width: f.s, '--depth': f.depth })}>
-                <span className="fl-in" style={vars({ '--t': `${f.t}s`, '--dl': `-${f.d}s`, '--r': `${f.r}deg` })}>
-                  {f.k === 'leaf' ? <Leaf /> : <Seed />}
-                </span>
-              </span>
-            ))}
-          </div>
-          <div className="drops" ref={drops} aria-hidden="true" />
+          <canvas className="wind" ref={wind} aria-hidden="true" />
           <div className="land-wrap hero2-grid">
             <div className="hero2-copy">
-              <p className="land-eyebrow" data-reveal>
-                For food banks and community nonprofits
-              </p>
               <h1 className="big-h">
                 {headline.map((w, i) => (
                   <span key={w}>
@@ -452,8 +296,8 @@ export function Landing({ onSignIn }: { onSignIn: () => void }) {
                 ))}
               </h1>
               <p className="land-lead" data-reveal style={vars({ '--d': '200ms' })}>
-                Squirrels &amp; Seeds is an inventory tool for small nonprofits. It replaces the spreadsheet and the paper tally sheet,
-                works on a phone, and needs no training.
+                Squirrels &amp; Seeds replaces the spreadsheet and the paper tally sheet with one simple tool for small nonprofits. It works on
+                any phone, keeps a record of every change, and needs no training.
               </p>
               <div className="land-cta" data-reveal style={vars({ '--d': '320ms' })}>
                 <Magnetic>
@@ -467,26 +311,20 @@ export function Landing({ onSignIn }: { onSignIn: () => void }) {
                   </a>
                 </Magnetic>
               </div>
-              <p className="land-note" data-reveal style={vars({ '--d': '420ms' })}>
-                No password: we email you a code. The demo needs no sign-in, and nothing you do in it is saved.
-              </p>
             </div>
             <div data-reveal="scale" style={vars({ '--d': '250ms' })}>
               <Shelf />
             </div>
           </div>
-          <p className="scroll-cue" aria-hidden="true">
-            Scroll <i />
-          </p>
         </section>
 
         <div className="marquee" aria-hidden="true">
           <div className="marquee-track">
             {[0, 1].map((n) => (
               <span key={n}>
-                {marquee.map((m) => (
-                  <b key={m + n}>
-                    {m} <i>{'•'}</i>{' '}
+                {marquee.map((m, i) => (
+                  <b key={m + n} className={i % 2 ? 'alt' : ''}>
+                    {m}
                   </b>
                 ))}
               </span>
@@ -494,100 +332,64 @@ export function Landing({ onSignIn }: { onSignIn: () => void }) {
           </div>
         </div>
 
-        <Story />
+        <Tour onSkip={() => scrollToSection('numbers')} />
         <Numbers />
 
-        <section id="features" className="land-section" aria-labelledby="features-h">
+        <section id="give" className="give" aria-labelledby="give-h">
           <div className="land-wrap">
-            <p className="land-eyebrow" data-reveal>
-              Features
-            </p>
-            <h2 id="features-h" className="big-h2" data-reveal>
-              Made for small teams with a lot to do.
-            </h2>
-            <ul className="bento">
-              <li className="sp4" data-reveal>
-                <Tile>
-                  <h3>Receive and give out</h3>
-                  <p>Record a donation coming in or a family going home with supplies in a few taps. Each entry says who, what and where.</p>
-                  <div className="chip-row" aria-hidden="true">
-                    <span className="chip in">+24</span>
-                    <span className="chip out">{'−'}6</span>
-                    <span className="chip in">+12</span>
-                    <span className="chip out">{'−'}3</span>
-                  </div>
-                </Tile>
-              </li>
-              <li className="sp2" data-reveal style={vars({ '--d': '100ms' })}>
-                <Tile>
-                  <h3>Know what is running low</h3>
-                  <p>The home screen shows what looks fine, what is running low and what needs a recount.</p>
-                  <span className="sh-pill low pulse" aria-hidden="true">
-                    Running low
-                  </span>
-                </Tile>
-              </li>
-              <li className="sp2" data-reveal>
-                <Tile>
-                  <h3>A history that cannot be changed</h3>
-                  <p>Nothing is deleted or edited. A mistake is undone with a new entry, so the record can be trusted.</p>
-                </Tile>
-              </li>
-              <li className="sp2" data-reveal style={vars({ '--d': '100ms' })}>
-                <Tile>
-                  <h3>Shared tablets, no passwords</h3>
-                  <p>Staff sign in with a code sent to their email. A front-desk tablet is set up once with a short code.</p>
-                  <div className="code" aria-hidden="true">
-                    {[4, 8, 2, 9, 1, 7, 3, 5].map((d, i) => (
-                      <i key={i} style={vars({ '--i': i })}>
-                        {d}
-                      </i>
-                    ))}
-                  </div>
-                </Tile>
-              </li>
-              <li className="sp2" data-reveal style={vars({ '--d': '200ms' })}>
-                <Tile>
-                  <h3>Needs, drives and supporters</h3>
-                  <p>Post what you need, plan a drive, track pledges, and keep follow-ups so supporters get thanked.</p>
-                </Tile>
-              </li>
-              <li className="sp6" data-reveal>
-                <Tile className="wide">
-                  <h3>Everyone sees only what they need</h3>
-                  <p>Works on a phone or a laptop. Each person has a role, and each organization only ever sees its own records.</p>
-                  <div className="chip-row roles" aria-hidden="true">
-                    <span className="chip">Admin</span>
-                    <span className="chip">Staff</span>
-                    <span className="chip">Volunteer</span>
-                    <span className="chip">Shared tablet</span>
-                  </div>
-                </Tile>
-              </li>
+            <div className="give-head">
+              <h2 id="give-h" className="big-h2" data-reveal>
+                Give to the nonprofits using it.
+              </h2>
+              <p data-reveal="right" style={vars({ '--d': '150ms' })}>
+                Many of them are small and easy to miss. Pick one and give straight to them, on their own page. Nothing is collected on this
+                site.
+              </p>
+            </div>
+            <ul className="give-grid">
+              {spotlight.map((o, i) => (
+                <li key={o.name} data-reveal={i % 2 ? 'right' : 'left'}>
+                  <a className="give-card" href={o.url} target="_blank" rel="noopener noreferrer">
+                    <span className="give-badge" aria-hidden="true">
+                      {o.name.charAt(0)}
+                    </span>
+                    <span className="give-body">
+                      <b>{o.name}</b>
+                      <em>{o.where}</em>
+                      <span>{o.what}</span>
+                    </span>
+                    <span className="give-go">
+                      Give {'↗'}
+                      <span className="sr-only"> (opens their website)</span>
+                    </span>
+                  </a>
+                </li>
+              ))}
             </ul>
           </div>
         </section>
 
-        <section id="about" className="land-section about2" aria-labelledby="about-h">
-          <div className="land-wrap about2-grid">
-            <h2 id="about-h" className="big-h2" data-reveal>
+        <section id="about" className="about3" aria-labelledby="about-h">
+          <div className="land-wrap about3-in">
+            <h2 id="about-h" className="big-h2" data-reveal="left">
               Built by <span className="mark">Laia Lehmann</span>.
             </h2>
-            <div data-reveal style={vars({ '--d': '150ms' })}>
+            <div className="about3-text" data-reveal="right" style={vars({ '--d': '150ms' })}>
               <p>
-                Squirrels &amp; Seeds started from conversations with local nonprofits about how they keep track of donations today, and
-                what would make that easier without a week of training.
+                I study Systems Design Engineering at the University of Waterloo. Before that, I ran two donation drives that moved{' '}
+                ${fmt(siteStats.goodsMoved)} in goods to libraries, Indigenous schools, shelters and families, so I know how much work it is to
+                keep track of what comes in and goes out.
               </p>
               <p>
-                It is a working app, not a mock-up: a React and TypeScript front end on a Postgres database with row-level security, so each
-                organization only ever sees its own records.
+                I interviewed {siteStats.interviewed} local nonprofits about how they do it today and built Squirrels &amp; Seeds around what
+                they asked for. It is a working app, not a mock-up, and each organization only ever sees its own records.
               </p>
             </div>
           </div>
         </section>
 
         <section className="final" aria-labelledby="final-h">
-          <div className="land-wrap">
+          <div className="land-wrap final-in">
             <h2 id="final-h" className="big-h2" data-reveal>
               Ready to count your shelves?
             </h2>
@@ -604,17 +406,16 @@ export function Landing({ onSignIn }: { onSignIn: () => void }) {
               </Magnetic>
             </div>
           </div>
+          <footer className="land-foot">
+            <div className="land-wrap">
+              <span>Squirrels &amp; Seeds, built by Laia Lehmann</span>
+              <button className="linkbtn" onClick={onSignIn}>
+                Sign in
+              </button>
+            </div>
+          </footer>
         </section>
       </main>
-
-      <footer className="land-foot">
-        <div className="land-wrap">
-          <span>Squirrels &amp; Seeds, built by Laia Lehmann</span>
-          <button className="linkbtn" onClick={onSignIn}>
-            Sign in
-          </button>
-        </div>
-      </footer>
     </div>
   );
 }

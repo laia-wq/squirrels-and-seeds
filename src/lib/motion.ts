@@ -6,7 +6,58 @@ import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 're
 export const reducedMotion = () =>
   typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-const hasMouse = () => typeof window !== 'undefined' && window.matchMedia('(pointer: fine)').matches;
+/** Follows a CSS media query (for example the screen size) and re-renders when it changes. */
+export function useMediaQuery(query: string) {
+  const [matches, setMatches] = useState(() => typeof window !== 'undefined' && window.matchMedia(query).matches);
+  useEffect(() => {
+    const mq = window.matchMedia(query);
+    const on = () => setMatches(mq.matches);
+    on();
+    mq.addEventListener('change', on);
+    return () => mq.removeEventListener('change', on);
+  }, [query]);
+  return matches;
+}
+
+let stopGlide: (() => void) | null = null;
+
+/** True while a glide started by smoothScrollTo is still running. */
+export const isGliding = () => stopGlide !== null;
+
+/** Scrolls the page to a height with an eased glide. A wheel, touch or key press stops it, and a newer glide replaces it. */
+export function smoothScrollTo(top: number) {
+  stopGlide?.();
+  const target = Math.max(0, Math.round(top));
+  const from = window.scrollY;
+  const dist = target - from;
+  const jump = () => window.scrollTo({ top: target, left: 0, behavior: 'instant' as ScrollBehavior });
+  if (reducedMotion() || Math.abs(dist) < 4) {
+    jump();
+    return;
+  }
+  const duration = Math.min(1300, Math.max(550, Math.abs(dist) * 0.4));
+  const t0 = performance.now();
+  let raf = 0;
+  const stop = () => {
+    cancelAnimationFrame(raf);
+    window.removeEventListener('wheel', stop);
+    window.removeEventListener('touchstart', stop);
+    window.removeEventListener('keydown', stop);
+    if (stopGlide === stop) stopGlide = null;
+  };
+  stopGlide = stop;
+  const tick = (t: number) => {
+    const p = Math.min(1, (t - t0) / duration);
+    const e = p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
+    window.scrollTo({ top: Math.round(from + dist * e), left: 0, behavior: 'instant' as ScrollBehavior });
+    if (p < 1) raf = requestAnimationFrame(tick);
+    else stop();
+  };
+  window.addEventListener('wheel', stop, { passive: true });
+  window.addEventListener('touchstart', stop, { passive: true });
+  window.addEventListener('keydown', stop);
+  raf = requestAnimationFrame(tick);
+}
 
 /** Fades and slides in every [data-reveal] element the first time it scrolls into view. */
 export function useReveal(root: RefObject<HTMLElement>) {
@@ -94,60 +145,184 @@ export function useTween(target: number, duration = 550) {
   return value;
 }
 
-/** Writes the mouse position into CSS variables (--mx, --my as %, --px, --py from -1 to 1) on the element. */
-export function usePointerVars(ref: RefObject<HTMLElement>) {
+/** True a little while after `active` turns on, and false again shortly after it turns off. Used to play a small scene when a panel is shown. */
+export function useAfter(active: boolean, ms: number) {
+  const [on, setOn] = useState(false);
   useEffect(() => {
-    const el = ref.current;
-    if (!el || reducedMotion() || !hasMouse()) return;
-    let raf = 0;
-    const onMove = (e: PointerEvent) => {
-      const r = el.getBoundingClientRect();
-      const x = (e.clientX - r.left) / r.width;
-      const y = (e.clientY - r.top) / r.height;
-      cancelAnimationFrame(raf);
-      raf = requestAnimationFrame(() => {
-        el.style.setProperty('--mx', `${(x * 100).toFixed(1)}%`);
-        el.style.setProperty('--my', `${(y * 100).toFixed(1)}%`);
-        el.style.setProperty('--px', ((x - 0.5) * 2).toFixed(3));
-        el.style.setProperty('--py', ((y - 0.5) * 2).toFixed(3));
-      });
-    };
-    el.addEventListener('pointermove', onMove);
-    return () => {
-      el.removeEventListener('pointermove', onMove);
-      cancelAnimationFrame(raf);
-    };
-  }, [ref]);
+    const t = window.setTimeout(() => setOn(active), active ? (reducedMotion() ? 0 : ms) : 450);
+    return () => window.clearTimeout(t);
+  }, [active, ms]);
+  return on;
 }
 
-/** Drops a little seed behind the mouse as it moves over the element. */
-export function useSeedTrail(area: RefObject<HTMLElement>, layer: RefObject<HTMLElement>) {
+/* ---------- falling leaves and seeds that the mouse blows around ---------- */
+
+type Bit = { x: number; y: number; vx: number; vy: number; size: number; rot: number; spin: number; seed: boolean; color: string; phase: number; freq: number };
+
+const LEAF = new Path2D('M0 -1 C 0.95 -0.45 0.95 0.55 0 1 C -0.95 0.55 -0.95 -0.45 0 -1 Z');
+const VEIN = new Path2D('M0 0.78 L0 -0.55');
+const SEED = new Path2D();
+SEED.ellipse(0, 0, 0.42, 0.78, 0, 0, Math.PI * 2);
+const COLORS = ['#a5b89b', '#8fae85', '#c98a2b', '#d9b36a', '#b9c9a8'];
+
+/**
+ * Leaves and seeds drift down the area all the time. The mouse (or a finger) acts like wind: it pushes
+ * them away and carries them along in the direction it moves. Paused when off screen or when the tab is hidden.
+ * For visitors who ask for less motion they are drawn once and stay still.
+ */
+export function useWindLeaves(area: RefObject<HTMLElement>, canvas: RefObject<HTMLCanvasElement>) {
   useEffect(() => {
-    const el = area.current;
-    const out = layer.current;
-    if (!el || !out || reducedMotion() || !hasMouse()) return;
-    let lx = -999;
-    let ly = -999;
+    const host = area.current;
+    const cv = canvas.current;
+    const ctx = cv?.getContext('2d');
+    if (!host || !cv || !ctx) return;
+
+    let w = 0;
+    let h = 0;
+    let dpr = 1;
+    let bits: Bit[] = [];
+    const still = reducedMotion();
+
+    const spawn = (anywhere: boolean): Bit => {
+      const seed = Math.random() < 0.4;
+      return {
+        x: Math.random() * w,
+        y: anywhere ? Math.random() * h : -40 - Math.random() * 120,
+        vx: 0,
+        vy: 20 + Math.random() * 30,
+        size: seed ? 7 + Math.random() * 6 : 11 + Math.random() * 20,
+        rot: Math.random() * Math.PI * 2,
+        spin: (Math.random() - 0.5) * 1.2,
+        seed,
+        color: COLORS[Math.floor(Math.random() * COLORS.length)] as string,
+        phase: Math.random() * 6.28,
+        freq: 0.5 + Math.random() * 0.9,
+      };
+    };
+
+    const draw = () => {
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, w, h);
+      for (const b of bits) {
+        ctx.save();
+        ctx.translate(b.x, b.y);
+        ctx.rotate(b.rot);
+        ctx.scale(b.size, b.size);
+        ctx.globalAlpha = 0.85;
+        ctx.fillStyle = b.color;
+        ctx.fill(b.seed ? SEED : LEAF);
+        if (!b.seed) {
+          ctx.globalAlpha = 0.4;
+          ctx.strokeStyle = '#1f3b2d';
+          ctx.lineWidth = 0.07;
+          ctx.lineCap = 'round';
+          ctx.stroke(VEIN);
+        }
+        ctx.restore();
+      }
+    };
+
+    const resize = () => {
+      const r = host.getBoundingClientRect();
+      w = Math.max(1, Math.round(r.width));
+      h = Math.max(1, Math.round(r.height));
+      dpr = Math.min(2, window.devicePixelRatio || 1);
+      cv.width = Math.round(w * dpr);
+      cv.height = Math.round(h * dpr);
+      cv.style.width = `${w}px`;
+      cv.style.height = `${h}px`;
+      const want = Math.round(Math.min(30, Math.max(12, w / 50)));
+      while (bits.length < want) bits.push(spawn(true));
+      bits.length = want;
+      for (const b of bits) if (b.x > w + 60) b.x = Math.random() * w;
+      if (still) draw();
+    };
+    const ro = new ResizeObserver(resize);
+    ro.observe(host);
+    resize();
+    if (still) {
+      return () => ro.disconnect();
+    }
+
+    // The wind: where the pointer is, and how fast it is moving.
+    const wind = { x: -999, y: -999, vx: 0, vy: 0, on: false, t: 0 };
     const onMove = (e: PointerEvent) => {
-      const r = el.getBoundingClientRect();
+      const r = host.getBoundingClientRect();
       const x = e.clientX - r.left;
       const y = e.clientY - r.top;
-      if (Math.hypot(x - lx, y - ly) < 90 || out.childElementCount > 12) return;
-      lx = x;
-      ly = y;
-      const s = document.createElement('span');
-      s.className = 'seed-drop';
-      s.style.left = `${x}px`;
-      s.style.top = `${y}px`;
-      s.style.setProperty('--r', `${Math.round(Math.random() * 140 - 70)}deg`);
-      s.style.setProperty('--dx', `${Math.round(Math.random() * 50 - 25)}px`);
-      s.addEventListener('animationend', () => s.remove());
-      out.appendChild(s);
+      const now = performance.now();
+      if (wind.on) {
+        const dt = Math.max(8, now - wind.t) / 1000;
+        wind.vx = wind.vx * 0.5 + ((x - wind.x) / dt) * 0.5;
+        wind.vy = wind.vy * 0.5 + ((y - wind.y) / dt) * 0.5;
+      }
+      wind.x = x;
+      wind.y = y;
+      wind.t = now;
+      wind.on = true;
     };
-    el.addEventListener('pointermove', onMove);
+    const onLeave = () => {
+      wind.on = false;
+    };
+    host.addEventListener('pointermove', onMove);
+    host.addEventListener('pointerleave', onLeave);
+
+    let visible = true;
+    const io = new IntersectionObserver(([en]) => {
+      visible = Boolean(en?.isIntersecting);
+    });
+    io.observe(host);
+
+    let raf = 0;
+    let last = performance.now();
+    const RADIUS = 190;
+    const tick = (now: number) => {
+      raf = requestAnimationFrame(tick);
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      if (!visible || document.hidden) return;
+      wind.vx *= 0.9;
+      wind.vy *= 0.9;
+      const t = now / 1000;
+      for (const b of bits) {
+        if (wind.on) {
+          const dx = b.x - wind.x;
+          const dy = b.y - wind.y;
+          const d = Math.hypot(dx, dy);
+          if (d < RADIUS) {
+            const f = 1 - d / RADIUS;
+            const k = f * f * dt * 60;
+            const nx = dx / (d || 1);
+            const ny = dy / (d || 1);
+            b.vx += (wind.vx * 0.022 + nx * 26) * k;
+            b.vy += (wind.vy * 0.022 + ny * 16) * k;
+            b.spin += nx * 0.35 * k;
+          }
+        }
+        // Settle back to a gentle fall with a little sway.
+        const settle = 1 - Math.exp(-dt * 1.5);
+        b.vx += (Math.sin(t * b.freq + b.phase) * 22 - b.vx) * settle;
+        b.vy += ((18 + b.size * 1.1) - b.vy) * settle;
+        b.vx = Math.max(-460, Math.min(460, b.vx));
+        b.vy = Math.max(-260, Math.min(420, b.vy));
+        b.spin *= 1 - Math.min(1, dt * 0.8);
+        b.x += b.vx * dt;
+        b.y += b.vy * dt;
+        b.rot += (b.spin + b.vx * 0.004 + Math.sin(t * b.freq + b.phase) * 0.4) * dt;
+        if (b.y > h + 50) Object.assign(b, spawn(false), { x: Math.random() * w });
+        if (b.x < -80) b.x = w + 60;
+        else if (b.x > w + 80) b.x = -60;
+      }
+      draw();
+    };
+    raf = requestAnimationFrame(tick);
+
     return () => {
-      el.removeEventListener('pointermove', onMove);
-      out.replaceChildren();
+      cancelAnimationFrame(raf);
+      ro.disconnect();
+      io.disconnect();
+      host.removeEventListener('pointermove', onMove);
+      host.removeEventListener('pointerleave', onLeave);
     };
-  }, [area, layer]);
+  }, [area, canvas]);
 }
