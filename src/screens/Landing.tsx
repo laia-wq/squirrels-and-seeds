@@ -194,7 +194,7 @@ function Numbers() {
               <CountUp to={s.piloting} />
             </p>
             <p className="bignum-label">
-              nonprofits piloting it, out of {s.interviewed} interviewed: {s.serves}.
+              nonprofits piloting it, from {s.serves}.
             </p>
           </div>
           <div className="nums-pair">
@@ -263,10 +263,18 @@ function Strip() {
             {[0, 1, 2, 3].flatMap((rep) =>
               spotlight.map((o) => (
                 <span className="mq" key={`${half}-${rep}-${o.name}`}>
-                  <b>{o.name}</b>
-                  <em>
-                    {o.where}. {o.short}. {o.facts}
-                  </em>
+                  <span className="mq-head">
+                    <b>{o.name}</b>
+                    <em>{o.where}</em>
+                  </span>
+                  <span className="mq-does">{o.does}</span>
+                  <span className="mq-stats">
+                    {o.stats.map((st) => (
+                      <span key={st.label}>
+                        <i>{st.n}</i> {st.label}
+                      </span>
+                    ))}
+                  </span>
                 </span>
               )),
             )}
@@ -289,26 +297,27 @@ export function Landing({ onSignIn }: { onSignIn: () => void }) {
   const root = useRef<HTMLDivElement>(null);
   const hero = useRef<HTMLElement>(null);
   const wind = useRef<HTMLCanvasElement>(null);
-  const bar = useRef<HTMLDivElement>(null);
   const run = useRef<HTMLDivElement>(null);
   const [scrolled, setScrolled] = useState(false);
   const [current, setCurrent] = useState('');
+  // Which way the little squirrel faces (it runs the way you scroll).
+  const [runDir, setRunDir] = useState<'down' | 'up'>('down');
 
   useReveal(root);
   useWindLeaves(hero, wind);
 
-  // Thin progress line under the menu with a squirrel running along it, a shadow once the page has moved,
-  // and which section is showing.
+  // A small squirrel scampers along the bottom of the screen as you scroll, as far along as you are down the page.
+  // Also: a shadow under the menu once the page has moved, and which section is showing.
   useEffect(() => {
     let raf = 0;
     let lastY = window.scrollY;
     let stopRun = 0;
+    let facing: 'down' | 'up' = 'down';
     const update = () => {
       cancelAnimationFrame(raf);
       raf = requestAnimationFrame(() => {
         const max = document.documentElement.scrollHeight - window.innerHeight;
         const p = max > 0 ? Math.min(1, window.scrollY / max) : 0;
-        if (bar.current) bar.current.style.transform = `scaleX(${p})`;
         const r = run.current;
         if (r) {
           r.style.transform = `translate3d(${Math.round(p * (window.innerWidth - 26))}px, 0, 0)`;
@@ -322,7 +331,11 @@ export function Landing({ onSignIn }: { onSignIn: () => void }) {
             }),
           );
           if (Math.abs(window.scrollY - lastY) > 1) {
-            r.dataset.dir = window.scrollY > lastY ? 'down' : 'up';
+            const dir = window.scrollY > lastY ? 'down' : 'up';
+            if (dir !== facing) {
+              facing = dir;
+              setRunDir(dir);
+            }
             r.classList.add('is-run');
             window.clearTimeout(stopRun);
             stopRun = window.setTimeout(() => r.classList.remove('is-run'), 900);
@@ -384,10 +397,9 @@ export function Landing({ onSignIn }: { onSignIn: () => void }) {
             Sign in
           </button>
         </div>
-        <div className="land-progress" ref={bar} aria-hidden="true" />
       </header>
       <div className="land-run" ref={run} aria-hidden="true">
-        <Mascot />
+        <Mascot flip={runDir === 'up'} />
       </div>
 
       <main id="top">
@@ -435,26 +447,29 @@ export function Landing({ onSignIn }: { onSignIn: () => void }) {
                 Give to the nonprofits using it.
               </h2>
               <p data-reveal="right" style={vars({ '--d': '150ms' })}>
-                Each of these nonprofits is doing important work for its community. Pick one and give straight to them, on their own page.
-                Nothing is collected on this site.
+                Each of these nonprofits is doing important work for their community. Pick one and give straight to them, on their own
+                page. Nothing is collected on this site.
               </p>
             </div>
             <ul className="give-grid">
               {spotlight.map((o, i) => (
                 <li key={o.name} data-reveal={i % 2 ? 'right' : 'left'}>
                   <a className="give-card" href={o.url} target="_blank" rel="noopener noreferrer">
-                    <span className="give-badge" aria-hidden="true">
-                      {o.name.charAt(0)}
+                    <span className="give-top">
+                      <span className="give-badge" aria-hidden="true">
+                        {o.name.charAt(0)}
+                      </span>
+                      <span className="give-body">
+                        <b>{o.name}</b>
+                        <em>{o.where}</em>
+                      </span>
+                      <span className="give-go">
+                        Give
+                        <span className="sr-only"> (opens their website)</span>
+                      </span>
                     </span>
-                    <span className="give-body">
-                      <b>{o.name}</b>
-                      <em>{o.where}</em>
-                      <span>{o.what}</span>
-                    </span>
-                    <span className="give-go">
-                      Give
-                      <span className="sr-only"> (opens their website)</span>
-                    </span>
+                    <span className="give-detail">{o.detail}</span>
+                    <span className="give-note">{o.giveNote}</span>
                   </a>
                 </li>
               ))}
@@ -474,8 +489,8 @@ export function Landing({ onSignIn }: { onSignIn: () => void }) {
                 goes out.
               </p>
               <p>
-                I interviewed {siteStats.interviewed} local nonprofits about how they do it today and built Squirrels &amp; Seeds around what
-                they asked for. It works today, and each organization only ever sees its own records.
+                I asked local nonprofits how they keep track of donations and built Squirrels &amp; Seeds around what they asked for. The
+                app already works, and each organization only ever sees its own records.
               </p>
             </div>
           </div>

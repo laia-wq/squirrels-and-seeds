@@ -679,7 +679,6 @@ export function Tour({ onSkip }: { onSkip: () => void }) {
           return;
         }
         locked = false;
-        carried = 0;
         acc = 0;
       }, 150);
     };
@@ -691,12 +690,43 @@ export function Tour({ onSkip }: { onSkip: () => void }) {
     };
     goPinned.current = to;
 
-    // Wheel: a gesture that starts inside the tour moves one panel. A gesture that started outside and carried
-    // us in is held at the edge of the tour until it ends, so a hard scroll cannot fly through the features.
+    // Arriving: when the page scrolls into the tour (from above or from below) it is held at the first (or last)
+    // feature while the scroll is still going, so a hard flick cannot fly through the features. It lets go a moment
+    // after the scrolling stops (or, for a wheel, when no more wheel movement comes).
+    let hold = 0;
+    let holdUntil = 0;
+    let lastTop = s.getBoundingClientRect().top;
+    let lastBottom = s.getBoundingClientRect().bottom;
+    // Called on every scroll and wheel event.
+    const guard = () => {
+      const r = s.getBoundingClientRect();
+      const now = performance.now();
+      // Only arms while the wheel (or trackpad) is moving, so End, Home and clicks on the scroll bar still jump where they should.
+      if (!isGliding() && !locked && now - lastWheel < 400) {
+        if (lastTop > NAV + 1 && r.top <= NAV + 1) {
+          hold = 1; // just arrived from above
+          holdUntil = now + 450;
+        } else if (lastBottom < window.innerHeight - 1 && r.bottom >= window.innerHeight - 1) {
+          hold = -1; // just arrived from below
+          holdUntil = now + 450;
+        }
+      }
+      lastTop = r.top;
+      lastBottom = r.bottom;
+      if (hold !== 0) {
+        if (now >= holdUntil || isGliding()) {
+          hold = 0;
+        } else if ((hold > 0 && r.top < NAV - 1) || (hold < 0 && r.bottom > window.innerHeight + 1)) {
+          // Scrolled further than the first (or last) feature, even if the whole tour was jumped over: bring it back.
+          window.scrollTo({ top: Math.round(scrollFor(hold > 0 ? 0 : n - 1)), left: 0, behavior: 'instant' as ScrollBehavior });
+        }
+      }
+    };
+
+    // Wheel: a gesture that starts inside the tour moves one panel.
     let acc = 0;
     let lastWheel = 0;
     let startedInside = false;
-    let carried = 0;
     const onWheel = (e: WheelEvent) => {
       if (e.ctrlKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
       const now = performance.now();
@@ -704,13 +734,18 @@ export function Tour({ onSkip }: { onSkip: () => void }) {
       const zone = inZone();
       if (now - lastWheel > 160) {
         acc = 0;
-        carried = 0;
         startedInside = zone;
       }
       lastWheel = now;
+      if (hold !== 0) holdUntil = Math.max(holdUntil, now + 260); // keep holding while the wheel is still moving
+      guard();
       if (!zone) return;
       if (!startedInside) {
-        carried = dy > 0 ? 1 : -1;
+        // This gesture carried the page in from outside: it is held at the edge until it ends.
+        if (hold === 0) {
+          hold = dy > 0 ? 1 : -1;
+          holdUntil = now + 260;
+        }
         if (e.cancelable) e.preventDefault();
         unlockSoon();
         return;
@@ -751,12 +786,7 @@ export function Tour({ onSkip }: { onSkip: () => void }) {
       smoothScrollTo(scrollFor(Math.round(f)));
     };
     const onScroll = () => {
-      // Momentum carried the page into the tour: hold it at the first (or last) panel.
-      if (carried !== 0 && inZone()) {
-        const k = carried > 0 ? 0 : n - 1;
-        const pr = progress();
-        if ((carried > 0 && pr > 0.001) || (carried < 0 && pr < 0.999)) window.scrollTo({ top: Math.round(scrollFor(k)), left: 0, behavior: 'instant' as ScrollBehavior });
-      }
+      guard();
       if (!raf) raf = requestAnimationFrame(update);
       window.clearTimeout(idle);
       idle = window.setTimeout(settle, 180);

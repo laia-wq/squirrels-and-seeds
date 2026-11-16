@@ -1,35 +1,49 @@
 // Nonprofits using Squirrels & Seeds, shown in the moving strip and in the "Give" section of the public home page.
 //
-// Money never passes through this site: each card links to the nonprofit's own page, where they take the donation.
-// Only list a nonprofit once it has said yes, and point "url" at its own donate page.
+// Money never passes through this site: each card links to the nonprofit's own page (or the giving page it points
+// donors to), where they take the donation. Only list a nonprofit once it has said yes.
+// The descriptions and published numbers come from each nonprofit's own website (checked November 2026).
 
 export type Spotlight = {
   name: string;
   where: string;
-  /** A short line for the moving strip */
-  short: string;
-  /** More facts for the moving strip, written as short sentences */
-  facts: string;
-  /** A sentence for the card */
-  what: string;
+  /** One sentence about what they do, for the moving strip */
+  does: string;
+  /** A few numbers, each with a short label */
+  stats: { n: string; label: string }[];
+  /** A fuller, natural description of how they help and who, for the card */
+  detail: string;
+  /** Where the Give button goes, and a short note about it */
   url: string;
+  giveNote: string;
 };
 
 export const spotlight: Spotlight[] = [
   {
     name: 'Mamas for Mamas',
     where: 'Kitchener-Waterloo',
-    short: 'Baby supplies, diapers and formula',
-    facts: 'A team of 4 shares one live count of diapers, formula and baby supplies.',
-    what: 'Diapers, formula and baby supplies for families who need a hand.',
-    url: 'https://www.mamasformamas.org',
+    does: 'Gives parents and caregivers in crisis diapers, formula, baby gear and clothing at no cost.',
+    stats: [
+      { n: '125,000+', label: 'families helped across Canada' },
+      { n: '4', label: 'team members using it' },
+    ],
+    detail:
+      'Mamas for Mamas supports parents and caregivers who are struggling with poverty. Families can get diapers, formula, baby gear and clothing for free, and the team helps them find food, housing and counselling. The Kitchener-Waterloo branch serves families right here in the region.',
+    url: 'https://www.mamasformamas.org/donate/',
+    giveNote: 'Donate on mamasformamas.org',
   },
   {
-    name: 'KinBridge',
+    name: 'Kinbridge',
     where: 'Cambridge',
-    short: 'Clothing and household goods across 3 sites',
-    facts: '7 staff see what each site has, so finding a coat takes a search instead of a phone call.',
-    what: 'Neighbourhood support across three sites, with clothing and household goods.',
-    url: 'https://www.kinbridge.ca',
+    does: 'Runs programs for kids, youth and newcomers, plus food cupboards and a community dining table.',
+    stats: [
+      { n: '3', label: 'sites' },
+      { n: '7', label: 'staff using it' },
+      { n: '34,000+', label: 'neighbours served' },
+    ],
+    detail:
+      'Kinbridge Community Association runs community spaces and programs for children, youth, adults and older adults in south Galt. That includes support for newcomers and refugees, tutoring, food cupboards and the Cambridge Neighbourhood Table, a community meal. Programs are shaped by what neighbours say they need.',
+    url: 'https://www.canadahelps.org/en/charities/kinbridge-community-association/',
+    giveNote: 'Donate through CanadaHelps',
   },
 ];

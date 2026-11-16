@@ -28,5 +28,5 @@ export const siteStats = {
   // What the pilot nonprofits are counting and tracking, in plain words.
   tracked: ['Donations received', 'Items given out', 'Stock levels', 'Drives and pledges', 'Supporters', 'Estimated value'],
   // The kinds of nonprofits using it.
-  serves: 'food banks, family support programs and community resource centres',
+  serves: 'food banks to community resource centres',
 };

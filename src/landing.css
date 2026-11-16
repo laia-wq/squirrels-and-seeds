@@ -33,7 +33,6 @@
 .land-links a { color: var(--ink); text-decoration: none; font-weight: 600; font-size: 14px; padding: 10px 12px; border-radius: 10px; transition: background 0.15s; }
 .land-links a:hover, .land-links a[aria-current] { background: var(--sagel); }
 .land-signin { min-height: 42px; padding: 8px 18px; }
-.land-progress { position: absolute; left: 0; right: 0; bottom: -1px; height: 3px; background: var(--gold); transform: scaleX(0); transform-origin: left; }
 
 /* ---------- buttons on this page ---------- */
 .land-cta { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 30px; }
@@ -90,13 +89,18 @@
 @keyframes slidein { from { opacity: 0; transform: translateX(-24px); } }
 
 /* ---------- word strip ---------- */
-.marquee { overflow: hidden; background: var(--pine); color: var(--cream); padding: 20px 0; position: relative; z-index: 2; }
-.marquee-track { display: flex; width: max-content; animation: scroll 80s linear infinite; }
+.marquee { overflow: hidden; background: var(--pine); color: var(--cream); padding: 28px 0 30px; position: relative; z-index: 2; }
+.marquee-track { display: flex; width: max-content; animation: scroll 90s linear infinite; }
 .marquee:hover .marquee-track { animation-play-state: paused; }
 .marquee-track > span { display: flex; }
-.mq { display: flex; align-items: baseline; gap: 14px; padding-right: 80px; white-space: nowrap; }
-.mq b { font: 700 clamp(22px, 3.2vw, 34px) Fraunces, Georgia, serif; }
-.mq em { font: 600 15px Figtree, system-ui, sans-serif; font-style: normal; color: var(--gold); }
+/* Each nonprofit is a little stack: name, what they do, and a few numbers. The strip gets taller, not wider. */
+.mq { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; width: 400px; flex: none; padding-right: 72px; box-sizing: content-box; }
+.mq-head { display: flex; align-items: baseline; gap: 12px; white-space: nowrap; }
+.mq b { font: 700 clamp(24px, 3vw, 32px) Fraunces, Georgia, serif; }
+.mq em { font: 600 14px Figtree, system-ui, sans-serif; font-style: normal; color: var(--gold); }
+.mq-does { font-size: 15px; line-height: 1.4; color: #c9d6be; }
+.mq-stats { display: flex; flex-wrap: wrap; gap: 4px 22px; font-size: 13px; color: #a5b89b; }
+.mq-stats i { font: 700 22px Fraunces, Georgia, serif; font-style: normal; color: #f4f1e4; margin-right: 4px; }
 @keyframes scroll { to { transform: translateX(-50%); } }
 
 /* ---------- the squirrel ---------- */
@@ -112,11 +116,12 @@
 /* A small squirrel scampers along the bottom of the screen while you scroll, as far along as you are down the page. */
 .land-run { position: fixed; left: 0; bottom: 8px; z-index: 15; width: 26px; pointer-events: none; opacity: 0; transition: opacity 0.4s; }
 .land-run.is-run { opacity: 1; }
-.land-run .mascot { width: 26px; height: 25px; shape-rendering: geometricPrecision; transition: transform 0.25s var(--ease); }
-.land-run[data-dir='up'] .mascot { transform: scaleX(-1); }
+/* No stretching or smooth sub-pixel movement on the squirrel: it faces the other way inside its drawing
+   and hops in whole pixels, so its edges stay as sharp as the rest of the page. */
+.land-run .mascot { width: 26px; height: 25px; shape-rendering: geometricPrecision; }
 .land-run.on-dark .mascot { --forest: #edebe0; --bg: #1f3b2d; }
-.land-run.is-run .mascot { animation: scamper 0.3s ease-in-out infinite alternate; }
-@keyframes scamper { from { translate: 0 0; } to { translate: 0 -3px; } }
+.land-run.is-run .mascot { animation: scamper 0.3s steps(1, end) infinite alternate; }
+@keyframes scamper { 0% { margin-top: 0; } 50% { margin-top: -3px; } 100% { margin-top: 0; } }
 .land-brand:hover svg { animation: wiggle 0.5s ease-in-out; }
 @keyframes wiggle { 30% { transform: rotate(-9deg); } 65% { transform: rotate(7deg); } }
 
@@ -286,17 +291,19 @@
 /* ---------- give to the nonprofits ---------- */
 .give { padding: clamp(64px, 9vw, 120px) 0; background: var(--bg); }
 .give-head { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: clamp(24px, 5vw, 72px); align-items: end; }
-.give-head .big-h2 { max-width: 20ch; }
+.give-head .big-h2 { max-width: 24ch; }
 .give-head p { margin: 0; max-width: 44ch; font-size: clamp(17px, 1.8vw, 20px); color: var(--mute); }
 .give-grid { list-style: none; margin: clamp(32px, 5vw, 56px) 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 18px; }
 .give-grid > li { min-width: 0; }
-.give-card { height: 100%; box-sizing: border-box; display: flex; align-items: center; gap: 18px; padding: 22px; border-radius: 22px; background: var(--card); border: 1px solid var(--line); box-shadow: var(--shadow); color: inherit; text-decoration: none; transition: border-color 0.25s, box-shadow 0.25s; }
+.give-card { height: 100%; box-sizing: border-box; display: flex; flex-direction: column; gap: 14px; padding: 24px; border-radius: 22px; background: var(--card); border: 1px solid var(--line); box-shadow: var(--shadow); color: inherit; text-decoration: none; transition: border-color 0.25s, box-shadow 0.25s; }
 .give-card:hover { border-color: var(--gold); box-shadow: 0 24px 40px -24px rgba(31, 59, 45, 0.5); }
+.give-top { display: flex; align-items: center; gap: 16px; }
 .give-badge { flex: none; width: 56px; height: 56px; border-radius: 16px; display: grid; place-items: center; background: var(--pine); color: var(--cream); font: 700 28px Fraunces, Georgia, serif; }
 .give-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.give-body b { font: 700 21px Fraunces, Georgia, serif; }
+.give-body b { font: 700 22px Fraunces, Georgia, serif; }
 .give-body em { font-style: normal; font-size: 13px; font-weight: 700; color: var(--low-ink); }
-.give-body span { margin-top: 4px; font-size: 15px; color: var(--mute); }
+.give-detail { font-size: 16px; line-height: 1.5; color: var(--ink); }
+.give-note { margin-top: auto; font-size: 13px; font-weight: 600; color: var(--mute); }
 .give-go { flex: none; padding: 10px 18px; border-radius: 99px; background: var(--seed); color: #2a1d05; font-weight: 700; transition: filter 0.2s; }
 .give-card:hover .give-go { filter: brightness(1.1); }
 
@@ -306,6 +313,7 @@
 .about3-text p { margin: 0 0 18px; font-size: clamp(17px, 1.8vw, 21px); max-width: 46ch; }
 .about3-text p:last-child { margin-bottom: 0; }
 .mark { background: linear-gradient(transparent 62%, rgba(201, 138, 43, 0.5) 62%); }
+.about3 .mark { white-space: nowrap; }
 
 /* ---------- closing call to action: full width, full screen ---------- */
 .final { position: relative; z-index: 2; display: flex; flex-direction: column; min-height: 100vh; background: var(--gold); color: #1d1405; }
@@ -337,8 +345,7 @@
   .shelf-pet { right: 24px; top: -46px; width: 54px; height: 52px; }
 }
 @media (max-width: 560px) {
-  .give-card { flex-wrap: wrap; }
-  .give-go { margin-left: auto; }
+  .mq { width: 300px; }
   .mk { padding: 16px; }
   .mk-cols { grid-template-columns: minmax(0, 1fr); gap: 0; }
   .mk-rank li { grid-template-columns: minmax(0, 7em) minmax(0, 1fr) auto; font-size: 13px; }
