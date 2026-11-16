@@ -3,9 +3,9 @@ import '../landing.css';
 import { Logo } from '../components/Logo';
 import { siteStats } from '../lib/siteStats';
 import { spotlight } from '../lib/spotlight';
-import { contact } from '../lib/contact';
-import { reducedMotion, smoothScrollTo, useCountUp, useReveal, useTween, useWindLeaves } from '../lib/motion';
+import { reducedMotion, smoothScrollTo, useCountUp, usePetLook, useReveal, useStopAt, useTween, useWindLeaves } from '../lib/motion';
 import { Tour } from './LandingTour';
+import { Reach, TalkDialog, Why } from './LandingLetter';
 import { Mascot } from './Mascot';
 
 const vars = (o: Record<string, string | number>) => o as CSSProperties;
@@ -64,26 +64,7 @@ function Shelf() {
   const countEl = useRef<HTMLParagraphElement>(null);
 
   // The squirrel's eyes and head follow the mouse.
-  useEffect(() => {
-    const el = pet.current;
-    if (!el || reducedMotion() || !window.matchMedia('(pointer: fine)').matches) return;
-    let raf = 0;
-    const onMove = (e: globalThis.PointerEvent) => {
-      cancelAnimationFrame(raf);
-      raf = requestAnimationFrame(() => {
-        const r = el.getBoundingClientRect();
-        const dx = (e.clientX - (r.left + r.width * 0.8)) / 420;
-        const dy = (e.clientY - (r.top + r.height * 0.45)) / 420;
-        el.style.setProperty('--ex', Math.max(-1, Math.min(1, dx)).toFixed(2));
-        el.style.setProperty('--ey', Math.max(-1, Math.min(1, dy)).toFixed(2));
-      });
-    };
-    window.addEventListener('pointermove', onMove);
-    return () => {
-      window.removeEventListener('pointermove', onMove);
-      cancelAnimationFrame(raf);
-    };
-  }, []);
+  usePetLook(pet);
 
   // Seeds fly between the squirrel and the count: in when you receive, out when you give out.
   const fly = (toCount: boolean, amount: number) => {
@@ -134,12 +115,12 @@ function Shelf() {
   return (
     <div className="shelf-wrap" ref={box}>
       <Mascot ref={pet} className="shelf-pet" />
-      <div className="shelf" role="group" aria-label="A shelf of diapers you can change">
-      <p className="shelf-item">Diapers, size 3</p>
+      <div className="shelf" role="group" aria-label="A shelf of canned soup you can change">
+      <p className="shelf-item">Canned soup</p>
       <p className="shelf-count" ref={countEl}>
         <span aria-hidden="true">{Math.round(shown)}</span>
         <span className="sr-only">{count}</span>
-        <small>packs</small>
+        <small>cans</small>
       </p>
       <p className={`sh-pill ${st.tone}`} role="status">
         {st.text}
@@ -224,13 +205,13 @@ function Numbers() {
             <b>
               <CountUp to={s.itemsTracked} />
             </b>
-            <span>different items kept track of</span>
+            <span>items tracked</span>
           </div>
           <div data-reveal style={vars({ '--d': '200ms' })}>
             <b>
               <CountUp to={s.hoursSavedPerWeek} />
             </b>
-            <span>hours a week saved on tallying and searching, across the pilots</span>
+            <span>hours saved weekly on tallying and searching, across the pilots</span>
           </div>
           <div data-reveal style={vars({ '--d': '300ms' })}>
             <b>
@@ -246,109 +227,6 @@ function Numbers() {
               <li key={t}>{t}</li>
             ))}
           </ul>
-        </div>
-      </div>
-    </section>
-  );
-}
-
-/* ---------- why use it ---------- */
-
-function Why() {
-  return (
-    <section id="why" className="why" aria-labelledby="why-h">
-      <div className="land-wrap">
-        <div className="why-head">
-          <h2 id="why-h" className="big-h2" data-reveal="left">
-            Spend your time on people, not paperwork.
-          </h2>
-          <p data-reveal="right" style={vars({ '--d': '150ms' })}>
-            The biggest impact will always be what you bring to the people you serve. Squirrels &amp; Seeds is here to make that work a
-            little easier.
-          </p>
-        </div>
-        <div className="why-grid">
-          <article className="why-card" data-reveal="left">
-            <svg className="why-clock" viewBox="0 0 64 64" aria-hidden="true">
-              <circle cx="32" cy="32" r="28" fill="none" stroke="currentColor" strokeWidth="4" />
-              <path className="why-min" d="M32 32V12" stroke="currentColor" strokeWidth="4" strokeLinecap="round" />
-              <path className="why-hr" d="M32 32L44 38" stroke="currentColor" strokeWidth="4" strokeLinecap="round" />
-            </svg>
-            <h3>More time for what matters</h3>
-            <p>
-              Counting, tracking and finding things takes a few taps instead of a few hours, so your team can stop struggling with
-              organization and spend their time on the people in front of them.
-            </p>
-          </article>
-          <article className="why-card" data-reveal="right" style={vars({ '--d': '150ms' })}>
-            <div className="why-bars" aria-hidden="true">
-              {[22, 30, 38, 52, 66, 86].map((h, i) => (
-                <i key={i} style={vars({ '--h': h, '--i': i })} />
-              ))}
-            </div>
-            <h3>More people reached, with proof</h3>
-            <p>
-              Clear numbers show everything you have done. Use them with donors, government funding and any report you write, and bring in
-              the support to help even more people.
-            </p>
-          </article>
-        </div>
-      </div>
-    </section>
-  );
-}
-
-/* ---------- how to reach the founder ---------- */
-
-function CopyChip({ label, value }: { label: string; value: string }) {
-  const [done, setDone] = useState(false);
-  const copy = () => {
-    void navigator.clipboard
-      ?.writeText(value)
-      .then(() => {
-        setDone(true);
-        window.setTimeout(() => setDone(false), 1800);
-      })
-      .catch(() => undefined);
-  };
-  return (
-    <button type="button" className="reach-chip" onClick={copy}>
-      <span>{label}</span>
-      <b>{value}</b>
-      <small role="status">{done ? 'Copied' : 'Click to copy'}</small>
-    </button>
-  );
-}
-
-function Reach() {
-  return (
-    <section id="contact" className="reach" aria-labelledby="reach-h">
-      <div className="land-wrap reach-in">
-        <div className="reach-main" data-reveal="left">
-          <h2 id="reach-h">Got any questions? Contact me directly :)</h2>
-          <ul className="reach-list">
-            <li>
-              <a className="reach-chip" href={`mailto:${contact.email}`}>
-                <span>Email</span>
-                <b>{contact.email}</b>
-              </a>
-            </li>
-            <li>
-              <a className="reach-chip" href={contact.linkedin} target="_blank" rel="noopener noreferrer">
-                <span>LinkedIn</span>
-                <b>Laia Lehmann</b>
-              </a>
-            </li>
-            <li>
-              <CopyChip label="Discord" value={contact.discord} />
-            </li>
-          </ul>
-        </div>
-        <div className="reach-side" data-reveal="right" style={vars({ '--d': '150ms' })}>
-          <p>Want to see more of what I have made?</p>
-          <a className="reach-site" href={contact.site} target="_blank" rel="noopener noreferrer">
-            {contact.siteLabel}
-          </a>
         </div>
       </div>
     </section>
@@ -396,6 +274,7 @@ const sections = [
   { id: 'numbers', label: 'Numbers' },
   { id: 'give', label: 'Give' },
   { id: 'about', label: 'Founder' },
+  { id: 'contact', label: 'Contact' },
 ];
 
 export function Landing({ onSignIn }: { onSignIn: () => void }) {
@@ -408,65 +287,93 @@ export function Landing({ onSignIn }: { onSignIn: () => void }) {
   // Which way the little squirrel faces (it runs the way you scroll).
   const [runDir, setRunDir] = useState<'down' | 'up'>('down');
 
+  const finalRef = useRef<HTMLElement>(null);
+
   useReveal(root);
   useWindLeaves(hero, wind);
+  // A hard scroll stops on the full orange screen; scrolling again shows the contact message below it.
+  useStopAt(finalRef, 0);
 
   // A small squirrel scampers along the bottom of the screen as you scroll, as far along as you are down the page.
   // Also: a shadow under the menu once the page has moved, and which section is showing.
+  // Where the sections are is measured once (and again whenever the page changes size), so scrolling itself
+  // never makes the browser lay the page out again. That keeps it smooth.
   useEffect(() => {
     let raf = 0;
     let lastY = window.scrollY;
     let stopRun = 0;
     let facing: 'down' | 'up' = 'down';
-    const update = () => {
-      cancelAnimationFrame(raf);
-      raf = requestAnimationFrame(() => {
-        const max = document.documentElement.scrollHeight - window.innerHeight;
-        const p = max > 0 ? Math.min(1, window.scrollY / max) : 0;
-        const r = run.current;
-        if (r) {
-          r.style.transform = `translate3d(${Math.round(p * (window.innerWidth - 26))}px, 0, 0)`;
-          // Over the dark green bands the squirrel turns cream so it does not disappear.
-          const at = window.innerHeight - 20;
-          r.classList.toggle(
-            'on-dark',
-            ['#numbers', '.marquee'].some((sel) => {
-              const b = document.querySelector(sel)?.getBoundingClientRect();
-              return Boolean(b && b.top < at && b.bottom > at);
-            }),
-          );
-          if (Math.abs(window.scrollY - lastY) > 1) {
-            const dir = window.scrollY > lastY ? 'down' : 'up';
-            if (dir !== facing) {
-              facing = dir;
-              setRunDir(dir);
-            }
-            r.classList.add('is-run');
-            window.clearTimeout(stopRun);
-            stopRun = window.setTimeout(() => r.classList.remove('is-run'), 900);
-          }
-        }
-        lastY = window.scrollY;
-        setScrolled(window.scrollY > 8);
-        let now = '';
-        for (const s of sections) {
-          const el = document.getElementById(s.id);
-          if (el && el.getBoundingClientRect().top <= NAV + window.innerHeight * 0.35) now = s.id;
-        }
-        setCurrent(now);
+    let tops: number[] = [];
+    let bands: [number, number][] = [];
+    let docMax = 0;
+    const measure = () => {
+      const y = window.scrollY;
+      const top = (el: Element | null) => (el ? el.getBoundingClientRect().top + y : Infinity);
+      // The founder section sticks while the orange screen slides over it, so its place is where the section before it ends.
+      tops = sections.map((s) => (s.id === 'about' ? (document.getElementById('give')?.getBoundingClientRect().bottom ?? Infinity) + y : top(document.getElementById(s.id))));
+      bands = ['#numbers', '.marquee', '#contact'].map((sel) => {
+        const b = document.querySelector(sel)?.getBoundingClientRect();
+        return b ? [b.top + y, b.bottom + y] : [Infinity, Infinity];
       });
+      docMax = document.documentElement.scrollHeight - window.innerHeight;
     };
-    update();
-    window.addEventListener('scroll', update, { passive: true });
-    window.addEventListener('resize', update);
+    const update = () => {
+      raf = 0;
+      const y = window.scrollY;
+      const vh = window.innerHeight;
+      const p = docMax > 0 ? Math.min(1, y / docMax) : 0;
+      const r = run.current;
+      if (r) {
+        r.style.transform = `translate3d(${Math.round(p * (window.innerWidth - 26))}px, 0, 0)`;
+        // Over the dark green bands the squirrel turns cream so it does not disappear.
+        const at = y + vh - 20;
+        r.classList.toggle('on-dark', bands.some(([a, b]) => a < at && b > at));
+        if (Math.abs(y - lastY) > 1) {
+          const dir = y > lastY ? 'down' : 'up';
+          if (dir !== facing) {
+            facing = dir;
+            setRunDir(dir);
+          }
+          r.classList.add('is-run');
+          window.clearTimeout(stopRun);
+          stopRun = window.setTimeout(() => r.classList.remove('is-run'), 900);
+        }
+      }
+      lastY = y;
+      setScrolled(y > 8);
+      let now = '';
+      sections.forEach((s, i) => {
+        // The contact message is short, so it counts as "current" as soon as it is well on screen.
+        const line = s.id === 'contact' ? y + vh * 0.75 : y + NAV + vh * 0.35;
+        if ((tops[i] ?? Infinity) <= line) now = s.id;
+      });
+      setCurrent(now);
+    };
+    const schedule = () => {
+      if (!raf) raf = requestAnimationFrame(update);
+    };
+    const remeasure = () => {
+      measure();
+      schedule();
+    };
+    remeasure();
+    void document.fonts?.ready.then(remeasure);
+    const ro = new ResizeObserver(remeasure);
+    ro.observe(document.body);
+    window.addEventListener('scroll', schedule, { passive: true });
+    window.addEventListener('resize', remeasure);
     return () => {
-      window.removeEventListener('scroll', update);
-      window.removeEventListener('resize', update);
+      window.removeEventListener('scroll', schedule);
+      window.removeEventListener('resize', remeasure);
+      ro.disconnect();
       window.clearTimeout(stopRun);
       cancelAnimationFrame(raf);
     };
   }, []);
 
+  // "Talk to me" opens the form in a pop-up, from the menu, the first screen and the orange screen.
+  const [talkOpen, setTalkOpen] = useState(false);
+  const openTalk = () => setTalkOpen(true);
   const jump = (id: string) => (e: MouseEvent) => {
     e.preventDefault();
     scrollToSection(id);
@@ -491,13 +398,16 @@ export function Landing({ onSignIn }: { onSignIn: () => void }) {
             <b>Squirrels &amp; Seeds</b>
           </a>
           <nav aria-label="Page sections" className="land-links">
-            {sections.map((s) => (
+            {sections.filter((s) => s.id !== 'contact').map((s) => (
               <a key={s.id} href={`#${s.id}`} onClick={jump(s.id)} aria-current={current === s.id ? 'true' : undefined}>
                 {s.label}
               </a>
             ))}
             <a href="/?demo">Live demo</a>
           </nav>
+          <button className="btn alt land-talk" onClick={openTalk}>
+            Talk to me
+          </button>
           <button className="btn land-signin" onClick={onSignIn}>
             Sign in
           </button>
@@ -515,24 +425,31 @@ export function Landing({ onSignIn }: { onSignIn: () => void }) {
               <h1 className="big-h">
                 {headline.map((w, i) => (
                   <span key={w}>
-                    <span className={`w${i === headline.length - 1 ? ' hl' : ''}`} style={vars({ '--i': i })}>
+                    <span className={`w${w === 'every' ? ' hl' : ''}`} style={vars({ '--i': i })}>
                       <span>{w}</span>
                     </span>{' '}
                   </span>
                 ))}
               </h1>
               <p className="land-lead" data-reveal style={vars({ '--d': '200ms' })}>
-                Squirrels &amp; Seeds helps you stay organized by keeping track of what goes in and out, how much, from whom and where
-                everything is kept, and by showing your progress over the long term. Start seeing how your efforts compound today!
+                Squirrels &amp; Seeds is built for small and medium-sized nonprofits. Stay organized by tracking what goes in and out, how
+                much, from whom and where things are stored, and watch your efforts add up over time.
               </p>
               <div className="land-cta" data-reveal style={vars({ '--d': '320ms' })}>
-                <button className="btn seed big" onClick={onSignIn}>
-                  Sign in or sign up
+                <button className="btn seed big" onClick={openTalk}>
+                  Talk to me
                 </button>
                 <a className="btn alt big" href="/?demo">
                   Try the live demo
                 </a>
               </div>
+              <p className="land-talkline" data-reveal style={vars({ '--d': '420ms' })}>
+                Talking first is the quickest way to start, or you can{' '}
+                <button type="button" className="linkbtn" onClick={onSignIn}>
+                  sign up on your own
+                </button>
+                .
+              </p>
             </div>
             <div data-reveal="scale" style={vars({ '--d': '250ms' })}>
               <Shelf />
@@ -553,7 +470,7 @@ export function Landing({ onSignIn }: { onSignIn: () => void }) {
                 Give to the nonprofits using it.
               </h2>
               <p data-reveal="right" style={vars({ '--d': '150ms' })}>
-                Each of these nonprofits is doing important work for their community. Pick one and give straight to them, on their own
+                Each of these nonprofits is doing important work for their community. Pick one and give directly to them, on their own
                 page. Nothing is collected on this site.
               </p>
             </div>
@@ -595,33 +512,40 @@ export function Landing({ onSignIn }: { onSignIn: () => void }) {
                 keeping track of everything that comes in and goes out.
               </p>
               <p>
-                I built Squirrels &amp; Seeds with the nonprofits I talked to, and I want it to take a little weight off your team so you can
-                spend more time on the people you help. If something would make it work better for you, tell me and we will build it
-                together.
+                I built Squirrels &amp; Seeds with feedback from the nonprofits I talked to. If something would work better for you, tell
+                me and I&apos;ll work on it.
               </p>
-              <p className="about3-sign">Laia Lehmann</p>
+              <p className="about3-sign">-Laia Lehmann</p>
             </div>
           </div>
         </section>
 
-        <section className="final" aria-labelledby="final-h">
+        <section className="final" aria-labelledby="final-h" ref={finalRef}>
           <div className="land-wrap final-in">
             <h2 id="final-h" className="big-h2" data-reveal>
               Ready to count your shelves?
             </h2>
             <div className="land-cta" data-reveal style={vars({ '--d': '150ms' })}>
-              <button className="btn big dark" onClick={onSignIn}>
-                Sign up
+              <button className="btn big dark" onClick={openTalk}>
+                Talk to me
               </button>
               <a className="btn big outline" href="/?demo">
                 Try the live demo
               </a>
             </div>
+            <p className="final-talk" data-reveal style={vars({ '--d': '250ms' })}>
+              Or{' '}
+              <button type="button" className="linkbtn" onClick={onSignIn}>
+                sign up on your own
+              </button>
+              .
+            </p>
           </div>
         </section>
 
         <Reach />
       </main>
+      <TalkDialog open={talkOpen} onClose={() => setTalkOpen(false)} />
     </div>
   );
 }

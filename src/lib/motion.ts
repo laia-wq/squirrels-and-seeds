@@ -71,6 +71,54 @@ export function smoothScrollTo(top: number, opts: { ms?: number; firm?: boolean 
   raf = requestAnimationFrame(tick);
 }
 
+/**
+ * Makes a hard scroll stop when an element reaches the top of the screen (plus `offset`), instead of flying past it.
+ * It only holds while the wheel or trackpad is still moving; scrolling again carries on. Menu glides, the End key
+ * and clicks on the scroll bar are not held.
+ */
+export function useStopAt(target: RefObject<HTMLElement>, offset = 0) {
+  useEffect(() => {
+    const el = target.current;
+    if (!el) return;
+    let lastTop = el.getBoundingClientRect().top;
+    let lastWheel = 0;
+    let holding = false;
+    let holdUntil = 0;
+    const guard = () => {
+      const r = el.getBoundingClientRect();
+      const now = performance.now();
+      if (!isGliding() && now - lastWheel < 400 && lastTop > offset + 1 && r.top <= offset + 1) {
+        holding = true;
+        holdUntil = now + 450;
+      }
+      lastTop = r.top;
+      if (!holding) return;
+      if (now >= holdUntil || isGliding()) {
+        holding = false;
+      } else if (r.top < offset - 1) {
+        window.scrollTo({ top: Math.round(window.scrollY + r.top - offset), left: 0, behavior: 'instant' as ScrollBehavior });
+      }
+    };
+    const onWheel = (e: WheelEvent) => {
+      if (e.ctrlKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+      const now = performance.now();
+      lastWheel = now;
+      // Only keep an active hold going; one that already ended must not come back to life.
+      if (holding) {
+        if (now < holdUntil) holdUntil = Math.max(holdUntil, now + 260);
+        else holding = false;
+      }
+      guard();
+    };
+    window.addEventListener('wheel', onWheel, { passive: true });
+    window.addEventListener('scroll', guard, { passive: true });
+    return () => {
+      window.removeEventListener('wheel', onWheel);
+      window.removeEventListener('scroll', guard);
+    };
+  }, [target, offset]);
+}
+
 /** Fades and slides in every [data-reveal] element the first time it scrolls into view. */
 export function useReveal(root: RefObject<HTMLElement>) {
   useLayoutEffect(() => {
@@ -169,21 +217,22 @@ export function useAfter(active: boolean, ms: number) {
 
 /* ---------- falling leaves and seeds that the mouse blows around ---------- */
 
-type Bit = { x: number; y: number; vx: number; vy: number; size: number; rot: number; spin: number; seed: boolean; color: string; phase: number; freq: number };
+export type Bit = { slot: number; x: number; y: number; vx: number; vy: number; size: number; rot: number; spin: number; seed: boolean; color: string; phase: number; freq: number };
 
-const LEAF = new Path2D('M0 -1 C 0.95 -0.45 0.95 0.55 0 1 C -0.95 0.55 -0.95 -0.45 0 -1 Z');
-const VEIN = new Path2D('M0 0.78 L0 -0.55');
-const SEED = new Path2D();
+export const LEAF = new Path2D('M0 -1 C 0.95 -0.45 0.95 0.55 0 1 C -0.95 0.55 -0.95 -0.45 0 -1 Z');
+export const VEIN = new Path2D('M0 0.78 L0 -0.55');
+export const SEED = new Path2D();
 SEED.ellipse(0, 0, 0.42, 0.78, 0, 0, Math.PI * 2);
-const COLORS = ['#a5b89b', '#8fae85', '#c98a2b', '#d9b36a', '#b9c9a8'];
+export const COLORS = ['#a5b89b', '#8fae85', '#c98a2b', '#d9b36a', '#b9c9a8'];
 
 /**
  * Leaves and seeds drift down the area all the time. The mouse (or a finger) acts like wind: it pushes
  * them away and carries them along in the direction it moves. Paused when off screen or when the tab is hidden.
  * For visitors who ask for less motion they are drawn once and stay still.
  */
-export function useWindLeaves(area: RefObject<HTMLElement>, canvas: RefObject<HTMLCanvasElement>) {
+export function useWindLeaves(area: RefObject<HTMLElement>, canvas: RefObject<HTMLCanvasElement>, opts: { max?: number; alpha?: number; enabled?: boolean } = {}) {
   useEffect(() => {
+    if (opts.enabled === false) return;
     const host = area.current;
     const cv = canvas.current;
     const ctx = cv?.getContext('2d');
@@ -195,10 +244,12 @@ export function useWindLeaves(area: RefObject<HTMLElement>, canvas: RefObject<HT
     let bits: Bit[] = [];
     const still = reducedMotion();
 
-    const spawn = (anywhere: boolean): Bit => {
+    const spawn = (anywhere: boolean, slot: number, total: number): Bit => {
       const seed = Math.random() < 0.4;
       return {
-        x: Math.random() * w,
+        slot,
+        // Each leaf has its own strip of the width, so they fall evenly across the whole area instead of bunching on one side.
+        x: ((slot + Math.random()) / Math.max(1, total)) * w,
         y: anywhere ? Math.random() * h : -40 - Math.random() * 120,
         vx: 0,
         vy: 20 + Math.random() * 30,
@@ -220,7 +271,7 @@ export function useWindLeaves(area: RefObject<HTMLElement>, canvas: RefObject<HT
         ctx.translate(b.x, b.y);
         ctx.rotate(b.rot);
         ctx.scale(b.size, b.size);
-        ctx.globalAlpha = 0.85;
+        ctx.globalAlpha = opts.alpha ?? 0.85;
         ctx.fillStyle = b.color;
         ctx.fill(b.seed ? SEED : LEAF);
         if (!b.seed) {
@@ -243,10 +294,14 @@ export function useWindLeaves(area: RefObject<HTMLElement>, canvas: RefObject<HT
       cv.height = Math.round(h * dpr);
       cv.style.width = `${w}px`;
       cv.style.height = `${h}px`;
-      const want = Math.round(Math.min(30, Math.max(12, w / 50)));
-      while (bits.length < want) bits.push(spawn(true));
+      const cap = opts.max ?? 30;
+      const want = Math.round(Math.min(cap, Math.max(Math.min(12, cap), w / 50)));
+      while (bits.length < want) bits.push(spawn(true, bits.length, want));
       bits.length = want;
-      for (const b of bits) if (b.x > w + 60) b.x = Math.random() * w;
+      bits.forEach((b, i) => {
+        b.slot = i;
+        if (b.x > w + 60) b.x = ((i + Math.random()) / want) * w;
+      });
       if (still) draw();
     };
     const ro = new ResizeObserver(resize);
@@ -321,7 +376,7 @@ export function useWindLeaves(area: RefObject<HTMLElement>, canvas: RefObject<HT
         b.x += b.vx * dt;
         b.y += b.vy * dt;
         b.rot += (b.spin + b.vx * 0.004 + Math.sin(t * b.freq + b.phase) * 0.4) * dt;
-        if (b.y > h + 50) Object.assign(b, spawn(false), { x: Math.random() * w });
+        if (b.y > h + 50) Object.assign(b, spawn(false, b.slot, bits.length));
         if (b.x < -80) b.x = w + 60;
         else if (b.x > w + 80) b.x = -60;
       }
@@ -336,5 +391,31 @@ export function useWindLeaves(area: RefObject<HTMLElement>, canvas: RefObject<HT
       host.removeEventListener('pointermove', onMove);
       host.removeEventListener('pointerleave', onLeave);
     };
-  }, [area, canvas]);
+  }, [area, canvas, opts.max, opts.alpha, opts.enabled]);
 }
+
+/** The squirrel's head and eyes turn toward the mouse (sets --ex and --ey, from -1 to 1, on the element). */
+export function usePetLook(pet: RefObject<SVGSVGElement>) {
+  useEffect(() => {
+    const el = pet.current;
+    if (!el || reducedMotion() || !hasFinePointer()) return;
+    let raf = 0;
+    const onMove = (e: PointerEvent) => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => {
+        const r = el.getBoundingClientRect();
+        const dx = (e.clientX - (r.left + r.width * 0.8)) / 420;
+        const dy = (e.clientY - (r.top + r.height * 0.45)) / 420;
+        el.style.setProperty('--ex', Math.max(-1, Math.min(1, dx)).toFixed(2));
+        el.style.setProperty('--ey', Math.max(-1, Math.min(1, dy)).toFixed(2));
+      });
+    };
+    window.addEventListener('pointermove', onMove);
+    return () => {
+      window.removeEventListener('pointermove', onMove);
+      cancelAnimationFrame(raf);
+    };
+  }, [pet]);
+}
+
+const hasFinePointer = () => typeof window !== 'undefined' && window.matchMedia('(pointer: fine)').matches;

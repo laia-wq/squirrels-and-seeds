@@ -74,10 +74,10 @@ function MockReceive({ active }: { active: boolean }) {
         {[
           <div key="a">
             <Field label="Item">
-              Diapers <i>· Size 3</i>
+              Canned beans <i>· Black</i>
             </Field>
             <div className="mk-field">
-              <span className="mk-label">How many (packs)</span>
+              <span className="mk-label">How many (cans)</span>
               <div className="mk-qtyrow">
                 <span className="mk-step">{'−'}</span>
                 <b className="mk-num">{Math.round(n)}</b>
@@ -95,7 +95,7 @@ function MockReceive({ active }: { active: boolean }) {
             </div>
             <div className="mk-cols">
               <Field label="Which shelf or spot" soft>
-                Closet B, shelf 2
+                Pantry, shelf 2
               </Field>
               <Field label="Lowest amount to keep" soft>
                 20
@@ -103,7 +103,7 @@ function MockReceive({ active }: { active: boolean }) {
             </div>
           </div>,
           <div key="b">
-            <Field label="What is in it?">Baby clothes</Field>
+            <Field label="What is in it?">Winter clothes</Field>
             <div className="mk-cols">
               <Field label="How many">3</Field>
               <Field label="Counted in">bags</Field>
@@ -125,7 +125,7 @@ function MockReceive({ active }: { active: boolean }) {
           </div>,
           <div key="c">
             <Field label="Donor (optional)">Maple Street Elementary</Field>
-            <Field label="Part of a drive?">Diaper Drive</Field>
+            <Field label="Part of a drive?">Winter Coat Drive</Field>
             <Field label="Is this something that was promised?" soft>
               Maple Street Elementary: Winter jackets
             </Field>
@@ -145,9 +145,9 @@ function MockReceive({ active }: { active: boolean }) {
 
 type Stock = { name: string; sub?: string; unit: string; n: number; low: number; step: number };
 const giveStart: Stock[] = [
-  { name: 'Diapers', sub: 'Size 3', unit: 'packs', n: 66, low: 30, step: 6 },
-  { name: 'Baby wipes', unit: 'packs', n: 108, low: 40, step: 12 },
-  { name: 'Formula', sub: 'Stage 1', unit: 'cans', n: 14, low: 10, step: 3 },
+  { name: 'Black beans', unit: 'cans', n: 66, low: 30, step: 6 },
+  { name: 'Pasta', unit: 'boxes', n: 108, low: 40, step: 12 },
+  { name: 'Socks', sub: 'Adult', unit: 'pairs', n: 14, low: 10, step: 3 },
 ];
 
 function GiveRow({ item, onGive }: { item: Stock; onGive: () => void }) {
@@ -211,9 +211,9 @@ function Stat({ to, label, tone, active, prefix = '' }: { to: number; label: str
 
 function MockHome({ active }: { active: boolean }) {
   const rows = [
-    { n: 'Snowsuits', s: 'Infant', t: '6 pieces left, goal 8' },
+    { n: 'Winter coats', s: 'Kids', t: '6 pieces left, goal 8' },
     { n: 'Deodorant', s: '', t: '8 pieces left, goal 10' },
-    { n: 'Baby food pouches', s: '', t: '16 pouches left, goal 40' },
+    { n: 'Canned tomatoes', s: '', t: '16 cans left, goal 40' },
   ];
   return (
     <div className="mk" aria-hidden="true">
@@ -245,8 +245,8 @@ const stock = [
   { name: "Kids' coats", place: 'Southwood', n: 6, unit: 'pieces' },
   { name: 'Adult coats', place: 'Main site', n: 9, unit: 'pieces' },
   { name: 'Hats and mittens', place: 'Southwood', n: 38, unit: 'pieces' },
-  { name: 'Baby bottles', place: 'Southwood', n: 22, unit: 'pieces' },
-  { name: 'Diapers, size 3', place: 'Main site', n: 66, unit: 'packs' },
+  { name: 'Blankets', place: 'Southwood', n: 22, unit: 'pieces' },
+  { name: 'Shampoo', place: 'Main site', n: 66, unit: 'bottles' },
   { name: 'Rice', place: 'Pantry', n: 42, unit: 'kg' },
   { name: 'Canned soup', place: 'Pantry', n: 120, unit: 'cans' },
 ];
@@ -317,14 +317,14 @@ function MockDrive({ active }: { active: boolean }) {
   return (
     <div className="mk" aria-hidden="true">
       <div className="mk-head">
-        <p className="mk-title">Diaper Drive</p>
+        <p className="mk-title">Winter Coat Drive</p>
         <span className="mk-pill ok">Open</span>
       </div>
       <div className="mk-bar">
         <i style={{ width: `${pct}%` }} />
       </div>
       <p className="mk-barlabel">
-        <b>{Math.round(pct * 5)}</b> of 500 packs
+        <b>{Math.round(pct * 5)}</b> of 500 coats
       </p>
       <p className="mk-label strong">Promised</p>
       <ul className="mk-list">
@@ -367,22 +367,22 @@ const weeks = [
 ];
 
 const given = [
-  { n: 'Baby food pouches', q: '43 pouches', w: 100 },
-  { n: 'Diapers, size 3', q: '31 packs', w: 72 },
-  { n: 'Baby wipes', q: '24 packs', w: 56 },
+  { n: 'Canned soup', q: '43 cans', w: 100 },
+  { n: 'Rice', q: '31 kg', w: 72 },
+  { n: 'Pasta', q: '24 boxes', w: 56 },
   { n: 'Hats and mittens', q: '17 pieces', w: 40 },
-  { n: 'Formula, stage 1', q: '12 cans', w: 28 },
+  { n: 'Shampoo', q: '12 bottles', w: 28 },
 ];
 
 // Heights (0 is the top, 100 the bottom) of the "on hand" line at seven moments, drawn across the full width.
 const handOne = [78, 70, 74, 52, 56, 34, 22];
 // One line per category, in the same colours the app uses (green and blue are kept for received and given out).
 const handCats = [
-  { n: 'Baby supplies', c: '#c0503a', y: [70, 66, 68, 54, 56, 44, 38] },
+  { n: 'Food', c: '#c0503a', y: [70, 66, 68, 54, 56, 44, 38] },
   { n: 'Clothing', c: '#8a5fb0', y: [84, 82, 76, 74, 66, 62, 56] },
-  { n: 'Diapers', c: '#b7791f', y: [56, 50, 58, 42, 40, 30, 20] },
-  { n: 'Formula', c: '#c75c9d', y: [92, 88, 90, 82, 84, 76, 72] },
-  { n: 'Hygiene supplies', c: '#00897b', y: [76, 74, 80, 68, 70, 60, 58] },
+  { n: 'Hygiene', c: '#b7791f', y: [56, 50, 58, 42, 40, 30, 20] },
+  { n: 'Household', c: '#c75c9d', y: [92, 88, 90, 82, 84, 76, 72] },
+  { n: 'School supplies', c: '#00897b', y: [76, 74, 80, 68, 70, 60, 58] },
 ];
 const linePath = (ys: number[]) => ys.map((y, i) => `${i === 0 ? 'M' : 'L'}${Math.round((i * 480) / (ys.length - 1))} ${Math.round(y * 1.2)}`).join(' ');
 
@@ -483,12 +483,12 @@ function MockHistory({ active }: { active: boolean }) {
             <ul className="mk-list tight" aria-hidden="true">
               <li className="mk-row">
                 <b className="mk-delta in">+24</b>
-                <span className="grow">Diapers, size 3</span>
+                <span className="grow">Canned beans</span>
                 <span className="mk-pill ok">In</span>
               </li>
               <li className="mk-row">
                 <b className="mk-delta out">{'−'}6</b>
-                <span className="grow">Diapers, size 3</span>
+                <span className="grow">Canned beans</span>
                 <span className="mk-pill info">Out</span>
               </li>
               <li className="mk-row">
@@ -538,7 +538,7 @@ function MockTeam({ active }: { active: boolean }) {
           </i>
         ))}
       </div>
-      <p className="mk-sub">Works once and expires in 24 hours. Switch the tablet off any time.</p>
+      <p className="mk-sub">Works once and expires in 24 hours. Switch the tablet off anytime.</p>
     </div>
   );
 }
@@ -560,7 +560,7 @@ const panels: Panel[] = [
     id: 'give',
     tab: 'Give out',
     lead: 'Give supplies out in one tap',
-    rest: ' and the count updates straight away.',
+    rest: ' and the count updates instantly.',
     mock: () => <MockGiveOut />,
   },
   {
@@ -588,7 +588,7 @@ const panels: Panel[] = [
     id: 'history',
     tab: 'History',
     lead: 'Keep a record you can trust',
-    rest: ', with every change saved and totals, charts and a full log to look back on.',
+    rest: ', with every change saved and totals, charts and a full log to review.',
     mock: (a) => <MockHistory active={a} />,
   },
   {
@@ -689,6 +689,14 @@ export function Tour({ onSkip }: { onSkip: () => void }) {
       unlockSoon();
     };
     goPinned.current = to;
+    // From the last feature, one flick glides on to the start of the next section, so the page never just jumps.
+    const toNext = () => {
+      const next = document.getElementById('why');
+      if (!next) return;
+      locked = true;
+      smoothScrollTo(next.getBoundingClientRect().top + window.scrollY - NAV, { ms: 900, firm: true });
+      unlockSoon();
+    };
 
     // Arriving: when the page scrolls into the tour (from above or from below) it is held at the first (or last)
     // feature while the scroll is still going, so a hard flick cannot fly through the features. It lets go a moment
@@ -737,7 +745,11 @@ export function Tour({ onSkip }: { onSkip: () => void }) {
         startedInside = zone;
       }
       lastWheel = now;
-      if (hold !== 0) holdUntil = Math.max(holdUntil, now + 260); // keep holding while the wheel is still moving
+      // Keep an active hold going while the wheel is still moving; one that already ended must not come back to life.
+      if (hold !== 0) {
+        if (now < holdUntil) holdUntil = Math.max(holdUntil, now + 260);
+        else hold = 0;
+      }
       guard();
       if (!zone) return;
       if (!startedInside) {
@@ -756,11 +768,12 @@ export function Tour({ onSkip }: { onSkip: () => void }) {
         return;
       }
       const a = current();
-      if ((dy > 0 && a >= n - 1) || (dy < 0 && a <= 0)) return; // at either end: let the page carry on
+      if (dy < 0 && a <= 0) return; // at the first feature, scrolling up: let the page carry on
       if (e.cancelable) e.preventDefault();
       acc += dy;
       if (Math.abs(acc) < 8) return;
-      to(a + (acc > 0 ? 1 : -1));
+      if (a >= n - 1 && acc > 0) toNext();
+      else to(a + (acc > 0 ? 1 : -1));
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.altKey || e.ctrlKey || e.metaKey || !inZone()) return;
@@ -771,9 +784,11 @@ export function Tour({ onSkip }: { onSkip: () => void }) {
       if (!down && !up) return;
       if (e.key === ' ' && t?.closest('button, a')) return;
       const a = current();
-      if ((down && a >= n - 1) || (up && a <= 0)) return;
+      if (up && a <= 0) return;
       e.preventDefault();
-      if (!locked) to(a + (down ? 1 : -1));
+      if (locked) return;
+      if (down && a >= n - 1) toNext();
+      else to(a + (down ? 1 : -1));
     };
 
     // When scrolling stops between two panels (a dragged scroll bar, for example), settle on the nearest one.

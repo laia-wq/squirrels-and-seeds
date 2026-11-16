@@ -22,13 +22,13 @@ export const spotlight: Spotlight[] = [
   {
     name: 'Mamas for Mamas',
     where: 'Kitchener-Waterloo',
-    does: 'Gives parents and caregivers in crisis diapers, formula, baby gear and clothing at no cost.',
+    does: 'Gives parents and caregivers in crisis free diapers, formula, baby gear and clothing.',
     stats: [
       { n: '125,000+', label: 'families helped across Canada' },
       { n: '4', label: 'team members using it' },
     ],
     detail:
-      'Mamas for Mamas supports parents and caregivers who are struggling with poverty. Families can get diapers, formula, baby gear and clothing for free, and the team helps them find food, housing and counselling. The Kitchener-Waterloo branch serves families right here in the region.',
+      'Mamas for Mamas supports parents and caregivers who are struggling with poverty. Families can get diapers, formula, baby gear and clothing for free, and the team helps them find food, housing and counselling. The Kitchener-Waterloo branch serves local families.',
     url: 'https://www.mamasformamas.org/donate/',
     giveNote: 'Donate on mamasformamas.org',
   },
