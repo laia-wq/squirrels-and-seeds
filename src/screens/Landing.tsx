@@ -3,6 +3,7 @@ import '../landing.css';
 import { Logo } from '../components/Logo';
 import { siteStats } from '../lib/siteStats';
 import { spotlight } from '../lib/spotlight';
+import { contact } from '../lib/contact';
 import { reducedMotion, smoothScrollTo, useCountUp, useReveal, useTween, useWindLeaves } from '../lib/motion';
 import { Tour } from './LandingTour';
 import { Mascot } from './Mascot';
@@ -251,6 +252,109 @@ function Numbers() {
   );
 }
 
+/* ---------- why use it ---------- */
+
+function Why() {
+  return (
+    <section id="why" className="why" aria-labelledby="why-h">
+      <div className="land-wrap">
+        <div className="why-head">
+          <h2 id="why-h" className="big-h2" data-reveal="left">
+            Spend your time on people, not paperwork.
+          </h2>
+          <p data-reveal="right" style={vars({ '--d': '150ms' })}>
+            The biggest impact will always be what you bring to the people you serve. Squirrels &amp; Seeds is here to make that work a
+            little easier.
+          </p>
+        </div>
+        <div className="why-grid">
+          <article className="why-card" data-reveal="left">
+            <svg className="why-clock" viewBox="0 0 64 64" aria-hidden="true">
+              <circle cx="32" cy="32" r="28" fill="none" stroke="currentColor" strokeWidth="4" />
+              <path className="why-min" d="M32 32V12" stroke="currentColor" strokeWidth="4" strokeLinecap="round" />
+              <path className="why-hr" d="M32 32L44 38" stroke="currentColor" strokeWidth="4" strokeLinecap="round" />
+            </svg>
+            <h3>More time for what matters</h3>
+            <p>
+              Counting, tracking and finding things takes a few taps instead of a few hours, so your team can stop struggling with
+              organization and spend their time on the people in front of them.
+            </p>
+          </article>
+          <article className="why-card" data-reveal="right" style={vars({ '--d': '150ms' })}>
+            <div className="why-bars" aria-hidden="true">
+              {[22, 30, 38, 52, 66, 86].map((h, i) => (
+                <i key={i} style={vars({ '--h': h, '--i': i })} />
+              ))}
+            </div>
+            <h3>More people reached, with proof</h3>
+            <p>
+              Clear numbers show everything you have done. Use them with donors, government funding and any report you write, and bring in
+              the support to help even more people.
+            </p>
+          </article>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/* ---------- how to reach the founder ---------- */
+
+function CopyChip({ label, value }: { label: string; value: string }) {
+  const [done, setDone] = useState(false);
+  const copy = () => {
+    void navigator.clipboard
+      ?.writeText(value)
+      .then(() => {
+        setDone(true);
+        window.setTimeout(() => setDone(false), 1800);
+      })
+      .catch(() => undefined);
+  };
+  return (
+    <button type="button" className="reach-chip" onClick={copy}>
+      <span>{label}</span>
+      <b>{value}</b>
+      <small role="status">{done ? 'Copied' : 'Click to copy'}</small>
+    </button>
+  );
+}
+
+function Reach() {
+  return (
+    <section id="contact" className="reach" aria-labelledby="reach-h">
+      <div className="land-wrap reach-in">
+        <div className="reach-main" data-reveal="left">
+          <h2 id="reach-h">Got any questions? Contact me directly :)</h2>
+          <ul className="reach-list">
+            <li>
+              <a className="reach-chip" href={`mailto:${contact.email}`}>
+                <span>Email</span>
+                <b>{contact.email}</b>
+              </a>
+            </li>
+            <li>
+              <a className="reach-chip" href={contact.linkedin} target="_blank" rel="noopener noreferrer">
+                <span>LinkedIn</span>
+                <b>Laia Lehmann</b>
+              </a>
+            </li>
+            <li>
+              <CopyChip label="Discord" value={contact.discord} />
+            </li>
+          </ul>
+        </div>
+        <div className="reach-side" data-reveal="right" style={vars({ '--d': '150ms' })}>
+          <p>Want to see more of what I have made?</p>
+          <a className="reach-site" href={contact.site} target="_blank" rel="noopener noreferrer">
+            {contact.siteLabel}
+          </a>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 /* ---------- the page ---------- */
 
 /** The strip of nonprofits that slides across the page. Add a nonprofit to src/lib/spotlight.ts and it appears here and in the Give section. */
@@ -288,9 +392,10 @@ function Strip() {
 const headline = ['Know', "what's", 'on', 'every', 'shelf.'];
 const sections = [
   { id: 'features', label: 'Features' },
+  { id: 'why', label: 'Why' },
   { id: 'numbers', label: 'Numbers' },
   { id: 'give', label: 'Give' },
-  { id: 'about', label: 'About' },
+  { id: 'about', label: 'Founder' },
 ];
 
 export function Landing({ onSignIn }: { onSignIn: () => void }) {
@@ -417,8 +522,8 @@ export function Landing({ onSignIn }: { onSignIn: () => void }) {
                 ))}
               </h1>
               <p className="land-lead" data-reveal style={vars({ '--d': '200ms' })}>
-                Squirrels &amp; Seeds keeps a live count of the donated goods at your nonprofit, so your team always knows what is on the shelf
-                and what to ask for next. Anyone can use it from a phone, with no training.
+                Squirrels &amp; Seeds helps you stay organized by keeping track of what goes in and out, how much, from whom and where
+                everything is kept, and by showing your progress over the long term. Start seeing how your efforts compound today!
               </p>
               <div className="land-cta" data-reveal style={vars({ '--d': '320ms' })}>
                 <button className="btn seed big" onClick={onSignIn}>
@@ -437,7 +542,8 @@ export function Landing({ onSignIn }: { onSignIn: () => void }) {
 
         <Strip />
 
-        <Tour onSkip={() => scrollToSection('numbers')} />
+        <Tour onSkip={() => scrollToSection('why')} />
+        <Why />
         <Numbers />
 
         <section id="give" className="give" aria-labelledby="give-h">
@@ -480,18 +586,20 @@ export function Landing({ onSignIn }: { onSignIn: () => void }) {
         <section id="about" className="about3" aria-labelledby="about-h">
           <div className="land-wrap about3-in">
             <h2 id="about-h" className="big-h2" data-reveal="left">
-              Built by <span className="mark">Laia Lehmann</span>.
+              A word from the <span className="mark">founder</span>.
             </h2>
             <div className="about3-text" data-reveal="right" style={vars({ '--d': '150ms' })}>
               <p>
-                I study Systems Design Engineering at the University of Waterloo. Before that, I ran two donation drives that moved $50,000 in
-                goods to libraries, Indigenous schools, shelters and families, so I know how hard it is to keep track of what comes in and
-                goes out.
+                Hi, I&apos;m Laia, a Systems Design Engineering student at the University of Waterloo. Before building this, I ran two donation
+                drives that moved $50,000 in goods to libraries, Indigenous schools, shelters and families, so I know how much work goes into
+                keeping track of everything that comes in and goes out.
               </p>
               <p>
-                I asked local nonprofits how they keep track of donations and built Squirrels &amp; Seeds around what they asked for. The
-                app already works, and each organization only ever sees its own records.
+                I built Squirrels &amp; Seeds with the nonprofits I talked to, and I want it to take a little weight off your team so you can
+                spend more time on the people you help. If something would make it work better for you, tell me and we will build it
+                together.
               </p>
+              <p className="about3-sign">Laia Lehmann</p>
             </div>
           </div>
         </section>
@@ -511,6 +619,8 @@ export function Landing({ onSignIn }: { onSignIn: () => void }) {
             </div>
           </div>
         </section>
+
+        <Reach />
       </main>
     </div>
   );

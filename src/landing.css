@@ -307,6 +307,39 @@
 .give-go { flex: none; padding: 10px 18px; border-radius: 99px; background: var(--seed); color: #2a1d05; font-weight: 700; transition: filter 0.2s; }
 .give-card:hover .give-go { filter: brightness(1.1); }
 
+/* ---------- why use it ---------- */
+.why { padding: clamp(64px, 9vw, 120px) 0; background: var(--bg); }
+.why-head { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: clamp(24px, 5vw, 72px); align-items: end; }
+.why-head .big-h2 { max-width: 16ch; }
+.why-head p { margin: 0; max-width: 44ch; font-size: clamp(17px, 1.8vw, 20px); color: var(--mute); }
+.why-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; margin-top: clamp(32px, 5vw, 56px); }
+.why-card { padding: clamp(24px, 3vw, 36px); border-radius: 26px; background: var(--card); border: 1px solid var(--line); box-shadow: var(--shadow); }
+.why-card h3 { margin: 22px 0 10px; font: 700 clamp(24px, 2.6vw, 32px) / 1.1 Fraunces, Georgia, serif; letter-spacing: -0.01em; }
+.why-card p { margin: 0; font-size: 17px; line-height: 1.55; color: var(--mute); }
+.why-clock { display: block; width: 64px; height: 64px; color: var(--forest); }
+.why-min { transform-origin: 32px 32px; animation: tick 12s linear infinite; }
+.why-hr { transform-origin: 32px 32px; animation: tick 144s linear infinite; }
+@keyframes tick { to { transform: rotate(360deg); } }
+.why-bars { display: flex; align-items: flex-end; gap: 8px; height: 64px; }
+.why-bars i { flex: 1; max-width: 22px; height: calc(var(--h) * 0.64px); border-radius: 6px 6px 0 0; background: #5d8a63; transform-origin: bottom; transition: transform 0.9s var(--ease); transition-delay: calc(var(--i) * 90ms + 300ms); }
+.why-bars i:last-child { background: var(--gold); }
+.motion-ok .why-card:not(.is-in) .why-bars i { transform: scaleY(0.05); }
+
+/* ---------- how to reach the founder (below the orange screen) ---------- */
+.reach { position: relative; z-index: 2; background: var(--pine); color: var(--cream); padding: clamp(40px, 5vw, 60px) 0; }
+.reach-in { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: clamp(28px, 5vw, 64px); align-items: center; }
+.reach h2 { max-width: 28ch; font-size: clamp(28px, 3.4vw, 42px); line-height: 1.1; letter-spacing: -0.02em; color: #f4f1e4; }
+.reach-list { list-style: none; margin: 22px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 10px; }
+.reach-chip { appearance: none; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 12px 16px; border-radius: 16px; border: 1.5px solid rgba(255, 255, 255, 0.25); background: transparent; color: #f4f1e4; text-decoration: none; text-align: left; cursor: pointer; font: inherit; transition: background 0.2s, border-color 0.2s, transform 0.2s var(--ease); }
+.reach-chip:hover { background: rgba(255, 255, 255, 0.08); border-color: var(--gold); transform: translateY(-2px); }
+.reach-chip span { font: 700 12px Figtree, system-ui, sans-serif; letter-spacing: 0.08em; text-transform: uppercase; color: #a5b89b; }
+.reach-chip b { font: 700 17px Figtree, system-ui, sans-serif; overflow-wrap: anywhere; }
+.reach-chip small { font-size: 12px; color: #a5b89b; }
+.reach-side { padding-left: clamp(18px, 3vw, 40px); border-left: 3px solid var(--gold); }
+.reach-side p { margin: 0 0 10px; font-size: 18px; color: #c9d6be; }
+.reach-site { font: 700 clamp(26px, 3vw, 38px) Fraunces, Georgia, serif; color: #f4f1e4; text-decoration: none; border-bottom: 3px solid var(--gold); }
+.reach-site:hover { color: var(--gold); }
+
 /* ---------- about (its own light band; the closing orange slides up over it) ---------- */
 .about3 { position: relative; z-index: 1; display: grid; align-items: center; padding: clamp(64px, 9vw, 120px) 0; background: #dce5d2; color: #1b2a22; }
 .about3-in { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: clamp(28px, 6vw, 80px); align-items: center; }
@@ -314,6 +347,7 @@
 .about3-text p:last-child { margin-bottom: 0; }
 .mark { background: linear-gradient(transparent 62%, rgba(201, 138, 43, 0.5) 62%); }
 .about3 .mark { white-space: nowrap; }
+.about3-text .about3-sign { margin-top: 22px; font: 700 22px Fraunces, Georgia, serif; white-space: nowrap; }
 
 /* ---------- closing call to action: full width, full screen ---------- */
 .final { position: relative; z-index: 2; display: flex; flex-direction: column; min-height: 100vh; background: var(--gold); color: #1d1405; }
@@ -333,7 +367,8 @@
 @media (max-width: 900px) {
   .land-links { display: none; }
   .hero2 { min-height: 0; }
-  .hero2-grid, .about3-in, .give-head { grid-template-columns: minmax(0, 1fr); }
+  .hero2-grid, .about3-in, .give-head, .why-head, .why-grid, .reach-in { grid-template-columns: minmax(0, 1fr); }
+  .reach-side { padding: 20px 0 0; border-left: 0; border-top: 3px solid var(--gold); }
   .tour-tabs { display: none; }
   .tour-count { display: block; }
   .tour-skip { margin-left: 0; }
