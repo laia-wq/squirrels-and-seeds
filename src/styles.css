@@ -158,10 +158,6 @@ input, select, textarea {
 }
 .notice { padding: 12px 14px; border-radius: 12px; background: var(--sagel); font-weight: 600; margin-top: 14px; }
 .demo-bar { margin: 0 0 18px; padding: 9px 14px; border-radius: 10px; background: var(--seedl); border: 1px solid var(--line); font-size: 13px; font-weight: 600; }
-.about { margin-top: 24px; padding-top: 18px; border-top: 1px solid var(--line); }
-.about h2 { font-size: 16px; }
-.about p { color: var(--mute); margin: 6px 0 12px; }
-.about .btn { text-decoration: none; width: 100%; }
 .notice.error { background: var(--berryl); color: var(--berry); }
 main.center { max-width: none; }
 .center { min-height: 100vh; display: grid; place-items: center; padding: 20px; }

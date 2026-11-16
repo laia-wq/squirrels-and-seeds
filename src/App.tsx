@@ -7,6 +7,7 @@ import { Login } from './components/Login';
 import { Onboarding } from './components/Onboarding';
 import { Shell } from './components/Shell';
 import { StationSetup } from './components/StationSetup';
+import { Landing } from './screens/Landing';
 
 type OrgState = { status: 'loading' } | { status: 'none' } | { status: 'ready'; org: OrgContext } | { status: 'error'; message: string };
 
@@ -22,6 +23,26 @@ export function App() {
   const demoPending = useRef(wantsDemo.current);
   const [demoBusy, setDemoBusy] = useState(wantsDemo.current);
   const [demoError, setDemoError] = useState('');
+
+  // Visitors who are not signed in see the public home page first; "Sign in" opens the sign-in form.
+  // A sign-in link that failed sends people back with an error in the address, which also shows the form.
+  const wantsSignIn = () => new URLSearchParams(window.location.search).has('signin') || /error(_code)?=/.test(window.location.hash);
+  const [showLogin, setShowLogin] = useState(wantsSignIn);
+  useEffect(() => {
+    const onPop = () => setShowLogin(wantsSignIn());
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+  const openSignIn = () => {
+    window.history.pushState(null, '', '/?signin');
+    setShowLogin(true);
+    window.scrollTo(0, 0);
+  };
+  const closeSignIn = () => {
+    window.history.pushState(null, '', '/');
+    setShowLogin(false);
+    window.scrollTo(0, 0);
+  };
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => setSession(data.session));
@@ -103,8 +124,10 @@ export function App() {
         }}
         onCancel={() => setStationSetup(false)}
       />
+    ) : showLogin ? (
+      <Login onStation={() => setStationSetup(true)} onBack={closeSignIn} />
     ) : (
-      <Login onStation={() => setStationSetup(true)} />
+      <Landing onSignIn={openSignIn} />
     );
   }
 

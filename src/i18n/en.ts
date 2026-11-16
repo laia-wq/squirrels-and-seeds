@@ -15,7 +15,7 @@ export const en = {
   },
   login: {
     title: 'Welcome back',
-    lead: 'Enter your email and we will email you a code to sign in. No password needed.',
+    lead: 'Enter your email and we will email you a code to sign in. New here? The same code sets up your account. No password needed.',
     email: 'Email address',
     send: 'Send sign-in link',
     sent: "Check your email for a message called “Your sign-in code,” then type the code below. If it's not there after a minute, look in your spam folder.",

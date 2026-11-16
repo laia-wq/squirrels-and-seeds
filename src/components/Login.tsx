@@ -3,7 +3,7 @@ import { supabase, isConfigured } from '../lib/supabase';
 import { en } from '../i18n/en';
 import { Logo } from './Logo';
 
-export function Login({ onStation }: { onStation: () => void }) {
+export function Login({ onStation, onBack }: { onStation: () => void; onBack: () => void }) {
   const [email, setEmail] = useState('');
   const [status, setStatus] = useState<'idle' | 'sending' | 'sent' | 'error'>('idle');
   const [message, setMessage] = useState('');
@@ -115,16 +115,14 @@ export function Login({ onStation }: { onStation: () => void }) {
             {message}
           </p>
         )}
-        <section className="about" aria-label="About Squirrels & Seeds">
-          <h2>About Squirrels &amp; Seeds</h2>
-          <p>
-            A simple inventory tool for food banks and community nonprofits: see what came in, what went out and what
-            is running low. Built by Laia Lehmann.
-          </p>
-          <a className="btn alt" href="/?demo">
+        <p className="sub" style={{ marginTop: 10 }}>
+          <button type="button" className="linkbtn" style={{ color: 'var(--forest)' }} onClick={onBack}>
+            ← What is Squirrels &amp; Seeds?
+          </button>{' '}
+          <a className="linkbtn" style={{ display: 'inline-flex', alignItems: 'center' }} href="/?demo">
             Try the live demo
           </a>
-        </section>
+        </p>
       </div>
     </main>
   );
