@@ -88,4 +88,44 @@ export const giving: Giver[] = [
     url: 'https://www.canadahelps.org/en/charities/kinbridge-community-association/',
     giveNote: 'Donate through CanadaHelps',
   },
+  {
+    name: 'oneROOF Youth Services',
+    where: 'Kitchener',
+    does: 'Offers shelter, resources and community support to young people experiencing homelessness.',
+    stats: [],
+    detail:
+      'oneROOF Youth Services supports young people ages 12 to 25 who are experiencing homelessness or are at risk of it, through shelter, resources and community support.',
+    url: 'https://www.oneroof.org/ways-to-donate',
+    giveNote: 'See ways to give on oneroof.org',
+  },
+  {
+    name: 'Guelph Food Bank',
+    where: 'Guelph',
+    does: 'Provides emergency food support to people in Guelph.',
+    stats: [],
+    detail:
+      'Guelph Food Bank helps people in Guelph who need food support through a range of programs. For over 30 years it has relied on community partners, sponsors and individuals to keep its shelves stocked.',
+    url: 'https://guelphfoodbank.ca/how-you-can-help',
+    giveNote: 'Donate on guelphfoodbank.ca',
+  },
+  {
+    name: 'Reception House Waterloo Region',
+    where: 'Waterloo Region',
+    does: 'Welcomes and supports refugees and newcomers with settlement and housing services.',
+    stats: [],
+    detail:
+      'Reception House welcomes and supports refugees and high-needs newcomers with settlement, housing and integration services, and has done so since 1987.',
+    url: 'https://receptionhouse.ca/donate-in-kind-items/',
+    giveNote: 'Donate on receptionhouse.ca',
+  },
+  {
+    name: 'FACS Foundation',
+    where: 'Waterloo Region',
+    does: 'Supports families and communities in Waterloo Region through donations and events.',
+    stats: [],
+    detail:
+      'FACS Foundation supports families and communities in Waterloo Region through donations and events, promoting resilience, equity and early intervention for children and youth.',
+    url: 'https://www.facsfoundation.org/donatenow',
+    giveNote: 'Donate on facsfoundation.org',
+  },
 ];
