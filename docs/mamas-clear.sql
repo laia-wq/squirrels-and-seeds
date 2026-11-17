@@ -1,3 +1,6 @@
+-- !! ONE-TIME SCRIPT, ALREADY RUN ON 2026-11-16. DO NOT RUN AGAIN once the team has entered or imported real data:
+-- !! it deletes every item, donation, donor and drive in the organization, and the ledger cannot be recovered.
+--
 -- Clears the made-up example data from the Mamas for Mamas KW organization so the team can start real counts.
 --
 -- Removes: the stock (items), everything recorded against it (donations, give-outs, counts and moves, and the
