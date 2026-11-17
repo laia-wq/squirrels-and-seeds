@@ -1,13 +1,13 @@
-// Nonprofits shown in the moving strip of the public home page, and (for the ones with a giving page) in the "Give" section.
+// Two separate lists for the public home page:
 //
-// Until real nonprofits are using Squirrels & Seeds, the strip shows two made-up EXAMPLE nonprofits, each marked
-// "Example" on the card, and the Give section and its menu link are left out (there is nobody real to give to yet).
-// When a real nonprofit has started and said yes to being listed, add it to `spotlight` below (the two real ones
-// waiting in `pending` are ready to move over). As soon as one entry has a `url`, the Give section and the "Donate"
-// menu link appear by themselves.
+//   `spotlight`  the moving strip. Until real nonprofits are using Squirrels & Seeds it shows two made-up EXAMPLE
+//                nonprofits, each marked "Example". Replace them with real ones once they have started.
+//   `giving`     the "Give" section: real nonprofits and where to donate to them. The section's text says only that
+//                Laia has been working with them (not that they use the tool), so it stays true before they start.
 //
 // Money never passes through this site: each Give card links to the nonprofit's own page (or the giving page it points
-// donors to), where they take the donation. Only list a nonprofit once it has said yes.
+// donors to), where they take the donation. Only list a nonprofit here once it is happy to be listed. Leave `giving`
+// empty and the Give section and the "Donate" menu link disappear by themselves.
 
 export type Spotlight = {
   name: string;
@@ -53,14 +53,12 @@ export const spotlight: Spotlight[] = [
 
 /** The nonprofits that have a giving page, for the Give section. Empty until a real one is added above. */
 export type Giver = Spotlight & { url: string; detail: string; giveNote: string };
-export const giving: Giver[] = spotlight.filter((o): o is Giver => !o.example && Boolean(o.url && o.detail && o.giveNote));
 
 /**
- * Real nonprofits waiting for the day they have started using it. Move an entry up into `spotlight` once they have
- * started and agreed to be listed. (Their descriptions and published numbers come from their own websites, checked
- * November 2026; the "using it" numbers are Laia's and need to be true when they are shown.)
+ * The nonprofits in the Give section. Their descriptions and published numbers come from their own websites (checked
+ * November 2026). The "using it" numbers on each entry are Laia's and are not shown on the page for now.
  */
-export const pending: Spotlight[] = [
+export const giving: Giver[] = [
   {
     name: 'Mamas for Mamas',
     where: 'Kitchener-Waterloo',

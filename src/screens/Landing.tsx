@@ -595,15 +595,15 @@ export function Landing({ onSignIn }: { onSignIn: () => void }) {
           <div className="land-wrap">
             <div className="give-head">
               <h2 id="give-h" className="big-h2" data-reveal>
-                Give to the nonprofits{' '}
+                Give to the nonprofits I&apos;m working{' '}
                 <span className="nw">
-                  using it.
+                  with.
                   <LeafHeart />
                 </span>
               </h2>
               <p data-reveal="right" style={vars({ '--d': '150ms' })}>
-                Each of these nonprofits is doing important work for their community. Pick one and give directly to them, on their own
-                page. Nothing&apos;s collected on this site.
+                Each of these nonprofits is doing important work for their community, and I&apos;ve been learning from them as I build
+                this. Pick one and give directly to them, on their own page. Nothing&apos;s collected on this site.
               </p>
             </div>
             <ul className="give-grid">
@@ -611,8 +611,8 @@ export function Landing({ onSignIn }: { onSignIn: () => void }) {
                 <li key={o.name} data-reveal={i % 2 ? 'right' : 'left'}>
                   <a className="give-card" href={o.url} target="_blank" rel="noopener noreferrer">
                     <span className="give-top">
-                      <span className="give-badge" aria-hidden="true">
-                        {o.name.charAt(0)}
+                      <span className={`give-badge${o.logo ? ' has-logo' : ''}`} aria-hidden="true">
+                        {o.logo ? <img src={o.logo} alt="" /> : o.name.charAt(0)}
                       </span>
                       <span className="give-body">
                         <b>{o.name}</b>
