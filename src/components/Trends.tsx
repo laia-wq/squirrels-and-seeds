@@ -411,6 +411,8 @@ export function Trends(props: {
   const worth = useMemo(() => {
     // Follows the category chosen above, and the item search
     const rows = (data?.worth ?? []).filter((r) => {
+      // Only the items this screen was given count (with a program chosen, that program's items)
+      if (r.item_id && !itemById.has(r.item_id)) return false;
       if (cat && r.cat !== cat) return false;
       if (needle !== '') {
         const it = r.item_id ? itemById.get(r.item_id) : undefined;

@@ -49,15 +49,29 @@ const when = (iso: string) =>
 // Everything that happened, with totals on top. Totals leave out anything that was undone and
 // never list names or references, so the summary is safe to paste into a report.
 export function History() {
-  const { data, org } = useStock();
+  const { data, org, programId } = useStock();
   const toast = useToast();
   const [range, setRange] = useState<RangeKey>('month');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [kind, setKind] = useState<KindFilter>('all');
-  const [rows, setRows] = useState<Row[] | null>(null);
+  const [rowsAll, setRows] = useState<Row[] | null>(null);
   // Deleted items still appear in the history under their own name, so look up every item.
-  const [everyItem, setEveryItem] = useState<EveryItem[]>([]);
+  const [everyItemAll, setEveryItem] = useState<EveryItem[]>([]);
+  // With a program chosen, only that program's items count: its lines, its totals and its charts
+  const everyItem = useMemo(
+    () => (programId === 'all' ? everyItemAll : everyItemAll.filter((i) => (programId === 'none' ? !i.program_id : i.program_id === programId))),
+    [everyItemAll, programId],
+  );
+  const rows = useMemo(() => {
+    if (rowsAll === null || programId === 'all') return rowsAll;
+    const ids = new Set(everyItem.map((i) => i.id));
+    const general = programId === 'none';
+    const scoped = rowsAll.map((t) => ({ ...t, transaction_lines: t.transaction_lines.filter((l) => (l.item_id ? ids.has(l.item_id) : general)) }));
+    const kept = new Set(scoped.filter((t) => !t.reverses_id && t.transaction_lines.length > 0).map((t) => t.id));
+    // An undo stays only when the entry it undid is shown
+    return scoped.filter((t) => (t.reverses_id ? kept.has(t.reverses_id) : t.transaction_lines.length > 0));
+  }, [rowsAll, everyItem, programId]);
   // Estimated worth of donations, for staff only and only when the Value feature is on
   const [values, setValues] = useState<{ currency: string; total: number; lines: number }[]>([]);
   const [shown, setShown] = useState(40);
@@ -65,7 +79,7 @@ export function History() {
   const isStaff = org.role === 'admin' || org.role === 'staff';
 
   const load = useCallback(async () => {
-    const { data: itemRows } = await supabase.from('items').select('id, name, category_id, unit, piece_weight, piece_weight_unit');
+    const { data: itemRows } = await supabase.from('items').select('id, name, category_id, unit, piece_weight, piece_weight_unit, program_id');
     setEveryItem((itemRows ?? []) as EveryItem[]);
     let start = rangeStart(range);
     let end: Date | null = null;
@@ -101,6 +115,7 @@ export function History() {
           org: org.organizationId,
           since: start ? start.toISOString() : null,
           until: end ? end.toISOString() : null,
+          scope: programId,
         });
         setValues(v);
       }
@@ -108,7 +123,7 @@ export function History() {
       toast('Could not load the history. ' + friendlyError(e));
       setRows([]);
     }
-  }, [range, from, to, org.organizationId, org.capabilities, isStaff, toast]);
+  }, [range, from, to, org.organizationId, org.capabilities, isStaff, toast, programId]);
 
   // Choosing another period starts fresh. A change in the stock itself (the app checks every half minute and when
   // you return to the window) only reloads quietly behind the page, so your place and what you are looking at stay put.
@@ -484,6 +499,7 @@ interface EveryItem {
   unit: string;
   piece_weight: number | null;
   piece_weight_unit: string | null;
+  program_id?: string | null;
 }
 
 function toPounds(qty: number, unit: string): number {

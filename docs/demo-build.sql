@@ -13,7 +13,7 @@ declare
   collist text;
   sellist text;
   tbls text[] := array[
-    'org_settings', 'locations', 'location_areas', 'categories', 'items', 'parties', 'party_contacts',
+    'org_settings', 'locations', 'location_areas', 'categories', 'programs', 'items', 'parties', 'party_contacts',
     'drives', 'drive_locations', 'drive_targets', 'pledges', 'pickups', 'follow_ups', 'needs',
     'transactions', 'transaction_lines', 'movements', 'observations'];
 begin

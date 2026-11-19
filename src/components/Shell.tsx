@@ -18,6 +18,7 @@ import { History } from '../screens/History';
 import { MapScreen } from '../screens/MapScreen';
 import { Team } from '../screens/Team';
 import { HelperBar } from './HelperBar';
+import { ProgramBar } from './ProgramBar';
 import { FeedbackButton } from './Feedback';
 
 type NavKey = 'home' | 'inventory' | 'map' | 'receive' | 'give' | 'needs' | 'history' | 'supporters' | 'team' | 'settings';
@@ -157,6 +158,7 @@ export function Shell({ org, onReload }: { org: OrgContext; onReload: () => Prom
             </p>
           )}
           <StockProvider org={org} params={params} go={go} reloadOrg={onReload}>
+            {view !== 'settings' && view !== 'team' && <ProgramBar />}
             <Screen view={view} />
           </StockProvider>
         </main>

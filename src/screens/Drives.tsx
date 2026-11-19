@@ -255,7 +255,7 @@ const targetInsert = (org: string, drive: string, r: DraftTarget) => ({
 });
 
 function NewDrive({ onDone }: { onDone: (id?: string) => void }) {
-  const { org, data, refresh } = useStock();
+  const { org, data, refresh, newProgramId } = useStock();
   const toast = useToast();
   const [name, setName] = useState('');
   const [organizerId, setOrganizerId] = useState('');
@@ -281,6 +281,8 @@ function NewDrive({ onDone }: { onDone: (id?: string) => void }) {
         ends_on: ends || null,
         link: link.trim() || null,
         status: 'planned',
+        // A drive made while one program is chosen belongs to that program
+        program_id: newProgramId,
       })
       .select('id')
       .single();
@@ -918,6 +920,8 @@ function CopyDrive(props: { drive: Drive; onClose: () => void; onCreated: (id: s
         new_starts: body.starts || null,
         new_ends: body.ends || null,
       });
+      // The copy stays in the same program as the drive it came from
+      if (props.drive.program_id) await supabase.from('drives').update({ program_id: props.drive.program_id }).eq('id', id);
       await refresh();
       toast('Next year’s drive is ready.');
       props.onCreated(id);

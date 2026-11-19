@@ -1,13 +1,31 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from './lib/supabase';
 import { loadOrg, type OrgContext } from './lib/org';
 import { demoRequest, enterDemo } from './lib/demo';
 import { Login } from './components/Login';
 import { Onboarding } from './components/Onboarding';
-import { Shell } from './components/Shell';
 import { StationSetup } from './components/StationSetup';
-import { Landing } from './screens/Landing';
+
+// The public home page and the app are separate downloads, so someone using the app does not load (or parse) the
+// home page's animation code, and visitors to the home page do not load the app.
+const loadLanding = () => import('./screens/Landing').then((m) => ({ default: m.Landing }));
+const loadShell = () => import('./components/Shell').then((m) => ({ default: m.Shell }));
+const Landing = lazy(loadLanding);
+const Shell = lazy(loadShell);
+// Start fetching the right half straight away, before the sign-in check finishes: a saved sign-in or the demo means the
+// app, anything else means the home page.
+try {
+  const heading = demoRequest() !== null || Object.keys(localStorage).some((k) => /^sb-.*-auth-token$/.test(k));
+  void (heading ? loadShell() : loadLanding());
+} catch {
+  /* storage can be blocked; the page then loads what it needs a moment later */
+}
+const pageLoading = (
+  <main className="center">
+    <p role="status">Loading…</p>
+  </main>
+);
 
 type OrgState = { status: 'loading' } | { status: 'none' } | { status: 'ready'; org: OrgContext } | { status: 'error'; message: string };
 
@@ -138,7 +156,9 @@ export function App() {
     ) : showLogin ? (
       <Login onStation={() => setStationSetup(true)} onBack={closeSignIn} />
     ) : (
-      <Landing onSignIn={openSignIn} />
+      <Suspense fallback={pageLoading}>
+        <Landing onSignIn={openSignIn} />
+      </Suspense>
     );
   }
 
@@ -166,6 +186,10 @@ export function App() {
         <Onboarding onCreated={refresh} />
       );
     case 'ready':
-      return <Shell org={orgState.org} onReload={reloadQuietly} />;
+      return (
+        <Suspense fallback={pageLoading}>
+          <Shell org={orgState.org} onReload={reloadQuietly} />
+        </Suspense>
+      );
   }
 }

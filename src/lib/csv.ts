@@ -47,6 +47,7 @@ const aliases: Record<string, string[]> = {
   minimum: ['minimum', 'min', 'keep at least', 'par'],
   location: ['location', 'place', 'where', 'storage'],
   quantity: ['quantity', 'qty', 'count', 'on hand', 'amount'],
+  program: ['program', 'programme', 'program name'],
 };
 
 export interface ImportRow {
@@ -57,6 +58,8 @@ export interface ImportRow {
   minimum: string;
   location: string;
   quantity: string;
+  // Optional: the program the item belongs to, by name (it has to exist already)
+  program: string;
 }
 
 export function toImportRows(table: string[][]): { rows: ImportRow[]; missing: string[] } {
@@ -73,6 +76,7 @@ export function toImportRows(table: string[][]): { rows: ImportRow[]; missing: s
     minimum: get(r, 'minimum'),
     location: get(r, 'location'),
     quantity: get(r, 'quantity'),
+    program: get(r, 'program'),
   }));
   return { rows, missing };
 }

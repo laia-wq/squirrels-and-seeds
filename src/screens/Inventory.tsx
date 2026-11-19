@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { ago, fmtQty, hasManyPlaces, itemMode, levelLabels, singular, useStock, variantText, weightNote, weightUnits, isWeightUnit } from '../lib/stock';
 import { friendlyError, rpc } from '../lib/post';
-import type { Item, Level, Location, Txn } from '../lib/types';
+import type { Batch, Item, Level, Location, Txn } from '../lib/types';
 import { AddCategory, AddLocation, AttributeFields, cleanAttributes } from '../components/Catalog';
 import { Drawer, LevelPill, Modal, Pill, StockPill, useToast } from '../components/ui';
 import { MapView, useMapImage } from '../components/MapView';
@@ -17,6 +17,21 @@ export function Inventory() {
 
   const rows = useMemo(() => {
     const s = q.trim().toLowerCase();
+    // Group once by item, instead of searching every list again for every item
+    const byItem = <T extends { item_id: string; location_id: string }>(list: T[]) => {
+      const m = new Map<string, T[]>();
+      for (const x of list) {
+        if (loc !== 'all' && x.location_id !== loc) continue;
+        const a = m.get(x.item_id);
+        if (a) a.push(x);
+        else m.set(x.item_id, [x]);
+      }
+      return m;
+    };
+    const pos = byItem(data.positions);
+    const lev = byItem(data.levels);
+    const nts = byItem(data.notes);
+    const states = new Map(data.states.map((x) => [x.item_id, x]));
     return data.items
       .filter((i) => cat === 'all' || i.category_id === cat)
       .map((item) => {
@@ -24,10 +39,10 @@ export function Inventory() {
         return {
           item,
           mode,
-          positions: data.positions.filter((p) => p.item_id === item.id && (loc === 'all' || p.location_id === loc)),
-          levels: data.levels.filter((l) => l.item_id === item.id && (loc === 'all' || l.location_id === loc)),
-          notes: data.notes.filter((n) => n.item_id === item.id && (loc === 'all' || n.location_id === loc)),
-          state: data.states.find((x) => x.item_id === item.id),
+          positions: pos.get(item.id) ?? [],
+          levels: lev.get(item.id) ?? [],
+          notes: nts.get(item.id) ?? [],
+          state: states.get(item.id),
         };
       })
       .filter((r) => {
@@ -133,7 +148,7 @@ export function Inventory() {
             {data.items.length === 0 ? 'No items yet. Receive something to add the first one.' : 'Nothing matches. Try a shorter search.'}
           </p>
         )}
-        <ul>
+        <ul className="inv-list">
           {rows.map(({ item, mode, positions, levels, notes, state }) => {
             const total = positions.reduce((sum, p) => sum + p.balance, 0);
             // Say Low once: a low count and a Low level are the same message.
@@ -193,6 +208,54 @@ export function Inventory() {
       </div>
 
       {selected && <ItemDrawer itemId={selected} onClose={() => setSelected(null)} />}
+    </>
+  );
+}
+
+// The best-before dates of what was received, soonest first. It only appears for items that were received with a date.
+// Give-outs are not matched to a batch, so this says what came in, not exactly what is left of each batch.
+function BatchList({ itemId, locations }: { itemId: string; locations: Location[] }) {
+  const { data } = useStock();
+  const [batches, setBatches] = useState<Batch[] | null>(null);
+  useEffect(() => {
+    let live = true;
+    void supabase
+      .from('batch_expiry')
+      .select('line_id,item_id,location_id,quantity,unit,expires_on,frozen_on,received_at')
+      .eq('item_id', itemId)
+      .order('expires_on')
+      .limit(30)
+      .then(({ data: rows, error }) => {
+        if (live) setBatches(error ? [] : ((rows ?? []) as Batch[]).map((b) => ({ ...b, quantity: Number(b.quantity) })));
+      });
+    return () => {
+      live = false;
+    };
+  }, [itemId, data.positions]);
+  if (!batches || batches.length === 0) return null;
+  const today = new Date().toISOString().slice(0, 10);
+  const weekAhead = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
+  return (
+    <>
+      <h3>Best-before dates</h3>
+      <p className="sub" style={{ fontSize: 13, margin: '4px 0 0' }}>
+        Each batch as it was received. Give-outs are not matched to a batch, so check the shelf for what is left.
+      </p>
+      <div className="card" style={{ margin: '10px 0 18px', padding: '6px 14px' }}>
+        {batches.map((b) => (
+          <div key={b.line_id} className="row">
+            <div className="grow">
+              <b>{b.expires_on}</b>
+              <small>
+                {fmtQty(b.quantity)} {b.unit ?? ''} received {ago(b.received_at)}
+                {b.frozen_on ? ` · frozen ${b.frozen_on}` : ''}
+                {b.location_id && hasManyPlaces(locations) ? ` · ${locationName(locations, b.location_id)}` : ''}
+              </small>
+            </div>
+            {b.expires_on < today ? <Pill tone="out">Past date</Pill> : b.expires_on <= weekAhead ? <Pill tone="low">Soon</Pill> : <Pill tone="ok">Fine</Pill>}
+          </div>
+        ))}
+      </div>
     </>
   );
 }
@@ -349,6 +412,8 @@ export function ItemDrawer({ itemId, onClose }: { itemId: string; onClose: () =>
           </div>
         </div>
       </>
+
+      <BatchList itemId={itemId} locations={data.locations} />
 
       <>
         <h3>How full is it?</h3>

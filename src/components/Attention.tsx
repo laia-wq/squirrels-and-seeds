@@ -1,10 +1,11 @@
 import { fmtQty, levelLabels, useStock, variantText } from '../lib/stock';
-import type { ItemState } from '../lib/types';
+import type { Batch, ItemState } from '../lib/types';
 import { Pill } from './ui';
 
-// What needs attention, in two clearly separate groups:
+// What needs attention, in clearly separate groups:
 //   Running low: the number or level says it is short, so more is needed
 //   Recount: the numbers do not add up, so someone should look at the shelf
+//   Best before: a batch received with a date that is a week away or has just passed
 // Each row says what is wrong in plain words and opens the item without leaving the page.
 export function AttentionLists(props: { onOpen: (itemId: string) => void; limit?: number }) {
   const { data } = useStock();
@@ -13,6 +14,26 @@ export function AttentionLists(props: { onOpen: (itemId: string) => void; limit?
   const low = tracked.filter((s) => s.state === 'short');
   const recount = tracked.filter((s) => s.state === 'check');
   const itemOf = (id: string) => data.items.find((i) => i.id === id);
+
+  // The earliest date per item, for items that still have some on the shelf. The list arrives in date order.
+  const today = new Date().toISOString().slice(0, 10);
+  const weekAhead = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
+  const expiring: Batch[] = [];
+  const seen = new Set<string>();
+  for (const b of data.batches) {
+    if (b.expires_on > weekAhead || seen.has(b.item_id)) continue;
+    if (data.positions.filter((p) => p.item_id === b.item_id).reduce((sum, p) => sum + p.balance, 0) <= 0) continue;
+    seen.add(b.item_id);
+    expiring.push(b);
+  }
+  const expiryDetail = (b: Batch) =>
+    [
+      b.expires_on < today ? `Best before ${b.expires_on} has passed` : `Best before ${b.expires_on}`,
+      b.frozen_on ? `frozen ${b.frozen_on}` : '',
+      `${fmtQty(b.quantity)} ${b.unit ?? ''} received`.trim(),
+    ]
+      .filter(Boolean)
+      .join(' · ');
 
   function lowDetail(s: ItemState): string {
     const parts: string[] = [];
@@ -46,20 +67,36 @@ export function AttentionLists(props: { onOpen: (itemId: string) => void; limit?
     );
   };
 
-  if (low.length === 0 && recount.length === 0) {
+  const expiryRow = (b: Batch) => {
+    const passed = b.expires_on < today;
+    return (
+      <li key={`exp-${b.item_id}`}>
+        <button className={`alert-row ${passed ? 'recount' : 'low'}`} onClick={() => props.onOpen(b.item_id)}>
+          <span className="alert-main">
+            <b>{itemOf(b.item_id)?.name ?? 'Item'}</b>
+            <span className="alert-detail">{expiryDetail(b)}</span>
+          </span>
+          <Pill tone={passed ? 'out' : 'low'}>{passed ? 'Past date' : 'Check date'}</Pill>
+        </button>
+      </li>
+    );
+  };
+
+  if (low.length === 0 && recount.length === 0 && expiring.length === 0) {
     return <p className="sub">Nothing running low, and every number adds up</p>;
   }
 
   // One list, low items first. The coloured label on the right says why each one is here, so no
   // section headings are needed.
   const rows = [
-    ...low.map((s) => ({ s, kind: 'low' as const })),
-    ...recount.map((s) => ({ s, kind: 'recount' as const })),
+    ...low.map((s) => ({ key: s.item_id, node: row(s, 'low') })),
+    ...recount.map((s) => ({ key: s.item_id + 'r', node: row(s, 'recount') })),
+    ...expiring.map((b) => ({ key: b.item_id + 'e', node: expiryRow(b) })),
   ];
   return (
     <>
       <ul className="alert-list" aria-label="Items that need attention">
-        {rows.slice(0, limit).map(({ s, kind }) => row(s, kind))}
+        {rows.slice(0, limit).map((r) => r.node)}
       </ul>
       {rows.length > limit && <p className="sub">and {rows.length - limit} more, see Inventory</p>}
     </>

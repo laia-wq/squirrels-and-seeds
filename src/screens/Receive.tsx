@@ -34,6 +34,9 @@ interface Line {
   minimum: string;
   // Estimated worth of this line (staff only, when the Value feature is on)
   value: string;
+  // Food dates for this batch: when it is best before, and when it was frozen (both optional)
+  expires: string;
+  frozen: string;
   description: string;
   unit: string;
   categoryId: string;
@@ -70,7 +73,7 @@ const tagOf = (mode: FieldMode) => (mode === 'optional' ? ' (optional)' : '');
 const hasDraft = (d: DonorDraft) => d.name.trim() !== '' || d.email.trim() !== '' || d.phone.trim() !== '';
 
 export function Receive() {
-  const { org, data, refresh, go, params, canEditCatalog } = useStock();
+  const { org, data, refresh, go, params, canEditCatalog, newProgramId } = useStock();
   const toast = useToast();
   const stockLocations = storagePlaces(data.locations);
   const manyPlaces = hasManyPlaces(data.locations);
@@ -101,6 +104,13 @@ export function Receive() {
   const itemById = (id: string) => data.items.find((i) => i.id === id);
 
   const [lines, setLines] = useDraft<Line[]>(dk('lines'), []);
+  // Switching to another program drops lines for items outside it, so stock never lands in the wrong program
+  useEffect(() => {
+    setLines((cur) => {
+      const keep = cur.filter((l) => l.kind !== 'item' || data.items.some((i) => i.id === l.itemId));
+      return keep.length === cur.length ? cur : keep;
+    });
+  }, [data.items, setLines]);
   const [adding, setAdding] = useDraft<'item' | 'bag'>(dk('adding'), hasStock ? 'item' : 'bag');
   const [newName, setNewName] = useState<string | null>(null);
   const [bagText, setBagText] = useDraft(dk('bagText'), '');
@@ -202,6 +212,8 @@ export function Receive() {
         note: '',
         areaId: '',
         value: '',
+        expires: '',
+        frozen: '',
         minimum: item.minimum === null ? '' : String(item.minimum),
         description: '',
         unit: item.unit,
@@ -239,6 +251,8 @@ export function Receive() {
           note: '',
           areaId: '',
           value: '',
+          expires: '',
+          frozen: '',
           minimum: '',
           description: name,
           unit: bagUnit.trim(),
@@ -273,8 +287,9 @@ export function Receive() {
           attributes: { variant },
           piece_weight: hasWeight ? weight : null,
           piece_weight_unit: hasWeight ? (isWeightUnit(unit) ? unit : bagWeightUnit) : null,
+          program_id: newProgramId,
         })
-        .select('id,category_id,name,attributes,unit,mode_override,is_kit,minimum,piece_weight,piece_weight_unit')
+        .select('id,category_id,name,attributes,unit,mode_override,is_kit,minimum,piece_weight,piece_weight_unit,program_id')
         .single();
       if (err || !created) return setError('Could not add it. ' + (err?.message ?? ''));
       item = created as Item;
@@ -306,7 +321,10 @@ export function Receive() {
       if (rf.level === 'required' && !l.level) extra = 'Choose how full.';
       else if (rf.where === 'required' && !l.note.trim() && !l.areaId) extra = 'Say which shelf or spot.';
       else if (rf.minimum === 'required' && canEditCatalog && l.isNew && l.minimum.trim() === '') extra = 'Say the lowest amount to keep.';
+      else if (rf.expiry === 'required' && !l.expires) extra = 'Add the best-before date.';
+      else if (rf.frozen === 'required' && !l.frozen) extra = 'Add the date it was frozen.';
     }
+    if (l.frozen && l.frozen > new Date().toISOString().slice(0, 10)) extra = 'The frozen date cannot be in the future.';
     if (l.unknown) return extra;
     const n = parseQty(l.qty);
     if (l.qty.trim() === '') return 'Enter how many, or tick Don’t know how many.';
@@ -409,7 +427,14 @@ export function Receive() {
                 ...valueOf(l),
               };
             }
-            return { item_id: l.itemId, quantity: n, location_id: n === null ? null : l.locationId || null, ...valueOf(l) };
+            return {
+              item_id: l.itemId,
+              quantity: n,
+              location_id: n === null ? null : l.locationId || null,
+              expires_on: l.expires || null,
+              frozen_on: l.frozen || null,
+              ...valueOf(l),
+            };
           }),
           party: who || null,
           drive: driveId || null,
@@ -512,12 +537,43 @@ export function Receive() {
     const showWhere = open(rf.where, l.note !== '' || l.areaId !== '');
     const showMin = open(minMode, minGiven);
     const showWorth = open(valueMode, l.value !== '');
+    // Food dates belong to this batch, not to the item, so they are asked on every donation of it
+    const showExpiry = open(rf.expiry, l.expires !== '');
+    const showFrozen = open(rf.frozen, l.frozen !== '');
     // One link opens every detail that has not been given yet
-    const hasHidden = (!showLevel && rf.level !== 'off') || (!showWhere && rf.where !== 'off') || (!showMin && minMode !== 'off') || (!showWorth && valueMode !== 'off');
+    const hasHidden =
+      (!showLevel && rf.level !== 'off') ||
+      (!showWhere && rf.where !== 'off') ||
+      (!showMin && minMode !== 'off') ||
+      (!showWorth && valueMode !== 'off') ||
+      (!showExpiry && rf.expiry !== 'off') ||
+      (!showFrozen && rf.frozen !== 'off');
     return (
       <>
-        {(showLevel || showWhere || showMin || showWorth) && (
+        {(showLevel || showWhere || showMin || showWorth || showExpiry || showFrozen) && (
           <div className="more-box" style={{ marginTop: 10 }}>
+            {(showExpiry || showFrozen) && (
+              <div className="date-pair">
+                {showExpiry && (
+                  <div>
+                    <label htmlFor={`e-${l.key}`}>Best before{tag(rf.expiry)}</label>
+                    <input id={`e-${l.key}`} type="date" value={l.expires} onChange={(e) => patch(l.key, { expires: e.target.value })} />
+                  </div>
+                )}
+                {showFrozen && (
+                  <div>
+                    <label htmlFor={`f-${l.key}`}>Frozen on{tag(rf.frozen)}</label>
+                    <input
+                      id={`f-${l.key}`}
+                      type="date"
+                      max={new Date().toISOString().slice(0, 10)}
+                      value={l.frozen}
+                      onChange={(e) => patch(l.key, { frozen: e.target.value })}
+                    />
+                  </div>
+                )}
+              </div>
+            )}
             {showLevel && (
               <div role="group" aria-label={`How full is ${item.name}${rf.level === 'required' ? ', required' : ''}`}>
                 <span style={{ display: 'block', fontWeight: 600, fontSize: 13, marginBottom: 6 }}>

@@ -6,10 +6,18 @@ export type Capability = 'stock' | 'giveout' | 'needs' | 'drives' | 'supporters'
 
 // What is asked for when a donation is received. Quantity and place are always needed.
 export type FieldMode = 'off' | 'optional' | 'required';
-export type ReceiveFields = Record<'donor' | 'level' | 'where' | 'minimum', FieldMode>;
+export type ReceiveFields = Record<'donor' | 'level' | 'where' | 'minimum' | 'expiry' | 'frozen', FieldMode>;
 // Collects the data that makes the stock useful without slowing down a busy drop-off: who gave it,
 // how full and where to find it are asked but can be skipped, and staff can make any of them required.
-export const defaultReceiveFields: ReceiveFields = { donor: 'optional', level: 'optional', where: 'optional', minimum: 'optional' };
+// Best-before and frozen dates are for organizations that handle food, so they start switched off.
+export const defaultReceiveFields: ReceiveFields = {
+  donor: 'optional',
+  level: 'optional',
+  where: 'optional',
+  minimum: 'optional',
+  expiry: 'off',
+  frozen: 'off',
+};
 
 export interface OrgContext {
   organizationId: string;

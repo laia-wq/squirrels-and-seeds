@@ -38,6 +38,7 @@ export const templates: Template[] = [
   { id: 'diapers', name: 'Diapers', unit: 'packages', attributes: ['brand', 'size'] },
   { id: 'formula', name: 'Formula', unit: 'cans', attributes: ['brand', 'type', 'stage'] },
   { id: 'animal', name: 'Animal care', unit: 'items', attributes: ['type'] },
+  { id: 'meals', name: 'Prepared meals', unit: 'portions', attributes: ['type'] },
 ];
 
 // The default way to track a category depends on what the organization said it wants.

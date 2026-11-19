@@ -33,6 +33,27 @@ export interface Item {
   piece_weight_unit: string | null;
   // What one is worth in CAD, set once when the item is added (staff only use it)
   unit_value?: number | null;
+  // The program this item belongs to; none means the whole organization
+  program_id?: string | null;
+}
+
+// A program run from the same places. Its stock and drives stay separate from the others.
+export interface Program {
+  id: string;
+  name: string;
+  note: string | null;
+}
+
+// A received batch with a best-before date, and when it was frozen if it was
+export interface Batch {
+  line_id: string;
+  item_id: string;
+  location_id: string | null;
+  quantity: number;
+  unit: string | null;
+  expires_on: string;
+  frozen_on: string | null;
+  received_at: string;
 }
 
 export type PositionStatus = 'not_verified' | 'recount_needed' | 'stale' | 'fresh';
@@ -145,6 +166,8 @@ export interface Drive {
   note: string | null;
   // Where people can donate or sign up
   link: string | null;
+  // The program this drive is for; none means the whole organization
+  program_id?: string | null;
 }
 
 export interface Pledge {

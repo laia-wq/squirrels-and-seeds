@@ -24,6 +24,11 @@ ul { list-style: none; padding: 0; margin: 0; }
 
 .tools { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
 .chips { display: flex; gap: 8px; flex-wrap: wrap; }
+.program-bar { display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap; margin: 0 0 16px; }
+.program-bar .lbl { font-weight: 700; font-size: 13px; color: var(--mute); }
+/* Inventory rows far below the fold are not painted until they scroll near, which keeps long lists light on slower computers */
+.inv-list > li { content-visibility: auto; contain-intrinsic-size: auto 68px; }
+.date-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; }
 .chip { padding: 8px 14px; border-radius: 99px; border: 1.5px solid var(--line); font-weight: 600; background: var(--card); min-height: 40px; }
 .chip[aria-pressed='true'], .chip[aria-selected='true'] { background: var(--forest); color: var(--bg); border-color: var(--forest); }
 

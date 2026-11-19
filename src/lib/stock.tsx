@@ -1,7 +1,8 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { supabase } from './supabase';
 import type { OrgContext } from './org';
 import type {
+  Batch,
   Category,
   Drive,
   FollowUp,
@@ -18,6 +19,7 @@ import type {
   Pledge,
   Position,
   PositionStatus,
+  Program,
 } from './types';
 
 export type ViewKey = 'home' | 'inventory' | 'map' | 'receive' | 'give' | 'move' | 'count' | 'needs' | 'history' | 'supporters' | 'team' | 'settings';
@@ -44,17 +46,65 @@ export interface StockData {
   followUps: FollowUp[];
   partySummaries: PartySummary[];
   areas: LocationArea[];
+  programs: Program[];
+  // Received batches with a best-before date that is close (or just passed)
+  batches: Batch[];
 }
+
+// 'all' shows everything, 'none' shows only what belongs to the whole organization, anything else is a program id.
+export type ProgramScope = 'all' | 'none' | string;
 
 interface StockCtx {
   org: OrgContext;
+  // What the screens show: everything, or only the chosen program's items, drives and what hangs off them
   data: StockData;
+  // Every item, whatever the chosen program, for looking an item up by id
+  allItems: Item[];
+  programId: ProgramScope;
+  setProgramId: (id: ProgramScope) => void;
+  // The program that something new (an item, a drive) is added to; none when no single program is chosen
+  newProgramId: string | null;
   refresh: () => Promise<void>;
   go: (view: ViewKey, params?: NavParams) => void;
   params: NavParams;
   canEditCatalog: boolean;
   reloadOrg: () => Promise<void>;
 }
+
+// Items and drives belong to a program (or to the whole organization). Everything else follows its item or drive.
+function scopeToProgram(d: StockData, program: ProgramScope): StockData {
+  if (program === 'all') return d;
+  const inScope = (pid: string | null | undefined) => (program === 'none' ? !pid : pid === program);
+  const items = d.items.filter((i) => inScope(i.program_id));
+  const itemIds = new Set(items.map((i) => i.id));
+  const drives = d.drives.filter((x) => inScope(x.program_id));
+  const driveIds = new Set(drives.map((x) => x.id));
+  const general = program === 'none';
+  return {
+    ...d,
+    items,
+    drives,
+    positions: d.positions.filter((p) => itemIds.has(p.item_id)),
+    states: d.states.filter((s) => itemIds.has(s.item_id)),
+    levels: d.levels.filter((l) => itemIds.has(l.item_id)),
+    notes: d.notes.filter((n) => itemIds.has(n.item_id)),
+    batches: d.batches.filter((b) => itemIds.has(b.item_id)),
+    needs: d.needs.filter((n) => (n.item_id ? itemIds.has(n.item_id) : general)),
+    pledges: d.pledges.filter((p) => (p.drive_id ? driveIds.has(p.drive_id) : general)),
+    followUps: d.followUps.filter((f) => (f.drive_id ? driveIds.has(f.drive_id) : general)),
+  };
+}
+
+const programKey = (orgId: string) => `ss:program:${orgId}`;
+function readProgram(orgId: string): ProgramScope {
+  try {
+    return localStorage.getItem(programKey(orgId)) || 'all';
+  } catch {
+    return 'all';
+  }
+}
+
+const dayOffset = (days: number) => new Date(Date.now() + days * 86400000).toISOString().slice(0, 10);
 
 const Ctx = createContext<StockCtx | null>(null);
 
@@ -72,28 +122,41 @@ export function StockProvider(props: {
   children: ReactNode;
 }) {
   const { org, params, go, reloadOrg, children } = props;
-  const [data, setData] = useState<StockData | null>(null);
+  const [raw, setRaw] = useState<StockData | null>(null);
   const [error, setError] = useState('');
+  const [chosen, setChosen] = useState<ProgramScope>(() => readProgram(org.organizationId));
+  const lastRefresh = useRef(0);
 
   const mapsOn = org.capabilities.includes('maps');
   const refresh = useCallback(async () => {
+    lastRefresh.current = Date.now();
     try {
-      const [l, c, i, p, s, lv, n, nd, pa, dr, pl, fu, ps, ar] = await Promise.all([
+      const [l, c, i, p, s, lv, n, nd, pa, dr, pl, fu, ps, ar, prg, bat] = await Promise.all([
         supabase.from('locations').select('id,name,holds_stock,is_collection_point,distributable,visibility').is('archived_at', null).order('name'),
         supabase.from('categories').select('id,name,default_mode,default_unit,recheck_days,attribute_names').is('archived_at', null).order('name'),
-        supabase.from('items').select('id,category_id,name,attributes,unit,mode_override,is_kit,minimum,piece_weight,piece_weight_unit,unit_value').is('archived_at', null).order('name'),
+        supabase.from('items').select('id,category_id,name,attributes,unit,mode_override,is_kit,minimum,piece_weight,piece_weight_unit,unit_value,program_id').is('archived_at', null).order('name'),
         supabase.from('stock_positions').select('*'),
         supabase.from('item_state').select('*'),
         supabase.from('item_levels').select('item_id,location_id,level,observed_at,source'),
         supabase.from('location_notes').select('item_id,location_id,note,area_id,observed_at'),
         supabase.from('needs').select('*').eq('status', 'open').order('created_at', { ascending: false }),
         supabase.from('parties').select('id,name,type,tags,external_ref').order('name'),
-        supabase.from('drives').select('id,series_id,name,organizer_id,starts_on,ends_on,status,note,link').order('starts_on', { ascending: false, nullsFirst: true }),
+        supabase.from('drives').select('id,series_id,name,organizer_id,starts_on,ends_on,status,note,link,program_id').order('starts_on', { ascending: false, nullsFirst: true }),
         supabase.from('pledges').select('id,drive_id,party_id,description,quantity,unit,quantity_approximate,expected_on,status').eq('status', 'promised'),
         supabase.from('follow_ups').select('id,party_id,drive_id,due_on,body,status,origin').eq('status', 'open').order('due_on'),
         supabase.from('party_summary').select('party_id,last_gift_at,gifts,drives_organized,open_promises,next_follow_up,has_contact'),
         supabase.from('location_areas').select('id,location_id,name,x,y,w,h').is('archived_at', null).order('name'),
+        supabase.from('programs').select('id,name,note').is('archived_at', null).order('name'),
+        // Batches from two weeks ago to three months ahead: what to check soon. The item's own page lists them all.
+        supabase
+          .from('batch_expiry')
+          .select('line_id,item_id,location_id,quantity,unit,expires_on,frozen_on,received_at')
+          .gte('expires_on', dayOffset(-14))
+          .lte('expires_on', dayOffset(90))
+          .order('expires_on')
+          .limit(400),
       ]);
+      // Programs and best-before dates are extras: if they cannot be read, the rest of the app still works.
       const failed = [l, c, i, p, s, lv, n, nd, pa, dr, pl, fu, ps, ar].find((r) => r.error);
       if (failed?.error) throw failed.error;
       const next: StockData = {
@@ -112,10 +175,12 @@ export function StockProvider(props: {
         partySummaries: (ps.data ?? []) as PartySummary[],
         // Areas only appear when the Map feature is switched on
         areas: (mapsOn ? ((ar.data ?? []) as LocationArea[]) : []).map((a) => ({ ...a, x: Number(a.x), y: Number(a.y), w: Number(a.w), h: Number(a.h) })),
+        programs: prg.error ? [] : ((prg.data ?? []) as Program[]),
+        batches: bat.error ? [] : ((bat.data ?? []) as Batch[]).map((b) => ({ ...b, quantity: Number(b.quantity) })),
       };
       // Keep every list that did not change exactly as it was, so a background check that finds nothing new
       // does not make every screen redraw (and lose its place).
-      setData((prev) => {
+      setRaw((prev) => {
         if (!prev) return next;
         const merged = { ...next } as Record<string, unknown>;
         let changed = false;
@@ -133,11 +198,14 @@ export function StockProvider(props: {
 
   useEffect(() => {
     void refresh();
-    // Every minute while the page is open and in view, and when you come back to it
+    // Every minute while the page is open and in view, and when you come back to it. Coming back is checked
+    // at most every 20 seconds, so switching windows during a call or screen share does not reload everything each time.
     const timer = window.setInterval(() => {
       if (!document.hidden) void refresh();
     }, 60000);
-    const onFocus = () => void refresh();
+    const onFocus = () => {
+      if (Date.now() - lastRefresh.current > 20000) void refresh();
+    };
     window.addEventListener('focus', onFocus);
     return () => {
       window.clearInterval(timer);
@@ -145,12 +213,40 @@ export function StockProvider(props: {
     };
   }, [refresh]);
 
+  // A program that was removed since it was chosen falls back to showing everything
+  const programId: ProgramScope =
+    chosen === 'all' || chosen === 'none' || raw?.programs.some((p) => p.id === chosen) ? chosen : 'all';
+  const setProgramId = useCallback(
+    (id: ProgramScope) => {
+      setChosen(id);
+      try {
+        localStorage.setItem(programKey(org.organizationId), id);
+      } catch {
+        /* the choice is simply not remembered */
+      }
+    },
+    [org.organizationId],
+  );
+  const data = useMemo(() => (raw ? scopeToProgram(raw, programId) : null), [raw, programId]);
+
   const value = useMemo<StockCtx | null>(
     () =>
-      data
-        ? { org, data, refresh, go, params, canEditCatalog: org.role === 'admin' || org.role === 'staff', reloadOrg }
+      data && raw
+        ? {
+            org,
+            data,
+            allItems: raw.items,
+            programId,
+            setProgramId,
+            newProgramId: programId === 'all' || programId === 'none' ? null : programId,
+            refresh,
+            go,
+            params,
+            canEditCatalog: org.role === 'admin' || org.role === 'staff',
+            reloadOrg,
+          }
         : null,
-    [org, data, refresh, go, params, reloadOrg],
+    [org, data, raw, programId, setProgramId, refresh, go, params, reloadOrg],
   );
 
   if (!value) {

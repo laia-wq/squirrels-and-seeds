@@ -101,7 +101,7 @@ export function AddCategory() {
 }
 
 export function NewItemForm(props: { initialName: string; onCreated: (item: Item) => void; onCancel: () => void }) {
-  const { org, data, refresh, canEditCatalog } = useStock();
+  const { org, data, refresh, canEditCatalog, newProgramId } = useStock();
   const toast = useToast();
   const [name, setName] = useState(props.initialName);
   const [categoryId, setCategoryId] = useState(data.categories[0]?.id ?? '');
@@ -157,8 +157,10 @@ export function NewItemForm(props: { initialName: string; onCreated: (item: Item
         minimum: min !== null && Number.isFinite(min) && min >= 0 ? min : null,
         piece_weight: pieceWeight.trim() === '' ? null : Number(pieceWeight.replace(',', '.')),
         piece_weight_unit: pieceWeight.trim() === '' ? null : byWeight ? unit.trim() : pieceUnit,
+        // An item added while one program is chosen belongs to that program
+        program_id: newProgramId,
       })
-      .select('id,category_id,name,attributes,unit,mode_override,is_kit,minimum,piece_weight,piece_weight_unit')
+      .select('id,category_id,name,attributes,unit,mode_override,is_kit,minimum,piece_weight,piece_weight_unit,program_id')
       .single();
     setBusy(false);
     if (error || !created) return toast('Could not add the item. ' + (error?.message ?? ''));

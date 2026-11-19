@@ -23,6 +23,7 @@ export function Settings() {
         <ImportCard />
         <ExportCard />
         <ReceiveFieldsCard />
+        <ProgramsCard />
         <FeedbackInbox />
 
         <section className="card" aria-labelledby="svc-h">
@@ -65,6 +66,8 @@ const receiveFieldRows: { key: keyof ReceiveFields; label: string; hint: string;
   { key: 'level', label: 'How full', hint: 'Out, low, okay or plenty. Helpful for things you do not count exactly.', canHide: true },
   { key: 'where', label: 'Which shelf or spot', hint: 'A shelf, or a spot on the map, inside the place the item is kept.', canHide: true },
   { key: 'minimum', label: 'Lowest amount to keep', hint: 'The number below which an item shows as running low. Asked only when an item is first added. Staff only.', canHide: true },
+  { key: 'expiry', label: 'Best-before date (food)', hint: 'The date on the batch. Batches close to their date show up on the home screen so they get used or checked.', canHide: true },
+  { key: 'frozen', label: 'Frozen on (food)', hint: 'The day food went into the freezer, since freezing gives it a new life. Pair it with a freezer as a place.', canHide: true },
 ];
 
 // Admins and staff choose what is asked for when a donation is received, and what must be filled in.
@@ -122,6 +125,90 @@ function ReceiveFieldsCard() {
         </button>
       </div>
     </form>
+  );
+}
+
+// Programs: separate pots of stock and drives inside one organization, for example when a program's food is paid for
+// by its own funding and may not be given to another program. Places stay shared. The choice of program is made at the
+// top of each screen; anything added while one is chosen belongs to it.
+function ProgramsCard() {
+  const { org, data, allItems, refresh } = useStock();
+  const toast = useToast();
+  const [name, setName] = useState('');
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  if (org.role !== 'admin' && org.role !== 'staff') return null;
+
+  async function add(e: FormEvent) {
+    e.preventDefault();
+    const n = name.trim();
+    if (!n) return;
+    setBusy(true);
+    const { error } = await supabase.from('programs').insert({ organization_id: org.organizationId, name: n, note: note.trim() || null });
+    setBusy(false);
+    if (error) return toast(error.code === '23505' ? 'There is already a program with that name.' : 'Could not add it. ' + error.message);
+    setName('');
+    setNote('');
+    await refresh();
+    toast('Program added. Choose it at the top of the Inventory screen, then add its items.');
+  }
+
+  async function rename(id: string, next: string) {
+    const n = next.trim();
+    if (!n) return;
+    const { error } = await supabase.from('programs').update({ name: n }).eq('id', id);
+    if (error) return toast(error.code === '23505' ? 'There is already a program with that name.' : 'Could not rename it. ' + error.message);
+    await refresh();
+    toast('Renamed.');
+  }
+
+  // A program can only be removed while nothing belongs to it, so no stock or drive is ever left without a home
+  async function remove(id: string) {
+    const [i, d] = await Promise.all([
+      supabase.from('items').select('id', { count: 'exact', head: true }).eq('program_id', id).is('archived_at', null),
+      supabase.from('drives').select('id', { count: 'exact', head: true }).eq('program_id', id),
+    ]);
+    if ((i.count ?? 0) > 0 || (d.count ?? 0) > 0) return toast('Items or drives still belong to this program, so it cannot be removed.');
+    const { error } = await supabase.from('programs').update({ archived_at: new Date().toISOString() }).eq('id', id);
+    if (error) return toast('Could not remove it. ' + error.message);
+    await refresh();
+    toast('Program removed.');
+  }
+
+  return (
+    <section className="card" aria-labelledby="prog-h">
+      <h2 id="prog-h">Programs</h2>
+      <p className="sub" style={{ fontSize: 15 }}>
+        If one organization runs several programs from the same places, and what one program receives may not be used by another, give each
+        its own program. A program has its own items, drives, needs and history, while the places stay shared. Choose a program at the top of a
+        screen; anything you add there belongs to it. With no programs, nothing changes.
+      </p>
+      {data.programs.map((p) => (
+        <div key={p.id} className="row" style={{ alignItems: 'flex-end' }}>
+          <div className="grow">
+            <label htmlFor={`pg-${p.id}`}>Name</label>
+            <input id={`pg-${p.id}`} defaultValue={p.name} onBlur={(e) => e.target.value.trim() !== p.name && void rename(p.id, e.target.value)} />
+            <small>
+              {allItems.filter((i) => i.program_id === p.id).length} items{p.note ? ` · ${p.note}` : ''}
+            </small>
+          </div>
+          <button type="button" className="btn alt sm" onClick={() => void remove(p.id)}>
+            Remove
+          </button>
+        </div>
+      ))}
+      <form onSubmit={add} style={{ marginTop: 14 }}>
+        <label htmlFor="pg-new">New program</label>
+        <input id="pg-new" value={name} onChange={(e) => setName(e.target.value)} placeholder="Cambridge Neighborhood Table" maxLength={80} />
+        <label htmlFor="pg-note">Note (optional)</label>
+        <input id="pg-note" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Community meals. Funded separately" />
+        <div style={{ marginTop: 12 }}>
+          <button className="btn" disabled={busy || !name.trim()}>
+            Add program
+          </button>
+        </div>
+      </form>
+    </section>
   );
 }
 
