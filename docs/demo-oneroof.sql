@@ -5,7 +5,7 @@
 do $$
 declare
   o uuid; uid uuid; uemail text; main_uid uuid; res jsonb; rec record; gr record; a record;
-  wn int; gi int; tid uuid; lines jsonb; pid uuid; did uuid; n int; svg text; newid uuid;
+  wn int; gi int; dayoff int; tid uuid; lines jsonb; pid uuid; did uuid; n int; svg text; newid uuid;
   par uuid[]; ndon int;
 begin
   select id into main_uid from auth.users where email = 'laia.lehmanngimenez@gmail.com';
@@ -368,22 +368,34 @@ begin
     ('meals', 'Meal ingredients and prepared meals', 'Meals served at the drop-in');
 
   perform setseed(0.52);
+  -- What makes the charts interesting: whole kinds of goods have big and quiet weeks together (group factors), the whole
+  -- organization has a trend with a holiday dip and a pre-holiday surge (week factors), and single items arrive in lumps.
+  create temp table gw (grp text, w int, fi numeric, fo numeric) on commit drop;
+  insert into gw select g.grp, gs.w, 0.25 + random() * 1.9, 0.45 + random() * 1.3
+    from (select distinct grp from stock) g cross join generate_series(0, 12) as gs(w);
+  create temp table gl (w int, fi numeric, fo numeric) on commit drop;
+  insert into gl select gs.w,
+      (0.75 + 0.035 * gs.w) * (0.7 + random() * 0.6) * case gs.w when 7 then 0.55 when 2 then 0.7 when 11 then 1.4 when 12 then 1.2 else 1 end,
+      (0.85 + 0.025 * gs.w) * (0.75 + random() * 0.5) * case gs.w when 7 then 0.75 when 10 then 1.3 when 11 then 1.35 else 1 end
+    from generate_series(0, 12) as gs(w);
   create temp table wk on commit drop as
   with base as (
     select s.iid as item_id, lm.id as loc_id, s.name, s.variant, s.cat, s.price, s.opening, s.fin, s.rtot, s.shelf, s.frz, s.grp,
-           coalesce(p.qty, 0) as pq, p.w as pw, p.pkey, gs.w,
+           coalesce(p.qty, 0) as pq, p.w as pw, p.pkey, gs.w, floor(random() * 3)::int as bk,
            case when dw.code is not null and gs.w between dw.a and dw.b then s.drv else 'none' end as eff,
-           (0.6 + random() * 0.8) * case s.season when 'winter' then case when gs.w >= 7 then 3.0 else 0.4 end when 'bts' then case when gs.w <= 3 then 4.0 else 0.25 end when 'food' then case when gs.w >= 8 then 3.0 else 0.7 end when 'holiday' then case when gs.w >= 10 then 3.5 else 0.5 end when 'move' then case when gs.w <= 2 then 3.0 else 0.6 end when 'paint' then case when gs.w <= 5 then 2.2 else 0.6 end else 1 + 0.04 * gs.w end as win,
-           (0.7 + random() * 0.6) * case s.season when 'winter' then case when gs.w >= 8 then 2.5 else 0.5 end when 'bts' then case when gs.w <= 4 then 3.0 else 0.3 end when 'food' then 1 + 0.1 * gs.w when 'holiday' then case when gs.w >= 11 then 3.0 else 0.6 end when 'move' then case when gs.w <= 3 then 2.5 else 0.6 end when 'paint' then case when gs.w <= 6 then 1.8 else 0.5 end else 1 + 0.04 * gs.w end as wout
+           (case when random() < 0.3 then 0.05 else 0.3 + random() * 2.0 end) * gw.fi * gl.fi * case s.season when 'winter' then case when gs.w >= 7 then 3.0 else 0.4 end when 'bts' then case when gs.w <= 3 then 4.0 else 0.25 end when 'food' then case when gs.w >= 8 then 3.0 else 0.7 end when 'holiday' then case when gs.w >= 10 then 3.5 else 0.5 end when 'move' then case when gs.w <= 2 then 3.0 else 0.6 end when 'paint' then case when gs.w <= 5 then 2.2 else 0.6 end else 1 + 0.04 * gs.w end as win,
+           (case when random() < 0.12 then 0.1 else 0.5 + random() * 1.1 end) * gw.fo * gl.fo * case s.season when 'winter' then case when gs.w >= 8 then 2.5 else 0.5 end when 'bts' then case when gs.w <= 4 then 3.0 else 0.3 end when 'food' then 1 + 0.1 * gs.w when 'holiday' then case when gs.w >= 11 then 3.0 else 0.6 end when 'move' then case when gs.w <= 3 then 2.5 else 0.6 end when 'paint' then case when gs.w <= 6 then 1.8 else 0.5 end else 1 + 0.04 * gs.w end as wout
     from stock s
     join locmap lm on lm.code = s.loc
     left join pq p on p.name = s.name and p.variant = s.variant and p.loc = s.loc
     left join dw on dw.code = s.drv
     cross join generate_series(0, 12) as gs(w)
+    join gw on gw.grp = s.grp and gw.w = gs.w
+    join gl on gl.w = gs.w
   ), step as (
     select b.*, round((b.rtot - b.pq) * b.win / sum(b.win) over (partition by b.item_id, b.loc_id))::int as rq from base b
   )
-  select item_id, loc_id, name, variant, cat, price, opening, fin, shelf, frz, grp, pq, pw, pkey, w, eff, rq, wout,
+  select item_id, loc_id, name, variant, cat, price, opening, fin, shelf, frz, grp, pq, pw, pkey, w, bk, eff, rq, wout,
          (opening + sum(rq) over (partition by item_id, loc_id) + pq - fin) as gtot, 0 as ge
   from step;
   alter table wk add column gq int;
@@ -420,33 +432,38 @@ begin
     end loop;
 
     -- weekly drop-offs, one receipt per drive and kind of goods
+    -- (up to three receipts per kind of goods, on different days: mostly Tuesday, Thursday and Saturday)
     gi := 0;
-    for gr in select distinct eff, wk.grp as g from wk where w = wn and rq > 0 order by eff, g loop
+    for gr in select distinct eff, wk.grp as g, bk from wk where w = wn and rq > 0 order by eff, g, bk loop
       gi := gi + 1;
+      dayoff := (array[1, 1, 1, 2, 3, 3, 3, 4, 5, 5, 6])[1 + floor(random() * 11)::int];
+      if wn = 12 then dayoff := least(dayoff, 2); end if;
       select jsonb_agg(jsonb_build_object('item_id', item_id, 'quantity', rq, 'location_id', loc_id,
-               'expires_on', case when shelf > 0 then (date '2026-08-24' + 7 * wn + shelf)::text end,
-               'frozen_on', case when frz then (date '2026-08-24' + 7 * wn)::text end,
-               'value', jsonb_build_object('status', 'estimated', 'amount', round(rq * price, 2), 'currency', 'CAD',
-                                           'method', 'staff_estimate')))
-        into lines from wk where w = wn and rq > 0 and eff = gr.eff and wk.grp = gr.g;
+               'expires_on', case when shelf > 0 then (date '2026-08-24' + 7 * wn + dayoff + shelf)::text end,
+               'frozen_on', case when frz then (date '2026-08-24' + 7 * wn + dayoff)::text end,
+               'value', jsonb_build_object('status', 'estimated', 'amount', round(rq * price * (0.8 + random() * 0.4)::numeric, 2),
+                                           'currency', 'CAD', 'method', 'staff_estimate')))
+        into lines from wk where w = wn and rq > 0 and eff = gr.eff and wk.grp = gr.g and wk.bk = gr.bk;
       did := (select id from dv where code = gr.eff);
-      pid := par[1 + (wn * 3 + gi) % ndon];
+      pid := par[1 + floor(power(random(), 1.7) * ndon)::int];
       tid := (public.post_receive(o, gen_random_uuid(), lines, party => pid,
                 note => coalesce((select recv from gn where gn.grp = gr.g), 'Weekly drop-off'), drive => did)
               ->> 'transaction_id')::uuid;
-      insert into tx values (tid, date '2026-08-24' + 7 * wn + time '15:00' + gi * interval '25 minutes' + random() * interval '15 minutes');
+      insert into tx values (tid, date '2026-08-24' + 7 * wn + dayoff + time '09:00' + random() * interval '8 hours');
     end loop;
 
     -- weekly give-outs, one record per kind of goods
+    -- (give-outs happen on different days too: busiest Thursday to Saturday)
     gi := 0;
-    for gr in select distinct wk.grp as g from wk where w = wn and ge > 0 order by g loop
+    for gr in select distinct wk.grp as g, bk from wk where w = wn and ge > 0 order by g, bk loop
       gi := gi + 1;
+      dayoff := (array[1, 2, 3, 3, 3, 4, 4, 5, 5, 5, 6, 0])[1 + floor(random() * 12)::int];
+      if wn = 12 then dayoff := least(dayoff, 2); end if;
       select jsonb_agg(jsonb_build_object('item_id', item_id, 'quantity', ge, 'location_id', loc_id))
-        into lines from wk where w = wn and ge > 0 and wk.grp = gr.g;
+        into lines from wk where w = wn and ge > 0 and wk.grp = gr.g and wk.bk = gr.bk;
       tid := (public.post_give(o, gen_random_uuid(), lines,
                 note => coalesce((select give from gn where gn.grp = gr.g), 'Weekly give-out')) ->> 'transaction_id')::uuid;
-      insert into tx values (tid, date '2026-08-24' + 7 * wn + case when wn = 12 then 0 else 3 end + time '19:00'
-                                  + gi * interval '40 minutes' + random() * interval '15 minutes');
+      insert into tx values (tid, date '2026-08-24' + 7 * wn + dayoff + time '10:00' + random() * interval '8 hours');
     end loop;
   end loop;
 
