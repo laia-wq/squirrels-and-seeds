@@ -110,6 +110,7 @@ export function NewItemForm(props: { initialName: string; onCreated: (item: Item
   const [minimum, setMinimum] = useState('');
   const [pieceWeight, setPieceWeight] = useState('');
   const [pieceUnit, setPieceUnit] = useState('lb');
+  const [stockKind, setStockKind] = useState<'everyday' | 'longterm'>('everyday');
   const [busy, setBusy] = useState(false);
 
   const byWeight = isWeightUnit(unit);
@@ -159,8 +160,9 @@ export function NewItemForm(props: { initialName: string; onCreated: (item: Item
         piece_weight_unit: pieceWeight.trim() === '' ? null : byWeight ? unit.trim() : pieceUnit,
         // An item added while one program is chosen belongs to that program
         program_id: newProgramId,
+        stock_kind: stockKind,
       })
-      .select('id,category_id,name,attributes,unit,mode_override,is_kit,minimum,piece_weight,piece_weight_unit,program_id')
+      .select('id,category_id,name,attributes,unit,mode_override,is_kit,minimum,piece_weight,piece_weight_unit,program_id,stock_kind')
       .single();
     setBusy(false);
     if (error || !created) return toast('Could not add the item. ' + (error?.message ?? ''));
@@ -223,8 +225,21 @@ export function NewItemForm(props: { initialName: string; onCreated: (item: Item
         {byWeight
           ? 'Needed so a give-out can be counted in pieces instead of weight'
           : 'Counted in bags or boxes? Add what one weighs and the total weight shows next to the count'}
-      </p>      <label htmlFor="ni-min">Keep at least (optional)</label>
+      </p>
+      <label htmlFor="ni-min">Keep at least (optional)</label>
       <input id="ni-min" inputMode="decimal" value={minimum} onChange={(e) => setMinimum(e.target.value)} />
+      <span style={{ display: 'block', fontWeight: 600, fontSize: 13, margin: '12px 0 6px' }}>Kind of stock</span>
+      <div className="chips" role="group" aria-label="Kind of stock">
+        <button type="button" className="chip" aria-pressed={stockKind === 'everyday'} onClick={() => setStockKind('everyday')}>
+          Everyday
+        </button>
+        <button type="button" className="chip" aria-pressed={stockKind === 'longterm'} onClick={() => setStockKind('longterm')}>
+          Long-term
+        </button>
+      </div>
+      <p className="sub" style={{ margin: '4px 0 0' }}>
+        Long-term is for frozen food and shelf-stable goods that sit a while. It is listed apart from things that go in and out all the time
+      </p>
       <div style={{ display: 'flex', gap: 10, marginTop: 16 }}>
         <button className="btn" disabled={busy || !name.trim() || !unit.trim() || !weightOk}>
           Add item

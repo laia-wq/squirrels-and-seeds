@@ -2,12 +2,18 @@ import { useMemo, useRef, useState } from 'react';
 import { fmtQty, hasManyPlaces, isWeightUnit, parseQty, useStock, variantText } from '../lib/stock';
 import { friendlyError, PostError, rpc, type PostResult } from '../lib/post';
 import { LevelPill, Modal, StockPill, useToast } from '../components/ui';
+import { BoxEditor, boxSummary } from '../components/Boxes';
+import { useBoxes, type Box } from '../lib/boxes';
 
 const keyOf = (itemId: string, locationId: string) => `${itemId}|${locationId}`;
 
 export function GiveOut() {
-  const { org, data, refresh } = useStock();
+  const { org, data, refresh, canEditCatalog } = useStock();
   const toast = useToast();
+  const { boxes, reload: reloadBoxes } = useBoxes(org.organizationId);
+  // The box being made or changed (null box = a new one), and how many of each box to add
+  const [editingBox, setEditingBox] = useState<{ box: Box | null; lines?: { item_id: string; quantity: number }[] } | null>(null);
+  const [boxCount, setBoxCount] = useState<Record<string, string>>({});
   const [q, setQ] = useState('');
   const [cat, setCat] = useState('all');
   const [cart, setCart] = useState<Record<string, string>>({});
@@ -79,6 +85,36 @@ export function GiveOut() {
     setCart((cur) => ({ ...cur, [key]: String((parseQty(cur[key] ?? '0') ?? 0) + 1) }));
   }
 
+  // One tap puts everything in a box into the cart, times how many boxes. Each item comes from the place that has the most of it.
+  function addBox(box: Box) {
+    const n = Math.max(1, Math.floor(parseQty(boxCount[box.id] ?? '1') ?? 1));
+    const adds = box.lines
+      .map((l) => {
+        const item = data.items.find((i) => i.id === l.item_id);
+        if (!item) return null;
+        const best = data.positions
+          .filter((p) => p.item_id === item.id && distributable.has(p.location_id))
+          .sort((a, b) => b.balance - a.balance)[0];
+        return { key: keyOf(item.id, best?.location_id ?? ''), amount: Math.round(l.quantity * n * 1000) / 1000 };
+      })
+      .filter((x): x is { key: string; amount: number } => x !== null);
+    setCart((cur) => {
+      const next = { ...cur };
+      for (const a of adds) next[a.key] = String(Math.round(((parseQty(next[a.key] ?? '0') ?? 0) + a.amount) * 1000) / 1000);
+      return next;
+    });
+    const skipped = box.lines.length - adds.length;
+    toast(
+      `${n > 1 ? `${n} × ` : ''}${box.name} added to the cart.${skipped > 0 ? ` ${skipped} ${skipped === 1 ? 'item is' : 'items are'} not available here and ${skipped === 1 ? 'was' : 'were'} left out.` : ''}`,
+    );
+  }
+  // The cart, one line per item, as the start of a new box
+  const cartAsBox = () => {
+    const sums = new Map<string, number>();
+    for (const l of cartLines) if (l.n !== null && l.n > 0) sums.set(l.itemId, (sums.get(l.itemId) ?? 0) + l.n);
+    return [...sums.entries()].map(([item_id, quantity]) => ({ item_id, quantity }));
+  };
+
   async function submit(withReason?: string) {
     setBusy(true);
     setError('');
@@ -136,6 +172,57 @@ export function GiveOut() {
       </div>
       <div className="co">
         <div>
+          {((boxes && boxes.length > 0) || canEditCatalog) && (
+            <section className="card" style={{ marginBottom: 14 }} aria-labelledby="boxes-h">
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <h2 id="boxes-h" style={{ margin: 0 }}>
+                  Boxes and bags
+                </h2>
+                {canEditCatalog && (
+                  <button className="btn alt sm" onClick={() => setEditingBox({ box: null })}>
+                    New box
+                  </button>
+                )}
+              </div>
+              {(!boxes || boxes.length === 0) && (
+                <p className="sub" style={{ marginBottom: 0 }}>
+                  Hand out the same bag every time? Save it once, then add it with one tap. You can also fill the cart and choose “Save the cart as a box”.
+                </p>
+              )}
+              {boxes && boxes.length > 0 && (
+                <ul>
+                  {boxes.map((b) => (
+                    <li key={b.id} className="row" style={{ flexWrap: 'wrap' }}>
+                      <div className="grow">
+                        <b>{b.name}</b>
+                        <small>{boxSummary(b, (id) => data.items.find((i) => i.id === id)?.name) || 'Empty'}</small>
+                      </div>
+                      <div className="step">
+                        <label className="sr-only" htmlFor={`bc-${b.id}`}>
+                          How many {b.name}
+                        </label>
+                        <input
+                          id={`bc-${b.id}`}
+                          style={{ width: 54, textAlign: 'center' }}
+                          inputMode="numeric"
+                          value={boxCount[b.id] ?? '1'}
+                          onChange={(e) => setBoxCount((c) => ({ ...c, [b.id]: e.target.value }))}
+                        />
+                      </div>
+                      <button className="btn sm" disabled={b.lines.length === 0} onClick={() => addBox(b)}>
+                        Add
+                      </button>
+                      {canEditCatalog && (
+                        <button className="linkbtn" onClick={() => setEditingBox({ box: b })}>
+                          Edit
+                        </button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          )}
           <label className="sr-only" htmlFor="give-search">
             Search items
           </label>
@@ -239,6 +326,11 @@ export function GiveOut() {
               ))}
             </ul>
           )}
+          {canEditCatalog && cartLines.length > 0 && (
+            <button type="button" className="linkbtn" onClick={() => setEditingBox({ box: null, lines: cartAsBox() })}>
+              Save the cart as a box
+            </button>
+          )}
           <label htmlFor="give-ref">Reference (optional, such as a case number)</label>
           <input id="give-ref" value={reference} onChange={(e) => setReference(e.target.value)} />
           <p className="sub">Please do not enter names or personal details</p>
@@ -257,6 +349,18 @@ export function GiveOut() {
           </button>
         </div>
       </div>
+
+      {editingBox && (
+        <BoxEditor
+          box={editingBox.box}
+          initialLines={editingBox.lines}
+          onClose={() => setEditingBox(null)}
+          onSaved={() => {
+            setEditingBox(null);
+            void reloadBoxes();
+          }}
+        />
+      )}
 
       {needReason && (
         <Modal title="More than the records show" onClose={() => setNeedReason(null)}>

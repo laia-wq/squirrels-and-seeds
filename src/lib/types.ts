@@ -35,6 +35,8 @@ export interface Item {
   unit_value?: number | null;
   // The program this item belongs to; none means the whole organization
   program_id?: string | null;
+  // Long-term stock (frozen food, shelf-stable goods) sits for a while; everyday stock comes in and goes out all the time
+  stock_kind?: 'everyday' | 'longterm';
 }
 
 // A program run from the same places. Its stock and drives stay separate from the others.

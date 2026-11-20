@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from '../lib/supabase';
-import { fmtQty, getLastLocation, hasManyPlaces, isWeightUnit, levelLabels, parseQty, setLastLocation, storagePlaces, useStock, variantText, weightUnits } from '../lib/stock';
+import { fmtQty, getLastLocation, hasManyPlaces, isWeightUnit, levelLabels, parseQty, qtyWord, setLastLocation, storagePlaces, useStock, variantText, weightUnits } from '../lib/stock';
 import { friendlyError, rpc, type PostResult } from '../lib/post';
 import type { Item } from '../lib/types';
 import type { FieldMode } from '../lib/org';
@@ -93,6 +93,25 @@ export function Receive() {
   const [pledgeId, setPledgeId] = useDraft(dk('pledgeId'), '');
   const [completes, setCompletes] = useDraft(dk('completes'), false);
   const openDrives = data.drives.filter((d) => d.status !== 'closed');
+  // The goal list of the chosen drive: what it is collecting, so those items are one tap away
+  const [goals, setGoals] = useState<{ id: string; item_id: string | null; category_id: string | null; quantity: number | null; unit: string | null }[]>([]);
+  // A category goal ("any Food") narrows the item search to that category
+  const [catFilter, setCatFilter] = useState('');
+  useEffect(() => {
+    setCatFilter('');
+    if (!driveId) return setGoals([]);
+    let live = true;
+    void supabase
+      .from('drive_targets')
+      .select('id,item_id,category_id,quantity,unit')
+      .eq('drive_id', driveId)
+      .then(({ data: rows }) => {
+        if (live) setGoals((rows ?? []) as typeof goals);
+      });
+    return () => {
+      live = false;
+    };
+  }, [driveId]);
   const pledgeChoices = data.pledges.filter(
     (p) => (!driveId || p.drive_id === driveId) && (!donorId || p.party_id === donorId),
   );
@@ -136,6 +155,25 @@ export function Receive() {
   const qtyRefs = useRef<Record<string, HTMLInputElement | null>>({});
 
   const needsPlace = hasStock && stockLocations.length === 0;
+
+  // The chosen drive's goals: items to suggest, and categories that narrow the search
+  const goalItems = goals
+    .filter((g) => g.item_id)
+    .map((g) => ({ g, item: data.items.find((i) => i.id === g.item_id) }))
+    .filter((x): x is { g: (typeof goals)[number]; item: Item } => !!x.item);
+  const goalCats = goals.filter((g) => g.category_id && !g.item_id);
+  // Does this item count toward one of the drive's goals? The same name, size and category counts too.
+  const norm = (s: string) => s.trim().toLowerCase();
+  const countsToward = (it: Item | undefined) =>
+    !!it &&
+    goals.some((g) => {
+      if (!g.item_id) return it.category_id === g.category_id;
+      const goalItem = data.items.find((i) => i.id === g.item_id);
+      return (
+        g.item_id === it.id ||
+        (!!goalItem && goalItem.category_id === it.category_id && norm(goalItem.name) === norm(it.name) && norm(variantText(goalItem)) === norm(variantText(it)))
+      );
+    });
 
   function patch(key: string, change: Partial<Line>) {
     setLines((cur) => cur.map((x) => (x.key === key ? { ...x, ...change } : x)));
@@ -629,6 +667,13 @@ export function Receive() {
             </button>
           </div>
         )}
+        {all && (
+          <div style={{ marginTop: 6 }}>
+            <button type="button" className="linkbtn" onClick={() => patch(l.key, { shown: [] })}>
+              − Hide extra details
+            </button>
+          </div>
+        )}
       </>
     );
   }
@@ -682,6 +727,33 @@ export function Receive() {
 
       <div className="co">
         <div>
+          {hasDrives && openDrives.length > 0 && (
+            <div className="card" style={{ marginBottom: 14 }}>
+              <label htmlFor="r-drive" style={{ marginTop: 0 }}>
+                Collecting for a drive?
+              </label>
+              <select
+                id="r-drive"
+                value={driveId}
+                onChange={(e) => {
+                  setDriveId(e.target.value);
+                  setPledgeId('');
+                }}
+              >
+                <option value="">No, not part of a drive</option>
+                {openDrives.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.name}
+                  </option>
+                ))}
+              </select>
+              <p className="sub" style={{ margin: '8px 0 0' }}>
+                {driveId
+                  ? 'What you add below counts toward this drive’s goals, and its goal items are suggested.'
+                  : 'Choose a drive so its goal items are suggested and what you receive counts toward its progress.'}
+              </p>
+            </div>
+          )}
           <section className="addpanel" aria-labelledby="add-h">
             <h2 id="add-h">Add to this donation</h2>
             {hasStock && (
@@ -720,7 +792,7 @@ export function Receive() {
                       Change
                     </button>
                   </div>
-                  <label htmlFor="st-qty">How many ({staged.item.unit})</label>
+                  <label htmlFor="st-qty">{qtyWord(staged.item.unit)} ({staged.item.unit})</label>
                   <input id="st-qty" autoFocus inputMode="decimal" value={stQty} onChange={(e) => setStQty(e.target.value)} />
                   {rf.level !== 'off' && (
                     <div role="group" aria-label={`How full is ${staged.item.name}${rf.level === 'required' ? ', required' : ''}`} style={{ marginTop: 10 }}>
@@ -769,7 +841,55 @@ export function Receive() {
                   </button>
                 </form>
               ) : (
-                <ItemPicker label="Search for the item" items={data.items} onPick={(it) => stage(it)} onAddNew={(n) => setNewName(n)} />
+                <>
+                  {(goalItems.length > 0 || goalCats.length > 0) && (
+                    <div style={{ marginBottom: 12 }}>
+                      <span style={{ display: 'block', fontWeight: 600, fontSize: 13, marginBottom: 6 }}>
+                        On this drive’s list. Tap one to add it
+                      </span>
+                      <div className="chips">
+                        {goalItems.map(({ g, item }) => {
+                          const added = lines.some((l) => l.kind === 'item' && l.itemId === item.id);
+                          return (
+                            <button
+                              key={g.id}
+                              type="button"
+                              className="chip"
+                              aria-pressed={added}
+                              title={g.quantity ? `Goal: ${fmtQty(g.quantity)} ${g.unit ?? ''}` : undefined}
+                              onClick={() => stage(item)}
+                            >
+                              {added ? '✓ ' : ''}
+                              {[item.name, variantText(item)].filter(Boolean).join(' · ')}
+                            </button>
+                          );
+                        })}
+                        {goalCats.map((g) => (
+                          <button
+                            key={g.id}
+                            type="button"
+                            className="chip"
+                            aria-pressed={catFilter === g.category_id}
+                            onClick={() => setCatFilter(catFilter === g.category_id ? '' : (g.category_id as string))}
+                          >
+                            Any {data.categories.find((c) => c.id === g.category_id)?.name ?? 'item'}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  <ItemPicker
+                    label={catFilter ? `Search ${data.categories.find((c) => c.id === catFilter)?.name ?? 'the category'}` : 'Search for the item'}
+                    items={catFilter ? data.items.filter((i) => i.category_id === catFilter) : data.items}
+                    onPick={(it) => stage(it)}
+                    onAddNew={(n) => setNewName(n)}
+                  />
+                  {catFilter && (
+                    <button type="button" className="linkbtn" onClick={() => setCatFilter('')}>
+                      Show every item
+                    </button>
+                  )}
+                </>
               )
             ) : (
               <form
@@ -782,7 +902,7 @@ export function Receive() {
                 <input id="bag-text" value={bagText} placeholder="Baby clothes" onChange={(e) => setBagText(e.target.value)} />
                 <div className="bagrow">
                   <div>
-                    <label htmlFor="bag-qty">How many</label>
+                    <label htmlFor="bag-qty">{qtyWord(bagUnit)}</label>
                     <input id="bag-qty" inputMode="decimal" value={bagQty} onChange={(e) => setBagQty(e.target.value)} />
                   </div>
                   <div>
@@ -892,9 +1012,18 @@ export function Receive() {
                         <small style={{ color: 'var(--mute)', display: 'block' }}>{variantText(item)}</small>
                       )}
                       {l.kind === 'bag' && <small style={{ color: 'var(--mute)', display: 'block' }}>Mixed bag, not sorted</small>}
+                      {driveId && goals.length > 0 && (
+                        <small style={{ display: 'block', color: l.kind === 'item' && countsToward(item) ? 'var(--ok, #2f6b3f)' : 'var(--mute)' }}>
+                          {l.kind === 'bag'
+                            ? 'A mixed bag does not move a goal. Pick the items one by one for that'
+                            : countsToward(item)
+                              ? '✓ Counts toward this drive’s goal'
+                              : 'Not on this drive’s goal list, so no goal moves'}
+                        </small>
+                      )}
                     </div>
                     <div>
-                      <label htmlFor={`q-${l.key}`}>How many ({l.kind === 'item' ? item?.unit : l.unit || 'units'})</label>
+                      <label htmlFor={`q-${l.key}`}>{qtyWord(l.kind === 'item' ? (item?.unit ?? '') : l.unit)} ({l.kind === 'item' ? item?.unit : l.unit || 'units'})</label>
                       <input
                         id={`q-${l.key}`}
                         ref={(el) => {
@@ -1006,25 +1135,10 @@ export function Receive() {
             autoSave
             onDraft={setDonorDraft}
           />
-          {hasDrives && openDrives.length > 0 && (
-            <>
-              <label htmlFor="r-drive">Part of a drive?</label>
-              <select
-                id="r-drive"
-                value={driveId}
-                onChange={(e) => {
-                  setDriveId(e.target.value);
-                  setPledgeId('');
-                }}
-              >
-                <option value="">No drive</option>
-                {openDrives.map((d) => (
-                  <option key={d.id} value={d.id}>
-                    {d.name}
-                  </option>
-                ))}
-              </select>
-            </>
+          {hasDrives && driveId && (
+            <p className="sub" style={{ marginBottom: 0 }}>
+              For the drive <b>{data.drives.find((d) => d.id === driveId)?.name ?? ''}</b>
+            </p>
           )}
           {hasDrives && pledgeChoices.length > 0 && (
             <>

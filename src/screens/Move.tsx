@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { fmtQty, parseQty, useStock, variantText } from '../lib/stock';
+import { fmtQty, parseQty, qtyWord, useStock, variantText } from '../lib/stock';
 import { friendlyError, PostError, rpc, type PostResult } from '../lib/post';
 import { Modal, useToast } from '../components/ui';
 
@@ -121,7 +121,7 @@ export function Move() {
                   {variantText(item) && <small style={{ color: 'var(--mute)', display: 'block' }}>{variantText(item)}</small>}
                 </div>
                 <div>
-                  <label htmlFor={`mq-${r.key}`}>How many ({item.unit})</label>
+                  <label htmlFor={`mq-${r.key}`}>{qtyWord(item.unit)} ({item.unit})</label>
                   <input id={`mq-${r.key}`} inputMode="decimal" value={r.qty} onChange={(e) => patch(r.key, { qty: e.target.value })} />
                 </div>
                 <div className="wide" style={{ display: 'flex', gap: 10, alignItems: 'end', flexWrap: 'wrap' }}>

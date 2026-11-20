@@ -68,6 +68,8 @@ begin
   delete from public.location_areas where organization_id = o;
   delete from public.items where organization_id = o;
   delete from public.programs where organization_id = o;
+  -- Places left over from an earlier version of this demo are removed (nothing refers to them any more)
+  delete from public.locations where organization_id = o and id not in (select id from locmap);
   update public.locations set is_collection_point = true where id in (select id from locmap);
   update public.org_settings set receive_fields = jsonb_build_object('donor', 'optional', 'level', 'optional', 'where', 'optional',
       'minimum', 'optional', 'expiry', 'optional', 'frozen', 'optional') where organization_id = o;

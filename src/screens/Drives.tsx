@@ -1,8 +1,8 @@
 import { FormEvent, useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { friendlyError, rpc } from '../lib/post';
-import { fmtQty, useStock, variantText } from '../lib/stock';
-import type { Drive, Pledge } from '../lib/types';
+import { convertWeight, fmtQty, sameUnit, useStock, variantText } from '../lib/stock';
+import type { Drive, Item, Pledge } from '../lib/types';
 import { PartyPicker } from '../components/PartyPicker';
 import { Modal, Pill, useToast } from '../components/ui';
 
@@ -352,7 +352,7 @@ function NewDrive({ onDone }: { onDone: (id?: string) => void }) {
 }
 
 function DriveDetail({ driveId, onBack, onOpen }: { driveId: string; onBack: () => void; onOpen: (id: string) => void }) {
-  const { org, data, refresh, go, canEditCatalog } = useStock();
+  const { org, data, allItems, refresh, go, canEditCatalog } = useStock();
   const toast = useToast();
   const drive = data.drives.find((d) => d.id === driveId)!;
   const [targets, setTargets] = useState<TargetRow[]>([]);
@@ -385,22 +385,32 @@ function DriveDetail({ driveId, onBack, onOpen }: { driveId: string; onBack: () 
       .filter((x) => !undone.has(x.id as string))
       .flatMap((x) => (x as unknown as { transaction_lines: ReceivedLine[] }).transaction_lines);
 
-    const categoryOf = (l: ReceivedLine) => data.items.find((i) => i.id === l.item_id)?.category_id ?? l.category_id;
+    const itemOf = (id: string | null) => allItems.find((i) => i.id === id);
+    const categoryOf = (l: ReceivedLine) => itemOf(l.item_id)?.category_id ?? l.category_id;
+    // A goal for one item counts that item, and also the same thing entered a second time (same name, size and
+    // category), which is what happens when someone types an item in again instead of picking it from the list.
+    const norm = (s: string) => s.trim().toLowerCase();
+    const sameThing = (a: Item | undefined, b: Item | undefined) =>
+      !!a && !!b && (a.id === b.id || (a.category_id === b.category_id && norm(a.name) === norm(b.name) && norm(variantText(a)) === norm(variantText(b))));
+    const matches = (l: ReceivedLine, g: { item_id: string | null; category_id: string | null }) =>
+      g.item_id ? l.item_id === g.item_id || sameThing(itemOf(l.item_id), itemOf(g.item_id)) : categoryOf(l) === g.category_id;
     const rows = (t.data ?? []).map((g) => {
-      const mine = lines.filter((l) => (g.item_id ? l.item_id === g.item_id : categoryOf(l) === g.category_id));
+      const mine = lines.filter((l) => matches(l, g));
       const byUnit = new Map<string, number>();
       let converted = 0;
       for (const l of mine) {
         if (l.quantity === null || !l.unit) continue;
         byUnit.set(l.unit, (byUnit.get(l.unit) ?? 0) + l.quantity);
         if (!g.unit) continue;
-        if (l.unit === g.unit) converted += l.quantity;
+        const weightAmount = convertWeight(l.quantity, l.unit, g.unit);
+        if (sameUnit(l.unit, g.unit)) converted += l.quantity;
+        else if (weightAmount !== null) converted += weightAmount; // kilograms toward a goal in pounds, and so on
         else {
           // Pounds into pieces, or pieces into pounds, when the item says what one piece weighs
-          const item = data.items.find((i) => i.id === l.item_id);
+          const item = itemOf(l.item_id);
           const w = item?.piece_weight;
-          if (w && item?.piece_weight_unit === l.unit && item.unit === g.unit) converted += l.quantity / w;
-          else if (w && item?.piece_weight_unit === g.unit && item.unit === l.unit) converted += l.quantity * w;
+          if (w && item?.piece_weight_unit && sameUnit(item.piece_weight_unit, l.unit) && sameUnit(item.unit, g.unit)) converted += l.quantity / w;
+          else if (w && item?.piece_weight_unit && sameUnit(item.piece_weight_unit, g.unit) && sameUnit(item.unit, l.unit)) converted += l.quantity * w;
         }
       }
       return {
@@ -417,8 +427,7 @@ function DriveDetail({ driveId, onBack, onOpen }: { driveId: string; onBack: () 
     setTargets(rows);
 
     // Things received that no goal covers
-    const covered = (l: ReceivedLine) =>
-      rows.some((g) => (g.item_id ? l.item_id === g.item_id : categoryOf(l) === g.category_id));
+    const covered = (l: ReceivedLine) => rows.some((g) => matches(l, g));
     const rest = new Map<string, { unit: string | null; quantity: number; lines: number }>();
     for (const l of lines.filter((x) => !covered(x))) {
       const key = l.unit ?? '';
@@ -566,7 +575,7 @@ function DriveDetail({ driveId, onBack, onOpen }: { driveId: string; onBack: () 
           {targets.map((t) => {
             const hasAmount = t.target_quantity !== null && t.target_quantity > 0 && t.unit;
             const pct = hasAmount ? Math.min(100, Math.round((t.received_quantity / (t.target_quantity as number)) * 100)) : null;
-            const extra = t.by_unit.filter((u) => u.unit !== t.unit);
+            const extra = t.by_unit.filter((u) => !sameUnit(u.unit, t.unit) && convertWeight(1, u.unit, t.unit ?? '') === null);
             return (
               <div key={t.target_id} style={{ margin: '14px 0' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
@@ -615,12 +624,12 @@ function DriveDetail({ driveId, onBack, onOpen }: { driveId: string; onBack: () 
           )}
           {targets.length === 0 && unmatched.length === 0 && <p className="sub">Nothing received for this drive yet</p>}
         </div>
+        {pledges.length > 0 && (
         <div className="card">
           <h2>Promised</h2>
           <p className="sub" style={{ marginTop: 4 }}>
             What people said they would give. When it arrives, tap Received here, or pick the promise when you receive the donation.
           </p>
-          {pledges.length === 0 && <p className="sub">No outstanding promises</p>}
           <ul>
             {pledges.map((p) => (
               <li key={p.id} className="row" style={{ flexWrap: 'wrap' }}>
@@ -645,8 +654,8 @@ function DriveDetail({ driveId, onBack, onOpen }: { driveId: string; onBack: () 
               </li>
             ))}
           </ul>
-          {canEditCatalog && drive.status !== 'closed' && <AddPledge driveId={driveId} />}
         </div>
+        )}
       </div>
 
       {series.length > 0 && (
@@ -820,81 +829,6 @@ function EditDrive(props: {
         </div>
       </form>
     </Modal>
-  );
-}
-
-function AddPledge({ driveId }: { driveId: string }) {
-  const { org, refresh } = useStock();
-  const toast = useToast();
-  const [partyId, setPartyId] = useState('');
-  const [description, setDescription] = useState('');
-  const [qty, setQty] = useState('');
-  const [unit, setUnit] = useState('');
-  // Promised amounts are usually a guess, so "rough" starts ticked and can be unticked.
-  const [approx, setApprox] = useState(true);
-  const [open, setOpen] = useState(false);
-  const n = qty.trim() === '' ? null : Number(qty);
-  const valid = partyId && description.trim() && (n === null || (Number.isFinite(n) && n > 0 && unit.trim()));
-
-  async function submit(e: FormEvent) {
-    e.preventDefault();
-    const { error } = await supabase.from('pledges').insert({
-      organization_id: org.organizationId,
-      drive_id: driveId,
-      party_id: partyId,
-      description: description.trim(),
-      quantity: n,
-      unit: n === null ? null : unit.trim(),
-      quantity_approximate: approx,
-    });
-    if (error) return toast('Could not record it. ' + error.message);
-    setPartyId('');
-    setDescription('');
-    setQty('');
-    setUnit('');
-    setApprox(true);
-    setOpen(false);
-    await refresh();
-    toast('Promise recorded.');
-  }
-
-  if (!open) {
-    return (
-      <button className="btn alt sm" style={{ marginTop: 14 }} onClick={() => setOpen(true)}>
-        Record a promise
-      </button>
-    );
-  }
-
-  return (
-    <form onSubmit={submit} style={{ marginTop: 14 }}>
-      <h3>Record a promise</h3>
-      <PartyPicker label="Who promised?" value={partyId} onChange={setPartyId} help="Search or add a name" />
-      <label htmlFor="pl-desc">What did they promise to give? (for example Toiletries, or Winter coats)</label>
-      <input id="pl-desc" value={description} onChange={(e) => setDescription(e.target.value)} />
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-        <div>
-          <label htmlFor="pl-qty">How many (optional)</label>
-          <input id="pl-qty" inputMode="decimal" value={qty} onChange={(e) => setQty(e.target.value)} />
-        </div>
-        <div>
-          <label htmlFor="pl-unit">Counted in</label>
-          <input id="pl-unit" value={unit} onChange={(e) => setUnit(e.target.value)} />
-        </div>
-      </div>
-      <label className="sw">
-        <input type="checkbox" checked={approx} onChange={(e) => setApprox(e.target.checked)} />
-        Rough number (untick if it is exact)
-      </label>
-      <div style={{ display: 'flex', gap: 10, marginTop: 10 }}>
-        <button className="btn alt sm" disabled={!valid}>
-          Record promise
-        </button>
-        <button type="button" className="btn alt sm" onClick={() => setOpen(false)}>
-          Cancel
-        </button>
-      </div>
-    </form>
   );
 }
 

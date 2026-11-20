@@ -12,6 +12,7 @@ export function Inventory() {
   const [q, setQ] = useState('');
   const [cat, setCat] = useState('all');
   const [loc, setLoc] = useState('all');
+  const [kind, setKind] = useState<'all' | 'everyday' | 'longterm'>('all');
   const [selected, setSelected] = useState<string | null>(params.itemId ?? null);
   const [showSetup, setShowSetup] = useState(false);
 
@@ -55,6 +56,18 @@ export function Inventory() {
       .sort((a, b) => Number(isOut(a.positions)) - Number(isOut(b.positions)) || a.item.name.localeCompare(b.item.name));
   }, [data, q, cat, loc]);
 
+  // Two inventories in one: everyday stock that comes and goes, and long-term stock (frozen, shelf-stable) that sits.
+  // Shown apart as soon as any item is marked long-term.
+  const hasLong = data.items.some((i) => i.stock_kind === 'longterm');
+  const sections = (() => {
+    if (!hasLong || kind !== 'all') {
+      return [{ key: 'one', title: '', note: '', rows: hasLong ? rows.filter((r) => (r.item.stock_kind === 'longterm') === (kind === 'longterm')) : rows }];
+    }
+    return [
+      { key: 'day', title: 'Everyday stock', note: 'Comes in and goes out all the time', rows: rows.filter((r) => r.item.stock_kind !== 'longterm') },
+      { key: 'long', title: 'Long-term stock', note: 'Frozen and shelf-stable food that sits for a while', rows: rows.filter((r) => r.item.stock_kind === 'longterm') },
+    ].filter((s) => s.rows.length > 0);
+  })();
   const needsSetup = data.locations.length === 0 || data.categories.length === 0;
   const hasExact = data.items.length > 0;
   const manyPlaces = hasManyPlaces(data.locations);
@@ -141,15 +154,40 @@ export function Inventory() {
           </button>
         ))}
       </div>
+      {hasLong && (
+        <div className="chips" style={{ marginBottom: 14 }} role="group" aria-label="Kind of stock">
+          {(
+            [
+              ['all', 'All stock'],
+              ['everyday', 'Everyday'],
+              ['longterm', 'Long-term'],
+            ] as const
+          ).map(([k, label]) => (
+            <button key={k} className="chip" aria-pressed={kind === k} onClick={() => setKind(k)}>
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
 
       <div className="card" style={{ padding: '8px 14px' }}>
-        {rows.length === 0 && (
+        {sections.every((s) => s.rows.length === 0) && (
           <p className="sub" style={{ padding: 16 }}>
             {data.items.length === 0 ? 'No items yet. Receive something to add the first one.' : 'Nothing matches. Try a shorter search.'}
           </p>
         )}
+        {sections.map((sec) => (
+        <div key={sec.key}>
+        {sec.title && (
+          <div style={{ padding: '10px 4px 2px' }}>
+            <h3 style={{ margin: 0 }}>{sec.title}</h3>
+            <small style={{ color: 'var(--mute)' }}>
+              {sec.note} · {sec.rows.length} {sec.rows.length === 1 ? 'item' : 'items'}
+            </small>
+          </div>
+        )}
         <ul className="inv-list">
-          {rows.map(({ item, mode, positions, levels, notes, state }) => {
+          {sec.rows.map(({ item, mode, positions, levels, notes, state }) => {
             const total = positions.reduce((sum, p) => sum + p.balance, 0);
             // Say Low once: a low count and a Low level are the same message.
             const countLow = item.minimum !== null && positions.length > 0 && total > 0 && total <= item.minimum;
@@ -205,6 +243,8 @@ export function Inventory() {
             );
           })}
         </ul>
+        </div>
+        ))}
       </div>
 
       {selected && <ItemDrawer itemId={selected} onClose={() => setSelected(null)} />}
@@ -214,9 +254,11 @@ export function Inventory() {
 
 // The best-before dates of what was received, soonest first. It only appears for items that were received with a date.
 // Give-outs are not matched to a batch, so this says what came in, not exactly what is left of each batch.
+// Only the batches worth a look (past their date, or within a week) and the next few are listed; the rest are one tap away.
 function BatchList({ itemId, locations }: { itemId: string; locations: Location[] }) {
   const { data } = useStock();
   const [batches, setBatches] = useState<Batch[] | null>(null);
+  const [showAll, setShowAll] = useState(false);
   useEffect(() => {
     let live = true;
     void supabase
@@ -224,7 +266,7 @@ function BatchList({ itemId, locations }: { itemId: string; locations: Location[
       .select('line_id,item_id,location_id,quantity,unit,expires_on,frozen_on,received_at')
       .eq('item_id', itemId)
       .order('expires_on')
-      .limit(30)
+      .limit(60)
       .then(({ data: rows, error }) => {
         if (live) setBatches(error ? [] : ((rows ?? []) as Batch[]).map((b) => ({ ...b, quantity: Number(b.quantity) })));
       });
@@ -235,14 +277,19 @@ function BatchList({ itemId, locations }: { itemId: string; locations: Location[
   if (!batches || batches.length === 0) return null;
   const today = new Date().toISOString().slice(0, 10);
   const weekAhead = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
+  const look = batches.filter((b) => b.expires_on <= weekAhead);
+  const later = batches.filter((b) => b.expires_on > weekAhead);
+  const shown = showAll ? batches : [...look, ...later.slice(0, look.length > 0 ? 1 : 2)];
+  const hidden = batches.length - shown.length;
   return (
     <>
       <h3>Best-before dates</h3>
       <p className="sub" style={{ fontSize: 13, margin: '4px 0 0' }}>
-        Each batch as it was received. Give-outs are not matched to a batch, so check the shelf for what is left.
+        {look.length > 0 ? `${look.length} ${look.length === 1 ? 'batch needs' : 'batches need'} a look. ` : 'Nothing is close to its date. '}
+        Give-outs are not matched to a batch, so check the shelf for what is left.
       </p>
       <div className="card" style={{ margin: '10px 0 18px', padding: '6px 14px' }}>
-        {batches.map((b) => (
+        {shown.map((b) => (
           <div key={b.line_id} className="row">
             <div className="grow">
               <b>{b.expires_on}</b>
@@ -252,9 +299,16 @@ function BatchList({ itemId, locations }: { itemId: string; locations: Location[
                 {b.location_id && hasManyPlaces(locations) ? ` · ${locationName(locations, b.location_id)}` : ''}
               </small>
             </div>
-            {b.expires_on < today ? <Pill tone="out">Past date</Pill> : b.expires_on <= weekAhead ? <Pill tone="low">Soon</Pill> : <Pill tone="ok">Fine</Pill>}
+            {b.expires_on < today ? <Pill tone="out">Past date</Pill> : b.expires_on <= weekAhead ? <Pill tone="low">Soon</Pill> : null}
           </div>
         ))}
+        {(hidden > 0 || (showAll && batches.length > look.length + 2)) && (
+          <div style={{ padding: '8px 0 4px' }}>
+            <button type="button" className="linkbtn" onClick={() => setShowAll((s) => !s)}>
+              {showAll ? 'Show fewer' : `Show ${hidden} more with later dates`}
+            </button>
+          </div>
+        )}
       </div>
     </>
   );
@@ -455,6 +509,7 @@ export function ItemDrawer({ itemId, onClose }: { itemId: string; onClose: () =>
 
       {canEditCatalog && <DetailsEditor item={item} />}
       {canEditCatalog && <PieceWeightEditor item={item} />}
+      {canEditCatalog && <StockKindEditor item={item} />}
       {canEditCatalog && <MinimumEditor item={item} onSaved={() => undefined} />}
 
       {canEditCatalog && state?.state === 'short' && <PostNeed item={item} />}
@@ -586,6 +641,37 @@ function NoteEditor(props: {
     </>
   );
 }
+// Everyday stock comes in and goes out all the time. Long-term stock (frozen food, shelf-stable goods) sits for a while.
+// Once any item is long-term, the inventory shows the two apart, like two inventories.
+export function StockKindEditor({ item }: { item: Item }) {
+  const { refresh } = useStock();
+  const toast = useToast();
+  const kind = item.stock_kind ?? 'everyday';
+  async function choose(next: 'everyday' | 'longterm') {
+    if (next === kind) return;
+    const { error } = await supabase.from('items').update({ stock_kind: next }).eq('id', item.id);
+    if (error) return toast('Could not save. ' + error.message);
+    await refresh();
+    toast(next === 'longterm' ? 'Moved to long-term stock.' : 'Moved to everyday stock.');
+  }
+  return (
+    <>
+      <h3 style={{ marginTop: 18 }}>Kind of stock</h3>
+      <p className="sub" style={{ marginTop: 4 }}>
+        Everyday stock goes in and out all the time. Long-term stock, like frozen food and shelf-stable goods, stays a while. They are listed apart.
+      </p>
+      <div className="chips" role="group" aria-label="Kind of stock">
+        <button type="button" className="chip" aria-pressed={kind === 'everyday'} onClick={() => void choose('everyday')}>
+          Everyday
+        </button>
+        <button type="button" className="chip" aria-pressed={kind === 'longterm'} onClick={() => void choose('longterm')}>
+          Long-term
+        </button>
+      </div>
+    </>
+  );
+}
+
 // A simple goal: "keep at least this many". Below it the item shows up as running low.
 function MinimumEditor({ item, onSaved }: { item: Item; onSaved: () => void }) {
   const { refresh } = useStock();

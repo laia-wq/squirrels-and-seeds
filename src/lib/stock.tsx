@@ -134,7 +134,7 @@ export function StockProvider(props: {
       const [l, c, i, p, s, lv, n, nd, pa, dr, pl, fu, ps, ar, prg, bat] = await Promise.all([
         supabase.from('locations').select('id,name,holds_stock,is_collection_point,distributable,visibility').is('archived_at', null).order('name'),
         supabase.from('categories').select('id,name,default_mode,default_unit,recheck_days,attribute_names').is('archived_at', null).order('name'),
-        supabase.from('items').select('id,category_id,name,attributes,unit,mode_override,is_kit,minimum,piece_weight,piece_weight_unit,unit_value,program_id').is('archived_at', null).order('name'),
+        supabase.from('items').select('id,category_id,name,attributes,unit,mode_override,is_kit,minimum,piece_weight,piece_weight_unit,unit_value,program_id,stock_kind').is('archived_at', null).order('name'),
         supabase.from('stock_positions').select('*'),
         supabase.from('item_state').select('*'),
         supabase.from('item_levels').select('item_id,location_id,level,observed_at,source'),
@@ -213,9 +213,14 @@ export function StockProvider(props: {
     };
   }, [refresh]);
 
-  // A program that was removed since it was chosen falls back to showing everything
+  // A program that was removed since it was chosen falls back to showing everything. So does "General" when
+  // nothing is left outside the programs (the choice is not offered then).
   const programId: ProgramScope =
-    chosen === 'all' || chosen === 'none' || raw?.programs.some((p) => p.id === chosen) ? chosen : 'all';
+    chosen === 'all' ||
+    (chosen === 'none' && raw?.items.some((i) => !i.program_id)) ||
+    raw?.programs.some((p) => p.id === chosen)
+      ? chosen
+      : 'all';
   const setProgramId = useCallback(
     (id: ProgramScope) => {
       setChosen(id);
@@ -305,6 +310,29 @@ export function singular(unit: string): string {
 }
 
 export const weightUnits = ['lb', 'kg', 'oz', 'g'];
+
+// Units that mean the same thing compare equal: "kg" and "kgs", "can" and "cans", "lb" and "pounds"
+const WEIGHT_ALIASES: Record<string, string> = {
+  lb: 'lb', lbs: 'lb', pound: 'lb', pounds: 'lb',
+  kg: 'kg', kgs: 'kg', kilo: 'kg', kilos: 'kg', kilogram: 'kg', kilograms: 'kg',
+  g: 'g', gram: 'g', grams: 'g',
+  oz: 'oz', ounce: 'oz', ounces: 'oz',
+};
+export function unitKey(unit: string | null | undefined): string {
+  const u = (unit ?? '').trim().toLowerCase().replace(/\.$/, '');
+  return WEIGHT_ALIASES[u] ?? singular(u);
+}
+export const sameUnit = (a: string | null | undefined, b: string | null | undefined) => unitKey(a) === unitKey(b);
+// Pounds, kilograms, grams and ounces turned into one another; null when either is not a weight
+const GRAMS: Record<string, number> = { g: 1, kg: 1000, lb: 453.59237, oz: 28.349523 };
+export function convertWeight(qty: number, from: string, to: string): number | null {
+  const a = GRAMS[unitKey(from)];
+  const b = GRAMS[unitKey(to)];
+  return a && b ? (qty * a) / b : null;
+}
+
+// "How many (cans)", but "How much (kg)" for anything measured by weight
+export const qtyWord = (unit: string) => (isWeightUnit(unit) ? 'How much' : 'How many');
 
 // A short phrase for what a count weighs or how many pieces it makes, when the piece weight is known.
 export function weightNote(item: Item, total: number): string {
