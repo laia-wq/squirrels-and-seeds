@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { fmtQty, hasManyPlaces, isWeightUnit, parseQty, useStock, variantText } from '../lib/stock';
 import { friendlyError, PostError, rpc, type PostResult } from '../lib/post';
 import { LevelPill, Modal, StockPill, useToast } from '../components/ui';
@@ -14,6 +14,8 @@ export function GiveOut() {
   // The box being made or changed (null box = a new one), and how many of each box to add
   const [editingBox, setEditingBox] = useState<{ box: Box | null; lines?: { item_id: string; quantity: number }[] } | null>(null);
   const [boxCount, setBoxCount] = useState<Record<string, string>>({});
+  // How many of each box are in the cart right now, for the badge on its row
+  const [boxesIn, setBoxesIn] = useState<Record<string, number>>({});
   const [q, setQ] = useState('');
   const [cat, setCat] = useState('all');
   const [cart, setCart] = useState<Record<string, string>>({});
@@ -23,6 +25,10 @@ export function GiveOut() {
   const [needReason, setNeedReason] = useState<string | null>(null);
   const [reason, setReason] = useState('');
   const requestId = useRef(crypto.randomUUID());
+  // An empty cart has no boxes in it
+  useEffect(() => {
+    if (Object.keys(cart).length === 0) setBoxesIn({});
+  }, [cart]);
 
   const giveLabel = org.giveOutLabel;
   const distributable = new Set(data.locations.filter((l) => l.holds_stock && l.distributable).map((l) => l.id));
@@ -103,6 +109,7 @@ export function GiveOut() {
       for (const a of adds) next[a.key] = String(Math.round(((parseQty(next[a.key] ?? '0') ?? 0) + a.amount) * 1000) / 1000);
       return next;
     });
+    setBoxesIn((c) => ({ ...c, [box.id]: (c[box.id] ?? 0) + n }));
     const skipped = box.lines.length - adds.length;
     toast(
       `${n > 1 ? `${n} × ` : ''}${box.name} added to the cart.${skipped > 0 ? ` ${skipped} ${skipped === 1 ? 'item is' : 'items are'} not available here and ${skipped === 1 ? 'was' : 'were'} left out.` : ''}`,
@@ -190,36 +197,68 @@ export function GiveOut() {
                 </p>
               )}
               {boxes && boxes.length > 0 && (
-                <ul>
-                  {boxes.map((b) => (
-                    <li key={b.id} className="row" style={{ flexWrap: 'wrap' }}>
-                      <div className="grow">
-                        <b>{b.name}</b>
-                        <small>{boxSummary(b, (id) => data.items.find((i) => i.id === id)?.name) || 'Empty'}</small>
-                      </div>
-                      <div className="step">
-                        <label className="sr-only" htmlFor={`bc-${b.id}`}>
-                          How many {b.name}
-                        </label>
-                        <input
-                          id={`bc-${b.id}`}
-                          style={{ width: 54, textAlign: 'center' }}
-                          inputMode="numeric"
-                          value={boxCount[b.id] ?? '1'}
-                          onChange={(e) => setBoxCount((c) => ({ ...c, [b.id]: e.target.value }))}
-                        />
-                      </div>
-                      <button className="btn sm" disabled={b.lines.length === 0} onClick={() => addBox(b)}>
-                        Add
-                      </button>
-                      {canEditCatalog && (
-                        <button className="linkbtn" onClick={() => setEditingBox({ box: b })}>
-                          Edit
-                        </button>
-                      )}
-                    </li>
-                  ))}
+                <ul style={{ display: 'grid', gap: 8, marginTop: 12 }}>
+                  {boxes.map((b) => {
+                    const inCart = boxesIn[b.id] ?? 0;
+                    const empty = b.lines.length === 0;
+                    return (
+                      <li key={b.id}>
+                        <div
+                          className={`boxrow${inCart > 0 ? ' is-in' : ''}`}
+                          role="button"
+                          tabIndex={0}
+                          aria-disabled={empty}
+                          aria-label={`Add ${b.name} to the cart`}
+                          onClick={() => !empty && addBox(b)}
+                          onKeyDown={(e) => {
+                            if ((e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget && !empty) {
+                              e.preventDefault();
+                              addBox(b);
+                            }
+                          }}
+                        >
+                          <div className="grow" style={{ minWidth: 0 }}>
+                            <b>{b.name}</b>
+                            <small style={{ display: 'block', color: 'var(--mute)' }}>
+                              {boxSummary(b, (id) => data.items.find((i) => i.id === id)?.name) || 'Empty'}
+                            </small>
+                          </div>
+                          {inCart > 0 && <span className="badge" aria-label={`${inCart} in the cart`}>{inCart}</span>}
+                          <span className="muted" aria-hidden="true">×</span>
+                          <label className="sr-only" htmlFor={`bc-${b.id}`}>
+                            How many {b.name} each tap adds
+                          </label>
+                          <input
+                            id={`bc-${b.id}`}
+                            inputMode="numeric"
+                            value={boxCount[b.id] ?? '1'}
+                            onClick={(e) => e.stopPropagation()}
+                            onKeyDown={(e) => e.stopPropagation()}
+                            onChange={(e) => setBoxCount((c) => ({ ...c, [b.id]: e.target.value }))}
+                          />
+                          {canEditCatalog && (
+                            <button
+                              type="button"
+                              className="subtle"
+                              aria-label={`Edit ${b.name}`}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setEditingBox({ box: b });
+                              }}
+                            >
+                              Edit
+                            </button>
+                          )}
+                        </div>
+                      </li>
+                    );
+                  })}
                 </ul>
+              )}
+              {boxes && boxes.length > 0 && (
+                <p className="sub" style={{ margin: '8px 0 0', fontSize: 13 }}>
+                  Tap a box to add it. Tap again for more, or type a number first.
+                </p>
               )}
             </section>
           )}

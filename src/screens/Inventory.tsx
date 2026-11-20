@@ -155,7 +155,7 @@ export function Inventory() {
         ))}
       </div>
       {hasLong && (
-        <div className="chips" style={{ marginBottom: 14 }} role="group" aria-label="Kind of stock">
+        <div className="seg kind-seg" role="group" aria-label="Kind of stock">
           {(
             [
               ['all', 'All stock'],
@@ -163,7 +163,7 @@ export function Inventory() {
               ['longterm', 'Long-term'],
             ] as const
           ).map(([k, label]) => (
-            <button key={k} className="chip" aria-pressed={kind === k} onClick={() => setKind(k)}>
+            <button key={k} aria-pressed={kind === k} onClick={() => setKind(k)}>
               {label}
             </button>
           ))}

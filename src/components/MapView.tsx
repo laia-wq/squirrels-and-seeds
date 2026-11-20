@@ -80,7 +80,7 @@ export function MapView(props: {
   areas: LocationArea[];
   highlightId?: string | null;
   onPick?: (areaId: string) => void;
-  // Drawing mode: drag across the picture to mark a new area
+  // Placing mode: tap the picture for a standard-size area, or drag across it for a bigger one
   drawing?: boolean;
   onDraw?: (box: { x: number; y: number; w: number; h: number }) => void;
   label?: string;
@@ -116,8 +116,15 @@ export function MapView(props: {
   }
   function up() {
     if (!props.drawing || !start.current) return;
+    const from = start.current;
     start.current = null;
     if (draft && draft.w > 2 && draft.h > 2) props.onDraw?.(draft);
+    else {
+      // A tap rather than a drag: a standard-size box centred where it was tapped, kept inside the picture
+      const w = 16;
+      const h = 12;
+      props.onDraw?.({ x: Math.min(100 - w, Math.max(0, from.x - w / 2)), y: Math.min(100 - h, Math.max(0, from.y - h / 2)), w, h });
+    }
     setDraft(null);
   }
 

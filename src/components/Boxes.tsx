@@ -93,8 +93,14 @@ export function BoxEditor(props: { box: Box | null; initialLines?: BoxLine[]; on
                 />
                 <span className="unit-tag">{item?.piece_weight && isWeightUnit(item.unit) ? 'pieces' : item?.unit}</span>
               </div>
-              <button type="button" className="linkbtn danger" onClick={() => setLines((cur) => cur.filter((x) => x.item_id !== l.item_id))}>
-                Remove
+              <button
+                type="button"
+                className="xbtn"
+                title="Take this item out of the box"
+                aria-label={`Take ${item?.name ?? 'this item'} out of the box`}
+                onClick={() => setLines((cur) => cur.filter((x) => x.item_id !== l.item_id))}
+              >
+                ×
               </button>
             </li>
           );
@@ -119,7 +125,7 @@ export function BoxEditor(props: { box: Box | null; initialLines?: BoxLine[]; on
           Cancel
         </button>
         {props.box && !confirmRemove && (
-          <button type="button" className="btn alt danger-btn" style={{ marginLeft: 'auto' }} onClick={() => setConfirmRemove(true)}>
+          <button type="button" className="subtle" style={{ marginLeft: 'auto', color: '#9a3a22' }} onClick={() => setConfirmRemove(true)}>
             Remove this box
           </button>
         )}

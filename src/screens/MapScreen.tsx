@@ -3,11 +3,15 @@ import { supabase } from '../lib/supabase';
 import { storagePlaces, useStock, variantText } from '../lib/stock';
 import type { LocationArea } from '../lib/types';
 import { MapView, clearMapCache, prepareMapImage, useMapImage } from '../components/MapView';
-import { Modal, useToast } from '../components/ui';
+import { useToast } from '../components/ui';
 import { ItemDrawer } from './Inventory';
 
+type Box = { x: number; y: number; w: number; h: number };
+const overlaps = (a: Box, b: Box) => a.x < b.x + b.w - 1 && a.x + a.w > b.x + 1 && a.y < b.y + b.h - 1 && a.y + a.h > b.y + 1;
+
 // Where things are: a picture of the place (a floor plan or just a photo) with named areas. Anyone
-// can tap an area to see what is kept there. Staff set the picture and draw the areas.
+// can tap an area to see what is kept there. Staff set the picture and name the areas: type a name, then tap
+// the picture where it goes (or drag to make it bigger). Areas never sit on top of each other.
 export function MapScreen() {
   const { org, data, refresh, canEditCatalog } = useStock();
   const toast = useToast();
@@ -15,9 +19,10 @@ export function MapScreen() {
   const [placeId, setPlaceId] = useState(places[0]?.id ?? '');
   const { image, loading } = useMapImage(placeId || undefined);
   const [selected, setSelected] = useState<string | null>(null);
-  const [drawing, setDrawing] = useState(false);
-  const [draft, setDraft] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
+  const [editing, setEditing] = useState(false);
+  // The name typed for a new area; while it is set, the next tap or drag on the picture places it
   const [name, setName] = useState('');
+  const [placing, setPlacing] = useState<string | null>(null);
   const [peek, setPeek] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -50,26 +55,37 @@ export function MapScreen() {
     const { error } = await supabase.from('locations').update({ map_image: null }).eq('id', placeId);
     if (error) return toast('Could not remove it. ' + error.message);
     clearMapCache(placeId);
+    setEditing(false);
+    setPlacing(null);
     await refresh();
     toast('Picture removed');
   }
 
-  async function saveArea(e: FormEvent) {
+  function startPlacing(e: FormEvent) {
     e.preventDefault();
-    if (!draft) return;
+    if (!name.trim()) return;
+    if (areas.some((a) => a.name.trim().toLowerCase() === name.trim().toLowerCase())) return toast('There is already an area with that name.');
+    setPlacing(name.trim());
+  }
+
+  async function place(box: Box) {
+    if (!placing) return;
+    const hit = areas.find((a) => overlaps(box, a));
+    if (hit) return toast(`That spot is taken by ${hit.name}. Tap an empty spot.`);
     const { error } = await supabase.from('location_areas').insert({
       organization_id: org.organizationId,
       location_id: placeId,
-      name: name.trim(),
-      x: Math.round(draft.x * 10) / 10,
-      y: Math.round(draft.y * 10) / 10,
-      w: Math.round(draft.w * 10) / 10,
-      h: Math.round(draft.h * 10) / 10,
+      name: placing,
+      x: Math.round(box.x * 10) / 10,
+      y: Math.round(box.y * 10) / 10,
+      w: Math.round(box.w * 10) / 10,
+      h: Math.round(box.h * 10) / 10,
     });
     if (error) return toast('Could not add the area. ' + error.message);
-    setDraft(null);
+    setPlacing(null);
     setName('');
     await refresh();
+    toast(`${placing} added.`);
   }
 
   async function removeArea(a: LocationArea) {
@@ -87,8 +103,8 @@ export function MapScreen() {
           <h1>Map</h1>
         </div>
         {canEditCatalog && image && (
-          <button className="btn alt" aria-pressed={drawing} onClick={() => setDrawing((d) => !d)}>
-            {drawing ? 'Done editing' : 'Edit areas'}
+          <button className="btn alt" aria-pressed={editing} onClick={() => { setEditing((d) => !d); setPlacing(null); setName(''); }}>
+            {editing ? 'Done' : 'Edit map'}
           </button>
         )}
       </div>
@@ -100,7 +116,16 @@ export function MapScreen() {
           <label className="sr-only" htmlFor="map-place">
             Place
           </label>
-          <select id="map-place" value={placeId} onChange={(e) => { setPlaceId(e.target.value); setSelected(null); setDrawing(false); }}>
+          <select
+            id="map-place"
+            value={placeId}
+            onChange={(e) => {
+              setPlaceId(e.target.value);
+              setSelected(null);
+              setEditing(false);
+              setPlacing(null);
+            }}
+          >
             {places.map((l) => (
               <option key={l.id} value={l.id}>
                 {l.name}
@@ -118,7 +143,7 @@ export function MapScreen() {
           {canEditCatalog ? (
             <>
               <p style={{ fontSize: 16, margin: '6px 0 16px' }}>
-                Add a floor plan or a photo of the room, then mark areas on it like “Back closet” or “Shelf 2”.
+                Add a floor plan or a photo of the room. Then name the areas on it, like “Back closet” or “Shelf 2”.
               </p>
               <label htmlFor="map-file">Choose a picture</label>
               <input id="map-file" type="file" accept="image/*" disabled={busy} onChange={(e) => void onFile(e.target.files?.[0])} />
@@ -135,33 +160,54 @@ export function MapScreen() {
       {placeId && image && (
         <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 340px), 1fr))', alignItems: 'start' }}>
           <div className="card" style={{ padding: 12, gridColumn: 'span 2' }}>
-            {drawing && <p className="notice" style={{ marginTop: 0 }}>Drag across the picture to mark an area</p>}
+            {placing && (
+              <p className="notice" style={{ marginTop: 0 }}>
+                Tap the picture where <b>{placing}</b> goes, or drag to make it bigger.{' '}
+                <button type="button" className="linkbtn" onClick={() => setPlacing(null)}>
+                  Cancel
+                </button>
+              </p>
+            )}
             <MapView
               image={image}
               areas={areas}
               highlightId={selected}
               onPick={(id) => setSelected((cur) => (cur === id ? null : id))}
-              drawing={drawing}
-              onDraw={setDraft}
+              drawing={placing !== null}
+              onDraw={(box) => void place(box)}
               label="Map of the place"
             />
-            {canEditCatalog && (
-              <div style={{ display: 'flex', gap: 10, marginTop: 12, flexWrap: 'wrap' }}>
-                <label className="btn alt sm" style={{ cursor: 'pointer' }}>
-                  Replace picture
+            {canEditCatalog && editing && (
+              <p className="sub" style={{ margin: '10px 0 0', fontSize: 13, display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
+                Picture:
+                <label className="subtle" style={{ cursor: 'pointer', display: 'inline-block', margin: 0 }}>
+                  Replace
                   <input type="file" accept="image/*" className="sr-only" disabled={busy} onChange={(e) => void onFile(e.target.files?.[0])} />
                 </label>
-                <button className="btn alt sm" onClick={() => void removePicture()}>
-                  Remove picture
+                <button type="button" className="subtle" onClick={() => void removePicture()}>
+                  Remove
                 </button>
-              </div>
+              </p>
             )}
           </div>
 
           <div className="card">
             <h2>Areas</h2>
+            {canEditCatalog && editing && !placing && (
+              <form onSubmit={startPlacing} style={{ display: 'flex', gap: 8, alignItems: 'end', margin: '8px 0 12px' }}>
+                <div style={{ flex: 1 }}>
+                  <label htmlFor="area-name" style={{ marginTop: 0 }}>
+                    Add an area
+                  </label>
+                  <input id="area-name" value={name} placeholder="Back closet, Shelf 2, Diaper wall" onChange={(e) => setName(e.target.value)} />
+                </div>
+                <button className="btn sm" disabled={!name.trim()}>
+                  Place it
+                </button>
+              </form>
+            )}
             {areas.length === 0 && (
-              <p className="sub">{canEditCatalog ? 'Press Edit areas, then drag across the picture to mark the first one' : 'No areas marked yet'}</p>
+              <p className="sub">{canEditCatalog ? 'Press Edit map, type a name, then tap the picture where it goes' : 'No areas marked yet'}</p>
             )}
             <ul>
               {areas.map((a) => (
@@ -169,12 +215,14 @@ export function MapScreen() {
                   <button className="row click grow" aria-pressed={selected === a.id} onClick={() => setSelected((cur) => (cur === a.id ? null : a.id))}>
                     <span className="grow">
                       <b>{a.name}</b>
-                      <small>{itemsIn(a.id).length} {itemsIn(a.id).length === 1 ? 'item' : 'items'}</small>
+                      <small>
+                        {itemsIn(a.id).length} {itemsIn(a.id).length === 1 ? 'item' : 'items'}
+                      </small>
                     </span>
                   </button>
-                  {drawing && (
-                    <button className="linkbtn danger" onClick={() => void removeArea(a)}>
-                      Remove
+                  {editing && (
+                    <button className="xbtn" title="Remove this area" aria-label={`Remove ${a.name}`} onClick={() => void removeArea(a)}>
+                      ×
                     </button>
                   )}
                 </li>
@@ -205,22 +253,6 @@ export function MapScreen() {
         </div>
       )}
 
-      {draft && (
-        <Modal title="Name this area" onClose={() => setDraft(null)}>
-          <form onSubmit={saveArea}>
-            <label htmlFor="area-name">What is it called?</label>
-            <input id="area-name" required autoFocus value={name} placeholder="Back closet, Shelf 2, Diaper wall" onChange={(e) => setName(e.target.value)} />
-            <div style={{ display: 'flex', gap: 10, marginTop: 14 }}>
-              <button className="btn" disabled={!name.trim()}>
-                Add area
-              </button>
-              <button type="button" className="btn alt" onClick={() => setDraft(null)}>
-                Cancel
-              </button>
-            </div>
-          </form>
-        </Modal>
-      )}
       {peek && <ItemDrawer itemId={peek} onClose={() => setPeek(null)} />}
     </>
   );

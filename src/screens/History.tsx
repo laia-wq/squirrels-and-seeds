@@ -18,6 +18,12 @@ const kindWords: Record<Txn['kind'], string> = {
   assemble: 'Made',
 };
 
+// A big number shrinks as it gets longer, so it always stays inside its tile
+const bigNumber = (text: string): { fontSize: number } => {
+  const n = text.length;
+  return { fontSize: n <= 5 ? 44 : n <= 7 ? 38 : n <= 9 ? 31 : n <= 12 ? 25 : 20 };
+};
+
 // The most entries the totals and the list below are worked out from; the charts are not limited by this
 const ROW_CAP = 20000;
 
@@ -328,31 +334,31 @@ export function History() {
             <>
               <div className="impact">
                 <div className="card stat">
-                  <b>{counts.donations}</b>
+                  <b style={bigNumber(String(counts.donations))}>{counts.donations.toLocaleString()}</b>
                   <span>{counts.donations === 1 ? 'donation' : 'donations'} received</span>
                 </div>
                 <div className="card stat">
-                  <b>{counts.giveOuts}</b>
+                  <b style={bigNumber(String(counts.giveOuts))}>{counts.giveOuts.toLocaleString()}</b>
                   <span>{counts.giveOuts === 1 ? 'give-out' : 'give-outs'} to people</span>
                 </div>
                 {counts.counted > 0 && (
                   <div className="card stat">
-                    <b>{counts.counted}</b>
+                    <b style={bigNumber(String(counts.counted))}>{counts.counted.toLocaleString()}</b>
                     <span>{counts.counted === 1 ? 'item' : 'items'} counted or imported</span>
                   </div>
                 )}
                 {(weights.inLb > 0 || weights.outLb > 0) && (
                   <>
                     <div className="card stat">
-                      <b>
-                        {fmtQty(weights.inLb)}
+                      <b style={bigNumber(`${Math.round(weights.inLb)} lb`)}>
+                        {Math.round(weights.inLb).toLocaleString()}
                         <small> lb</small>
                       </b>
                       <span>came in</span>
                     </div>
                     <div className="card stat">
-                      <b>
-                        {fmtQty(weights.outLb)}
+                      <b style={bigNumber(`${Math.round(weights.outLb)} lb`)}>
+                        {Math.round(weights.outLb).toLocaleString()}
                         <small> lb</small>
                       </b>
                       <span>went out</span>
@@ -361,7 +367,9 @@ export function History() {
                 )}
                 {values.length > 0 && (
                   <div className="card stat">
-                    <b>{values.map((v) => `$${Math.round(v.total).toLocaleString()}`).join(' + ')}</b>
+                    <b style={bigNumber(values.map((v) => `$${Math.round(v.total).toLocaleString()}`).join(' + '))}>
+                      {values.map((v) => `$${Math.round(v.total).toLocaleString()}`).join(' + ')}
+                    </b>
                     <span>estimated worth, staff only</span>
                   </div>
                 )}
