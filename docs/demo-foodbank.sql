@@ -163,9 +163,8 @@ begin
     svg := '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 260"><rect width="400" height="260" fill="#f5f1e6"/>'
         || '<rect x="4" y="4" width="392" height="252" fill="none" stroke="#1f3b2d" stroke-width="3"/>'
         || coalesce((select string_agg(format(
-             '<rect x="%s" y="%s" width="%s" height="%s" rx="4" fill="#dfe8d8" stroke="#1f3b2d" stroke-width="1.5"/>'
-             || '<text x="%s" y="%s" font-family="sans-serif" font-size="11" fill="#1f3b2d" text-anchor="middle">%s</text>',
-             ar.x * 4, ar.y * 2.6, ar.w * 4, ar.h * 2.6, (ar.x + ar.w / 2) * 4, (ar.y + ar.h / 2) * 2.6 + 4, ar.name), '')
+             '<rect x="%s" y="%s" width="%s" height="%s" rx="4" fill="#dfe8d8" stroke="#1f3b2d" stroke-width="1.5"/>',
+             ar.x * 4, ar.y * 2.6, ar.w * 4, ar.h * 2.6), '')
            from areas ar where ar.loc = a.code), '')
         || '</svg>';
     update public.locations set map_image = 'data:image/svg+xml;charset=utf-8,'

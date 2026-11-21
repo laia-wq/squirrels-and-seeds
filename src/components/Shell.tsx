@@ -147,21 +147,23 @@ export function Shell({ org, onReload }: { org: OrgContext; onReload: () => Prom
             )}
           </div>
         </aside>
-        <main id="main" tabIndex={-1}>
-          {org.role === 'station' && <HelperBar />}
-          {org.readOnly && (
-            <p className="demo-bar" role="note">
-              <span>{en.home.demoBar}</span>
-              <button type="button" className="linkbtn" onClick={leaveDemo}>
-                Back to the website
-              </button>
-            </p>
-          )}
+        <div className="mainwrap">
           <StockProvider org={org} params={params} go={go} reloadOrg={onReload}>
             {view !== 'settings' && view !== 'team' && <ProgramBar />}
-            <Screen view={view} />
+            <main id="main" tabIndex={-1}>
+              {org.role === 'station' && <HelperBar />}
+              {org.readOnly && (
+                <p className="demo-bar" role="note">
+                  <span>{en.home.demoBar}</span>
+                  <button type="button" className="linkbtn" onClick={leaveDemo}>
+                    Back to the website
+                  </button>
+                </p>
+              )}
+              <Screen view={view} />
+            </main>
           </StockProvider>
-        </main>
+        </div>
       </div>
       <nav className="bnav" aria-label="Primary mobile">
         {(keys.length > 5 ? keys.slice(0, 4) : keys).map((k) => (

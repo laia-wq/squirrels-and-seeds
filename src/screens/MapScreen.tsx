@@ -6,12 +6,13 @@ import { MapView, clearMapCache, prepareMapImage, useMapImage } from '../compone
 import { useToast } from '../components/ui';
 import { ItemDrawer } from './Inventory';
 
-type Box = { x: number; y: number; w: number; h: number };
-const overlaps = (a: Box, b: Box) => a.x < b.x + b.w - 1 && a.x + a.w > b.x + 1 && a.y < b.y + b.h - 1 && a.y + a.h > b.y + 1;
+type Point = { x: number; y: number };
+// Two labels closer than this would sit on top of each other
+const tooClose = (p: Point, a: LocationArea) => Math.abs(p.x - (a.x + a.w / 2)) < 8 && Math.abs(p.y - (a.y + a.h / 2)) < 5;
 
 // Where things are: a picture of the place (a floor plan or just a photo) with named areas. Anyone
 // can tap an area to see what is kept there. Staff set the picture and name the areas: type a name, then tap
-// the picture where it goes (or drag to make it bigger). Areas never sit on top of each other.
+// the picture where it goes. Labels never sit on top of each other.
 export function MapScreen() {
   const { org, data, refresh, canEditCatalog } = useStock();
   const toast = useToast();
@@ -68,24 +69,23 @@ export function MapScreen() {
     setPlacing(name.trim());
   }
 
-  async function place(box: Box) {
+  async function place(p: Point) {
     if (!placing) return;
-    const hit = areas.find((a) => overlaps(box, a));
-    if (hit) return toast(`That spot is taken by ${hit.name}. Tap an empty spot.`);
+    const hit = areas.find((a) => tooClose(p, a));
+    if (hit) return toast(`Too close to ${hit.name}. Tap an empty spot.`);
     const { error } = await supabase.from('location_areas').insert({
       organization_id: org.organizationId,
       location_id: placeId,
       name: placing,
-      x: Math.round(box.x * 10) / 10,
-      y: Math.round(box.y * 10) / 10,
-      w: Math.round(box.w * 10) / 10,
-      h: Math.round(box.h * 10) / 10,
+      x: Math.round(Math.min(94, Math.max(0, p.x - 3)) * 10) / 10,
+      y: Math.round(Math.min(94, Math.max(0, p.y - 3)) * 10) / 10,
+      w: 6,
+      h: 6,
     });
     if (error) return toast('Could not add the area. ' + error.message);
     setPlacing(null);
     setName('');
     await refresh();
-    toast(`${placing} added.`);
   }
 
   async function removeArea(a: LocationArea) {
@@ -143,13 +143,10 @@ export function MapScreen() {
           {canEditCatalog ? (
             <>
               <p style={{ fontSize: 16, margin: '6px 0 16px' }}>
-                Add a floor plan or a photo of the room. Then name the areas on it, like “Back closet” or “Shelf 2”.
+                Add a floor plan or a photo of the room.
               </p>
               <label htmlFor="map-file">Choose a picture</label>
               <input id="map-file" type="file" accept="image/*" disabled={busy} onChange={(e) => void onFile(e.target.files?.[0])} />
-              <p className="sub" style={{ marginTop: 18 }}>
-                Would you rather have one made for you? Ask about our personalized map service.
-              </p>
             </>
           ) : (
             <p className="sub">A staff member can add one</p>
@@ -162,7 +159,7 @@ export function MapScreen() {
           <div className="card" style={{ padding: 12, gridColumn: 'span 2' }}>
             {placing && (
               <p className="notice" style={{ marginTop: 0 }}>
-                Tap the picture where <b>{placing}</b> goes, or drag to make it bigger.{' '}
+                Tap where <b>{placing}</b> goes.{' '}
                 <button type="button" className="linkbtn" onClick={() => setPlacing(null)}>
                   Cancel
                 </button>
@@ -173,8 +170,8 @@ export function MapScreen() {
               areas={areas}
               highlightId={selected}
               onPick={(id) => setSelected((cur) => (cur === id ? null : id))}
-              drawing={placing !== null}
-              onDraw={(box) => void place(box)}
+              placing={placing !== null}
+              onPlace={(p) => void place(p)}
               label="Map of the place"
             />
             {canEditCatalog && editing && (
@@ -207,18 +204,14 @@ export function MapScreen() {
               </form>
             )}
             {areas.length === 0 && (
-              <p className="sub">{canEditCatalog ? 'Press Edit map, type a name, then tap the picture where it goes' : 'No areas marked yet'}</p>
+              <p className="sub">{canEditCatalog ? 'Press Edit map to add one' : 'No areas yet'}</p>
             )}
             <ul>
               {areas.map((a) => (
                 <li key={a.id} className="row" style={{ flexWrap: 'wrap' }}>
                   <button className="row click grow" aria-pressed={selected === a.id} onClick={() => setSelected((cur) => (cur === a.id ? null : a.id))}>
-                    <span className="grow">
-                      <b>{a.name}</b>
-                      <small>
-                        {itemsIn(a.id).length} {itemsIn(a.id).length === 1 ? 'item' : 'items'}
-                      </small>
-                    </span>
+                    <b className="grow">{a.name}</b>
+                    <span className="muted">{itemsIn(a.id).length}</span>
                   </button>
                   {editing && (
                     <button className="xbtn" title="Remove this area" aria-label={`Remove ${a.name}`} onClick={() => void removeArea(a)}>
@@ -232,7 +225,7 @@ export function MapScreen() {
               <div style={{ marginTop: 14 }}>
                 <h3>Kept in {chosen.name}</h3>
                 {itemsIn(chosen.id).length === 0 ? (
-                  <p className="sub">Nothing is marked as being here yet. On an item, set Where to find it.</p>
+                  <p className="sub">Nothing here yet</p>
                 ) : (
                   <ul>
                     {itemsIn(chosen.id).map((i) => (

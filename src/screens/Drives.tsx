@@ -563,15 +563,7 @@ function DriveDetail({ driveId, onBack, onOpen }: { driveId: string; onBack: () 
       <div className="grid g2" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))' }}>
         <div className="card">
           <h2>Progress</h2>
-          {targets.length === 0 ? (
-            <p className="sub">
-              No goal set yet.{canEditCatalog && drive.status !== 'closed' ? ' Use Edit details to add one and watch it fill up.' : ''}
-            </p>
-          ) : (
-            <p className="sub" style={{ marginTop: 4 }}>
-              Counts only what has actually been received. Promises are never added in.
-            </p>
-          )}
+          {targets.length === 0 && <p className="sub">No goal yet</p>}
           {targets.map((t) => {
             const hasAmount = t.target_quantity !== null && t.target_quantity > 0 && t.unit;
             const pct = hasAmount ? Math.min(100, Math.round((t.received_quantity / (t.target_quantity as number)) * 100)) : null;
@@ -627,9 +619,6 @@ function DriveDetail({ driveId, onBack, onOpen }: { driveId: string; onBack: () 
         {pledges.length > 0 && (
         <div className="card">
           <h2>Promised</h2>
-          <p className="sub" style={{ marginTop: 4 }}>
-            What people said they would give. When it arrives, tap Received here, or pick the promise when you receive the donation.
-          </p>
           <ul>
             {pledges.map((p) => (
               <li key={p.id} className="row" style={{ flexWrap: 'wrap' }}>

@@ -13,7 +13,6 @@ export function GiveOut() {
   const { boxes, reload: reloadBoxes } = useBoxes(org.organizationId);
   // The box being made or changed (null box = a new one), and how many of each box to add
   const [editingBox, setEditingBox] = useState<{ box: Box | null; lines?: { item_id: string; quantity: number }[] } | null>(null);
-  const [boxCount, setBoxCount] = useState<Record<string, string>>({});
   // How many of each box are in the cart right now, for the badge on its row
   const [boxesIn, setBoxesIn] = useState<Record<string, number>>({});
   const [q, setQ] = useState('');
@@ -91,29 +90,31 @@ export function GiveOut() {
     setCart((cur) => ({ ...cur, [key]: String((parseQty(cur[key] ?? '0') ?? 0) + 1) }));
   }
 
-  // One tap puts everything in a box into the cart, times how many boxes. Each item comes from the place that has the most of it.
-  function addBox(box: Box) {
-    const n = Math.max(1, Math.floor(parseQty(boxCount[box.id] ?? '1') ?? 1));
+  // One tap puts everything in a box into the cart; the count on the row can also be typed. Each item comes from the place that has the most of it.
+  function changeBox(box: Box, delta: number) {
+    if (delta === 0) return;
     const adds = box.lines
       .map((l) => {
         const item = data.items.find((i) => i.id === l.item_id);
         if (!item) return null;
         const best = data.positions
           .filter((p) => p.item_id === item.id && distributable.has(p.location_id))
-          .sort((a, b) => b.balance - a.balance)[0];
-        return { key: keyOf(item.id, best?.location_id ?? ''), amount: Math.round(l.quantity * n * 1000) / 1000 };
+          .sort((x, y) => y.balance - x.balance)[0];
+        return { key: keyOf(item.id, best?.location_id ?? ''), amount: Math.round(l.quantity * delta * 1000) / 1000 };
       })
       .filter((x): x is { key: string; amount: number } => x !== null);
     setCart((cur) => {
       const next = { ...cur };
-      for (const a of adds) next[a.key] = String(Math.round(((parseQty(next[a.key] ?? '0') ?? 0) + a.amount) * 1000) / 1000);
+      for (const a of adds) {
+        const v = Math.round(((parseQty(next[a.key] ?? '0') ?? 0) + a.amount) * 1000) / 1000;
+        if (v <= 0) delete next[a.key];
+        else next[a.key] = String(v);
+      }
       return next;
     });
-    setBoxesIn((c) => ({ ...c, [box.id]: (c[box.id] ?? 0) + n }));
+    setBoxesIn((c) => ({ ...c, [box.id]: Math.max(0, (c[box.id] ?? 0) + delta) }));
     const skipped = box.lines.length - adds.length;
-    toast(
-      `${n > 1 ? `${n} × ` : ''}${box.name} added to the cart.${skipped > 0 ? ` ${skipped} ${skipped === 1 ? 'item is' : 'items are'} not available here and ${skipped === 1 ? 'was' : 'were'} left out.` : ''}`,
-    );
+    if (skipped > 0) toast(`${skipped} ${skipped === 1 ? 'item is' : 'items are'} not available here and left out.`);
   }
   // The cart, one line per item, as the start of a new box
   const cartAsBox = () => {
@@ -193,7 +194,7 @@ export function GiveOut() {
               </div>
               {(!boxes || boxes.length === 0) && (
                 <p className="sub" style={{ marginBottom: 0 }}>
-                  Hand out the same bag every time? Save it once, then add it with one tap. You can also fill the cart and choose “Save the cart as a box”.
+                  Save a bag you hand out often, then add it in one tap.
                 </p>
               )}
               {boxes && boxes.length > 0 && (
@@ -209,11 +210,11 @@ export function GiveOut() {
                           tabIndex={0}
                           aria-disabled={empty}
                           aria-label={`Add ${b.name} to the cart`}
-                          onClick={() => !empty && addBox(b)}
+                          onClick={() => !empty && changeBox(b, 1)}
                           onKeyDown={(e) => {
                             if ((e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget && !empty) {
                               e.preventDefault();
-                              addBox(b);
+                              changeBox(b, 1);
                             }
                           }}
                         >
@@ -223,42 +224,46 @@ export function GiveOut() {
                               {boxSummary(b, (id) => data.items.find((i) => i.id === id)?.name) || 'Empty'}
                             </small>
                           </div>
-                          {inCart > 0 && <span className="badge" aria-label={`${inCart} in the cart`}>{inCart}</span>}
-                          <span className="muted" aria-hidden="true">×</span>
-                          <label className="sr-only" htmlFor={`bc-${b.id}`}>
-                            How many {b.name} each tap adds
-                          </label>
-                          <input
-                            id={`bc-${b.id}`}
-                            inputMode="numeric"
-                            value={boxCount[b.id] ?? '1'}
-                            onClick={(e) => e.stopPropagation()}
-                            onKeyDown={(e) => e.stopPropagation()}
-                            onChange={(e) => setBoxCount((c) => ({ ...c, [b.id]: e.target.value }))}
-                          />
-                          {canEditCatalog && (
-                            <button
-                              type="button"
-                              className="subtle"
-                              aria-label={`Edit ${b.name}`}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setEditingBox({ box: b });
-                              }}
-                            >
-                              Edit
-                            </button>
-                          )}
+                          <span className="cnt">
+                            {inCart > 0 && (
+                              <>
+                                <label className="sr-only" htmlFor={`bc-${b.id}`}>
+                                  How many {b.name} in the cart
+                                </label>
+                                <input
+                                  id={`bc-${b.id}`}
+                                  inputMode="numeric"
+                                  value={inCart}
+                                  onClick={(e) => e.stopPropagation()}
+                                  onKeyDown={(e) => e.stopPropagation()}
+                                  onChange={(e) => {
+                                    const n = Math.floor(parseQty(e.target.value) ?? 0);
+                                    changeBox(b, Math.max(0, n) - inCart);
+                                  }}
+                                />
+                              </>
+                            )}
+                          </span>
+                          <span className="ed">
+                            {canEditCatalog && (
+                              <button
+                                type="button"
+                                className="subtle"
+                                aria-label={`Edit ${b.name}`}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setEditingBox({ box: b });
+                                }}
+                              >
+                                Edit
+                              </button>
+                            )}
+                          </span>
                         </div>
                       </li>
                     );
                   })}
                 </ul>
-              )}
-              {boxes && boxes.length > 0 && (
-                <p className="sub" style={{ margin: '8px 0 0', fontSize: 13 }}>
-                  Tap a box to add it. Tap again for more, or type a number first.
-                </p>
               )}
             </section>
           )}

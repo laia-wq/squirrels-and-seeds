@@ -16,7 +16,6 @@ export function Settings() {
       <div className="head">
         <div>
           <h1>Settings</h1>
-          <p className="sub">Reports and your data come first. Set-up options are below and rarely need changing.</p>
         </div>
       </div>
       <div className="grid">
@@ -28,18 +27,14 @@ export function Settings() {
 
         <section className="card" aria-labelledby="svc-h">
           <h2 id="svc-h">Personalized map service</h2>
-          <p className="sub" style={{ fontSize: 15 }}>
-            We can turn photos or a sketch of your space into a clean, labeled map for you, so new volunteers find things fast. Just ask.
-          </p>
+          <p className="sub" style={{ fontSize: 15 }}>We can turn a photo or sketch of your space into a labeled map. Just ask.</p>
         </section>
 
         <section className="card setup" aria-labelledby="setup-h">
           <div className="setup-head">
             <div>
               <h2 id="setup-h">Set-up</h2>
-              <p className="sub" style={{ marginTop: 2 }}>
-                What is switched on, wording, categories and places. Usually done once. Nothing here deletes any history.
-              </p>
+              <p className="sub" style={{ marginTop: 2 }}>Features, wording, categories and places.</p>
             </div>
             <button className="btn alt sm" aria-expanded={setup} aria-controls="setup-body" onClick={() => setSetup((s) => !s)}>
               {setup ? 'Show less' : 'Show more'}
@@ -96,11 +91,7 @@ function ReceiveFieldsCard() {
   return (
     <form className="card" onSubmit={save} aria-labelledby="rf-h">
       <h2 id="rf-h">What to ask when a donation comes in</h2>
-      <p className="sub" style={{ fontSize: 15 }}>
-        The amount and the place the items go into are always needed. For the rest, choose what is asked and what must be filled in.
-        Optional details appear as small “+ Add” links on each item. Required details slow down a busy drop-off, so keep them for what you
-        really use.
-      </p>
+      <p className="sub" style={{ fontSize: 15 }}>Amount and place are always asked. Choose the rest.</p>
       {receiveFieldRows.map((r) => (
         <div key={r.key} style={{ marginTop: 12 }}>
           <label htmlFor={`rf-${r.key}`}>{r.label}</label>
@@ -178,11 +169,7 @@ function ProgramsCard() {
   return (
     <section className="card" aria-labelledby="prog-h">
       <h2 id="prog-h">Programs</h2>
-      <p className="sub" style={{ fontSize: 15 }}>
-        If one organization runs several programs from the same places, and what one program receives may not be used by another, give each
-        its own program. A program has its own items, drives, needs and history, while the places stay shared. Choose a program at the top of a
-        screen; anything you add there belongs to it. With no programs, nothing changes.
-      </p>
+      <p className="sub" style={{ fontSize: 15 }}>Each program has its own items, drives, needs and history. Places are shared.</p>
       {data.programs.map((p) => (
         <div key={p.id} className="row" style={{ alignItems: 'flex-end' }}>
           <div className="grow">
@@ -270,22 +257,19 @@ function OrgSettings() {
               {capabilityLabels[c]}
               {c === 'value' && (
                 <small style={{ display: 'block', fontWeight: 500, color: 'var(--mute)' }}>
-                  Adds a “Worth about” box when staff receive a donation, and a value total in History. Volunteers never see it.
+                  Staff only. Adds a worth to donations and a total in History.
                 </small>
               )}
             </span>
           </label>
         ))}
-        <p className="sub">Switching something off only hides it. Nothing is deleted.</p>
       </fieldset>
       <label htmlFor="s-label">What do you call handing things out?</label>
       <input id="s-label" value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Give out" />
 
       <fieldset style={{ border: 0, padding: 0, margin: '18px 0 0' }}>
         <legend style={{ fontWeight: 600, fontSize: 13 }}>What do the levels mean for you?</legend>
-        <p className="sub" style={{ margin: '2px 0 8px', fontSize: 13 }}>
-          Everyone who judges a level sees these words under the buttons, so they judge the same way. Change them to suit.
-        </p>
+        <p className="sub" style={{ margin: '2px 0 8px', fontSize: 13 }}>Shown under the level buttons.</p>
         <div className="hintgrid">
           {(['out', 'low', 'okay', 'plenty'] as const).map((k) => (
             <div key={k}>
@@ -303,10 +287,7 @@ function OrgSettings() {
         <option value="warn">Allow it, ask why, and flag the item for a recount (recommended)</option>
         <option value="block">Do not allow it</option>
       </select>
-      <p className="sub" style={{ fontSize: 13 }}>
-        This applies to everyone, not only volunteers. It usually means something was received but never written down. Allowing it keeps
-        the line moving, and the reason is saved so someone can recount later
-      </p>
+      <p className="sub" style={{ fontSize: 13 }}>The reason is saved so someone can recount.</p>
       <button className="btn" style={{ marginTop: 14 }} disabled={busy}>
         Save settings
       </button>
@@ -329,7 +310,6 @@ function Categories() {
   return (
     <div className="card">
       <h2>Categories</h2>
-      <p className="sub">Each category can ask for its own details, like brand, size or type, and can have its own count age.</p>
       <ul>
         {data.categories.map((c) => (
           <li key={c.id} className="line" style={{ gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1.4fr) 140px' }}>
@@ -441,8 +421,7 @@ function ImportCard() {
     <div className="card">
       <h2>Bring in a spreadsheet</h2>
       <p className="sub">
-        Save your sheet as CSV. Columns: <b>category</b>, <b>name</b>, and optionally variant, unit, minimum, location and quantity. A
-        quantity is an opening count for that place. Leave it empty if you do not know: unknown is not zero.
+        A CSV with <b>category</b> and <b>name</b>, and optionally variant, unit, minimum, location, quantity and program.
       </p>
       <button
         className="btn alt sm"
@@ -463,7 +442,7 @@ function ImportCard() {
       <input id="csv-file" type="file" accept=".csv,text/csv" onChange={(e) => void onFile(e)} />
       {rows && (
         <p className="notice">
-          {fileName}: {rows.length} rows ready. Nothing is saved until you import, and nothing is saved at all if any row has a problem.
+          {fileName}: {rows.length} rows ready.
         </p>
       )}
       {problems.length > 0 && (
@@ -610,20 +589,16 @@ function ExportCard() {
 
   return (
     <div className="card">
-      <h2>Take your data with you</h2>
-      <p className="sub">
-        Downloads a spreadsheet file (CSV) that opens in Excel, Numbers or Google Sheets. It includes only what your role is allowed to
-        see, and never donor contact details
-      </p>
-      <label htmlFor="ex-what">What do you want?</label>
+      <h2>Export your data</h2>
+      <label htmlFor="ex-what">Export</label>
       <select id="ex-what" value={what} onChange={(e) => setWhat(e.target.value as WhatKey)}>
-        <option value="stock">What we have now: every item, its count and its level</option>
-        <option value="activity">What happened: donations, give-outs, moves and counts</option>
-        <option value="needs">The needs list</option>
+        <option value="stock">Current stock</option>
+        <option value="activity">Donations, give-outs, moves and counts</option>
+        <option value="needs">Needs list</option>
       </select>
       {what === 'activity' && (
         <>
-          <label htmlFor="ex-range">Which dates?</label>
+          <label htmlFor="ex-range">Dates</label>
           <select id="ex-range" value={range} onChange={(e) => setRange(e.target.value as RangeKey)}>
             <option value="today">Today</option>
             <option value="week">This week</option>

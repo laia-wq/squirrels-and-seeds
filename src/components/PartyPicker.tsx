@@ -137,7 +137,7 @@ export function PartyPicker(props: {
       {!props.noContact && org.capabilities.includes('supporters') && (
         <>
           <button type="button" className="linkbtn" style={{ marginTop: 8 }} aria-expanded={contact} onClick={() => setContact((c) => !c)}>
-            {contact ? 'Hide contact details' : 'Add an email or phone (a name is not needed)'}
+            {contact ? 'Hide contact' : 'Add email or phone'}
           </button>
           {contact && (
             <div className="contact-box">
@@ -145,9 +145,7 @@ export function PartyPicker(props: {
               <input id={`${id}-email`} type="email" autoComplete="off" value={email} onChange={(e) => setEmail(e.target.value)} />
               <label htmlFor={`${id}-phone`}>Phone (optional)</label>
               <input id={`${id}-phone`} type="tel" autoComplete="off" value={phone} onChange={(e) => setPhone(e.target.value)} />
-              <p className="sub" style={{ margin: '6px 0' }}>
-                Only staff can see contact details. Use them only for thanking and following up, as the donor expects.
-              </p>
+
               {!props.autoSave && (
                 <button type="button" className="btn alt sm" disabled={busy || !hasDetails} onClick={() => void create()}>
                   Save this donor

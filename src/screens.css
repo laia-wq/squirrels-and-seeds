@@ -24,11 +24,12 @@ ul { list-style: none; padding: 0; margin: 0; }
 
 .tools { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
 .chips { display: flex; gap: 8px; flex-wrap: wrap; }
-/* The program choice sits in its own band across the top, like the sidebar: it applies to every screen below it */
-.program-bar { --pad: clamp(18px, 3vw, 38px); display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; margin: 0 calc(-1 * var(--pad)) 18px; padding: 8px var(--pad); background: var(--sagel); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+/* The program choice is a slim band flush with the top and right edge of the page: it applies to every screen below it */
+.mainwrap { min-width: 0; display: flex; flex-direction: column; }
+.mainwrap > main { flex: 1; }
+.program-bar { display: flex; justify-content: flex-end; align-items: center; gap: 8px; padding: 5px 12px; background: var(--sagel); border-bottom: 1px solid var(--line); }
 .program-bar .lbl { margin: 0; font: 700 11px Figtree, system-ui, sans-serif; letter-spacing: 0.08em; text-transform: uppercase; color: var(--mute); }
-.program-bar select { width: auto; max-width: 100%; min-height: 36px; padding: 4px 30px 4px 10px; font-weight: 600; font-size: 14px; background-color: var(--card); }
-.program-bar .hint { font-size: 13px; color: var(--mute); }
+.program-bar select { width: auto; max-width: 60vw; min-height: 32px; padding: 2px 28px 2px 10px; font-weight: 600; font-size: 14px; background-color: var(--card); }
 .sticky { max-height: calc(100vh - 32px); overflow-y: auto; overscroll-behavior: contain; }
 .kind-seg { margin: 0 0 14px; }
 .kind-seg button { min-height: 36px; padding: 6px 12px; font-size: 13px; }
@@ -37,7 +38,9 @@ ul { list-style: none; padding: 0; margin: 0; }
 .boxrow:hover { border-color: var(--forest); }
 .boxrow:active { transform: scale(0.99); }
 .boxrow .badge { background: var(--seed); color: #2a1d05; font-weight: 800; border-radius: 99px; min-width: 26px; height: 26px; padding: 0 6px; display: inline-grid; place-items: center; font-size: 13px; }
-.boxrow input { width: 54px; text-align: center; padding: 8px 4px; min-height: 40px; }
+.boxrow input { width: 52px; text-align: center; padding: 6px 4px; min-height: 36px; }
+.boxrow .cnt { width: 52px; flex: none; display: flex; justify-content: center; }
+.boxrow .ed { width: 44px; flex: none; text-align: right; }
 .subtle { color: var(--mute); font-size: 13px; font-weight: 600; background: none; border: 0; padding: 6px 8px; border-radius: 8px; }
 .subtle:hover { color: var(--forest); background: var(--sagel); }
 .xbtn { width: 32px; height: 32px; min-height: 0; display: inline-grid; place-items: center; border-radius: 8px; color: var(--mute); font-size: 20px; line-height: 1; background: none; border: 0; }
@@ -88,7 +91,11 @@ ul { list-style: none; padding: 0; margin: 0; }
 .done-banner { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
 .banner-actions { display: flex; gap: 10px; }
 .mapview { position: relative; line-height: 0; border-radius: 12px; overflow: hidden; touch-action: manipulation; background: var(--line); }
-.mapview.drawing { cursor: crosshair; touch-action: none; }
+.mapview.drawing { cursor: crosshair; }
+.mapview.drawing .mappin { pointer-events: none; }
+.mappin { position: absolute; transform: translate(-50%, -50%); background: rgba(31, 59, 45, 0.93); color: #f6f2e3; font: 700 11px Figtree, system-ui, sans-serif; line-height: 1.1; padding: 4px 9px; border-radius: 99px; white-space: nowrap; max-width: 42%; overflow: hidden; text-overflow: ellipsis; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25); }
+button.mappin:hover { background: #2c5440; }
+.mappin.on { background: #8a5a0e; }
 .mapview img { width: 100%; height: auto; display: block; user-select: none; -webkit-user-drag: none; }
 .maparea { position: absolute; border: 2px solid rgba(31, 59, 45, 0.85); background: rgba(243, 226, 191, 0.28); border-radius: 6px; display: flex; align-items: flex-start; justify-content: flex-start; padding: 0; line-height: 1.15; text-align: left; }
 .maparea span { background: rgba(31, 59, 45, 0.92); color: #f6f2e3; font: 700 11px Figtree, system-ui, sans-serif; padding: 2px 6px; border-radius: 4px 0 6px 0; max-width: 100%; overflow-wrap: anywhere; }
@@ -96,9 +103,9 @@ button.maparea:hover { background: rgba(243, 226, 191, 0.45); }
 .maparea.on { border-color: #c98a2b; border-width: 3px; background: rgba(201, 138, 43, 0.35); }
 .maparea.on span { background: #8a5a0e; }
 .maparea.draft { border-style: dashed; background: rgba(201, 138, 43, 0.25); }
-.impact { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 14px; }
+.impact { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 14px; }
 .impact .stat { padding: 20px; min-width: 0; overflow: hidden; }
-.impact .stat b { overflow-wrap: anywhere; }
+.impact .stat b { white-space: nowrap; overflow: hidden; }
 .impact .stat b { font-size: 44px; line-height: 1.05; margin-bottom: 4px; }
 .impact .stat b small { font: 600 18px Figtree, system-ui, sans-serif; color: var(--mute); }
 .impact .stat span { font-size: 14px; }

@@ -727,33 +727,6 @@ export function Receive() {
 
       <div className="co">
         <div>
-          {hasDrives && openDrives.length > 0 && (
-            <div className="card" style={{ marginBottom: 14 }}>
-              <label htmlFor="r-drive" style={{ marginTop: 0 }}>
-                Collecting for a drive?
-              </label>
-              <select
-                id="r-drive"
-                value={driveId}
-                onChange={(e) => {
-                  setDriveId(e.target.value);
-                  setPledgeId('');
-                }}
-              >
-                <option value="">No, not part of a drive</option>
-                {openDrives.map((d) => (
-                  <option key={d.id} value={d.id}>
-                    {d.name}
-                  </option>
-                ))}
-              </select>
-              <p className="sub" style={{ margin: '8px 0 0' }}>
-                {driveId
-                  ? 'What you add below counts toward this drive’s goals, and its goal items are suggested.'
-                  : 'Choose a drive so its goal items are suggested and what you receive counts toward its progress.'}
-              </p>
-            </div>
-          )}
           <section className="addpanel" aria-labelledby="add-h">
             <h2 id="add-h">Add to this donation</h2>
             {hasStock && (
@@ -845,7 +818,7 @@ export function Receive() {
                   {(goalItems.length > 0 || goalCats.length > 0) && (
                     <div style={{ marginBottom: 12 }}>
                       <span style={{ display: 'block', fontWeight: 600, fontSize: 13, marginBottom: 6 }}>
-                        On this drive’s list. Tap one to add it
+                        Goal items
                       </span>
                       <div className="chips">
                         {goalItems.map(({ g, item }) => {
@@ -987,18 +960,14 @@ export function Receive() {
                 <button className="btn sm" style={{ marginTop: 12 }} disabled={!bagText.trim()}>
                   Add to donation
                 </button>
-                <p className="sub" style={{ marginBottom: 0 }}>
-                  {canEditCatalog
-                    ? 'Saved like any other item, so it shows in the inventory and can be given out. Next time, search for it by name'
-                    : 'A staff member can turn this into a regular item later. Until then it is kept in the donation history.'}
-                </p>
+
               </form>
             )}
           </section>
 
           <section className="card" aria-labelledby="lines-h" style={{ marginTop: 14 }}>
             <h2 id="lines-h">In this donation ({lines.length})</h2>
-            {lines.length === 0 && <p className="sub">Nothing added yet. Use the box above.</p>}
+            {lines.length === 0 && <p className="sub">Nothing added yet</p>}
             <ul>
               {lines.map((l) => {
                 const item = itemById(l.itemId);
@@ -1014,11 +983,7 @@ export function Receive() {
                       {l.kind === 'bag' && <small style={{ color: 'var(--mute)', display: 'block' }}>Mixed bag, not sorted</small>}
                       {driveId && goals.length > 0 && (
                         <small style={{ display: 'block', color: l.kind === 'item' && countsToward(item) ? 'var(--ok, #2f6b3f)' : 'var(--mute)' }}>
-                          {l.kind === 'bag'
-                            ? 'A mixed bag does not move a goal. Pick the items one by one for that'
-                            : countsToward(item)
-                              ? '✓ Counts toward this drive’s goal'
-                              : 'Not on this drive’s goal list, so no goal moves'}
+                          {l.kind === 'bag' ? 'A mixed bag does not count toward a goal' : countsToward(item) ? '✓ Counts toward the goal' : 'Not a goal item'}
                         </small>
                       )}
                     </div>
@@ -1099,7 +1064,7 @@ export function Receive() {
                               autoSave
                               onDraft={(d) => patch(l.key, { donorDraft: d })}
                               optional={rf.donor !== 'required'}
-                              help={rf.donor === 'required' ? 'Type a name, email or phone' : 'Type a name, or leave blank for anonymous'}
+                              help={rf.donor === 'required' ? 'Name, email or phone' : 'Name, or leave blank'}
                             />
                             <button type="button" className="linkbtn" onClick={() => patch(l.key, { ownDonor: false, donorId: '' })}>
                               Same donor as the donation
@@ -1130,15 +1095,30 @@ export function Receive() {
             initialDraft={donorDraft}
             onChange={setDonorId}
             optional={rf.donor !== 'required'}
-            help={rf.donor === 'required' ? 'Type a name, email or phone' : 'Type a name, or leave blank for anonymous'}
+            help={rf.donor === 'required' ? 'Name, email or phone' : 'Name, or leave blank'}
             autoOpenContact={lines.length > 0}
             autoSave
             onDraft={setDonorDraft}
           />
-          {hasDrives && driveId && (
-            <p className="sub" style={{ marginBottom: 0 }}>
-              For the drive <b>{data.drives.find((d) => d.id === driveId)?.name ?? ''}</b>
-            </p>
+          {hasDrives && openDrives.length > 0 && (
+            <>
+              <label htmlFor="r-drive">Part of a drive?</label>
+              <select
+                id="r-drive"
+                value={driveId}
+                onChange={(e) => {
+                  setDriveId(e.target.value);
+                  setPledgeId('');
+                }}
+              >
+                <option value="">No drive</option>
+                {openDrives.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.name}
+                  </option>
+                ))}
+              </select>
+            </>
           )}
           {hasDrives && pledgeChoices.length > 0 && (
             <>
