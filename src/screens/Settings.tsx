@@ -29,7 +29,7 @@ export function Settings() {
 
         <section className="card" aria-labelledby="svc-h">
           <h2 id="svc-h">Personalized map service</h2>
-          <p className="sub" style={{ fontSize: 15 }}>We can turn a photo or sketch of your space into a labeled map. Just ask.</p>
+          <p className="sub" style={{ fontSize: 15 }}>Send us scans or videos of your space and we will turn them into a labeled 2D map. Just ask.</p>
         </section>
 
         <section className="card setup" aria-labelledby="setup-h">

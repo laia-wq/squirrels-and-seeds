@@ -60,6 +60,8 @@ interface DonorDraft {
   phone: string;
 }
 const noDraft: DonorDraft = { name: '', email: '', phone: '' };
+// Shown as the "Don't know how many" box when the amount is empty, instead of a sentence
+const EMPTY_QTY = 'Enter how many.';
 
 // What has been typed on this screen is kept while someone looks at another screen and comes back, so
 // a half-entered donation is not lost. It is cleared by saving, or with the Clear button.
@@ -377,7 +379,7 @@ export function Receive() {
     if (l.frozen && l.frozen > new Date().toISOString().slice(0, 10)) extra = 'The frozen date cannot be in the future.';
     if (l.unknown) return extra;
     const n = parseQty(l.qty);
-    if (l.qty.trim() === '') return 'Enter how many, or tick Don’t know how many.';
+    if (l.qty.trim() === '') return EMPTY_QTY;
     if (n === null || n <= 0) return 'Enter a number above zero.';
     // Things counted in whole units (jars, cans, boxes) are not split; only weights can have a fraction
     if (!Number.isInteger(n) && !isWeightUnit(l.kind === 'item' ? (itemById(l.itemId)?.unit ?? '') : l.unit)) return 'Use a whole number.';
@@ -722,6 +724,14 @@ export function Receive() {
             {goalNote && <small className={goalNote.startsWith('✓') ? 'good' : ''}>{goalNote}</small>}
           </div>
           <div className="rline-qty">
+            <label className={`unk${p === EMPTY_QTY ? ' need' : ''}`} title="Saved without a number. The item is flagged until it is counted.">
+              <input
+                type="checkbox"
+                checked={l.unknown}
+                onChange={(e) => patch(l.key, { unknown: e.target.checked, qty: e.target.checked ? '' : l.qty })}
+              />
+              Don’t know how many
+            </label>
             <label className="sr-only" htmlFor={`q-${l.key}`}>
               {qtyWord(unit)} ({unit})
             </label>
@@ -734,7 +744,7 @@ export function Receive() {
               placeholder={l.unknown ? '?' : qtyWord(unit)}
               value={l.qty}
               disabled={l.unknown}
-              aria-invalid={p !== '' && !detailProblems.includes(p)}
+              aria-invalid={p !== '' && p !== EMPTY_QTY && !detailProblems.includes(p)}
               onChange={(e) => patch(l.key, { qty: e.target.value })}
             />
             <span className="unit-tag">{unit || 'units'}</span>
@@ -757,7 +767,7 @@ export function Receive() {
             ×
           </button>
         </div>
-        {p && (
+        {p && p !== EMPTY_QTY && (
           <span className="warn" role="alert">
             {p}
           </span>
@@ -801,14 +811,6 @@ export function Receive() {
                 </select>
               </>
             )}
-            <label className="sw">
-              <input
-                type="checkbox"
-                checked={l.unknown}
-                onChange={(e) => patch(l.key, { unknown: e.target.checked, qty: e.target.checked ? '' : l.qty })}
-              />
-              Don’t know how many
-            </label>
           </div>
         )}
       </li>

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { fmtQty, hasManyPlaces, isWeightUnit, parseQty, useStock, variantText } from '../lib/stock';
-import { friendlyError, PostError, rpc, type PostResult } from '../lib/post';
-import { LevelPill, Modal, StockPill, useToast } from '../components/ui';
+import { friendlyError, rpc, type PostResult } from '../lib/post';
+import { LevelPill, StockPill, useToast } from '../components/ui';
 import { BoxEditor, boxSummary } from '../components/Boxes';
 import { useBoxes, type Box } from '../lib/boxes';
 
@@ -21,8 +21,6 @@ export function GiveOut() {
   const [reference, setReference] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [needReason, setNeedReason] = useState<string | null>(null);
-  const [reason, setReason] = useState('');
   const requestId = useRef(crypto.randomUUID());
   // An empty cart has no boxes in it
   useEffect(() => {
@@ -74,7 +72,6 @@ export function GiveOut() {
   const complete =
     cartLines.length > 0 &&
     cartLines.every((l) => (l.amount ?? 0) > 0 && (l.piece !== null || isWeightUnit(l.item!.unit) || Number.isInteger(l.n ?? 0)));
-  const overLines = cartLines.filter((l) => l.exact && (l.amount ?? 0) > (l.pos?.balance ?? 0));
 
   function add(itemId: string, locationId: string) {
     const key = keyOf(itemId, locationId);
@@ -123,14 +120,15 @@ export function GiveOut() {
     return [...sums.entries()].map(([item_id, quantity]) => ({ item_id, quantity }));
   };
 
-  async function submit(withReason?: string) {
+  async function submit() {
     setBusy(true);
     setError('');
     const lines = cartLines.map((l) => ({
       item_id: l.itemId,
       location_id: l.locationId || null,
       quantity: l.amount,
-      override_reason: withReason && l.exact && (l.amount ?? 0) > (l.pos?.balance ?? 0) ? withReason : null,
+      // More than the record shows usually means more is on the shelf than was written down, so no reason is asked for
+      override_reason: l.exact && (l.amount ?? 0) > (l.pos?.balance ?? 0) ? 'More on the shelf than recorded' : null,
     }));
     try {
       const res = await rpc<PostResult>('post_give', {
@@ -142,8 +140,6 @@ export function GiveOut() {
       requestId.current = crypto.randomUUID();
       setCart({});
       setReference('');
-      setNeedReason(null);
-      setReason('');
       await refresh();
       toast(res.duplicate ? 'That was already saved.' : `Done. Stock is updated${res.overrides ? ' and marked for a recount' : ''}.`, {
         label: 'Undo',
@@ -160,12 +156,7 @@ export function GiveOut() {
         },
       });
     } catch (e) {
-      if (e instanceof PostError && e.code === 'SS001') {
-        setNeedReason(e.message);
-      } else {
-        setError(friendlyError(e));
-        setNeedReason(null);
-      }
+      setError(friendlyError(e));
     } finally {
       setBusy(false);
     }
@@ -344,7 +335,7 @@ export function GiveOut() {
                     )}
                     {!l.exact &&<small>No stock is recorded for this, so it is noted in the history only</small>}
                     {l.exact && (l.amount ?? 0) > (l.pos?.balance ?? 0) && (
-                      <span className="warn">Records show {fmtQty(l.pos?.balance ?? 0)}. You will be asked why.</span>
+                      <small>More than the {fmtQty(l.pos?.balance ?? 0)} on record</small>
                     )}
                   </div>
                   <div className="step">
@@ -406,36 +397,6 @@ export function GiveOut() {
         />
       )}
 
-      {needReason && (
-        <Modal title="More than the records show" onClose={() => setNeedReason(null)}>
-          <p>
-            {overLines.length === 1 ? 'One item is' : `${overLines.length} items are`} being given out beyond what is recorded. This
-            can happen when stock was received but not logged. Tell us why so the next person can recount.
-          </p>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (reason.trim() && !busy) void submit(reason.trim());
-            }}
-          >
-            <label htmlFor="override-reason">Reason</label>
-            <input
-              id="override-reason"
-              value={reason}
-              placeholder="More on the shelf than we recorded"
-              onChange={(e) => setReason(e.target.value)}
-            />
-            <div style={{ display: 'flex', gap: 10, marginTop: 16 }}>
-              <button className="btn" disabled={!reason.trim() || busy}>
-                Continue
-              </button>
-              <button type="button" className="btn alt" onClick={() => setNeedReason(null)}>
-                Go back
-              </button>
-            </div>
-          </form>
-        </Modal>
-      )}
     </>
   );
 }
