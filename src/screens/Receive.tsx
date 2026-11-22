@@ -724,14 +724,17 @@ export function Receive() {
             {goalNote && <small className={goalNote.startsWith('✓') ? 'good' : ''}>{goalNote}</small>}
           </div>
           <div className="rline-qty">
-            <label className={`unk${p === EMPTY_QTY ? ' need' : ''}`} title="Saved without a number. The item is flagged until it is counted.">
-              <input
-                type="checkbox"
-                checked={l.unknown}
-                onChange={(e) => patch(l.key, { unknown: e.target.checked, qty: e.target.checked ? '' : l.qty })}
-              />
-              Don’t know how many
-            </label>
+            {/* Only offered while there is no amount: once a number is entered the amount is known */}
+            {(l.unknown || l.qty.trim() === '') && (
+              <label className={`unk${p === EMPTY_QTY ? ' need' : ''}`} title="Saved without a number. The item is flagged until it is counted.">
+                <input
+                  type="checkbox"
+                  checked={l.unknown}
+                  onChange={(e) => patch(l.key, { unknown: e.target.checked, qty: e.target.checked ? '' : l.qty })}
+                />
+                Don’t know how many
+              </label>
+            )}
             <label className="sr-only" htmlFor={`q-${l.key}`}>
               {qtyWord(unit)} ({unit})
             </label>
