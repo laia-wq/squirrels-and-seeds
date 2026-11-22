@@ -10,7 +10,7 @@ declare
 begin
   select id into main_uid from auth.users where email = 'laia.lehmanngimenez@gmail.com';
   if main_uid is null then raise exception 'owner account not found'; end if;
-  select id into o from public.organizations where name = 'Food Bank of Waterloo Region (demo)' and not demo_public;
+  select id into o from public.organizations where name = 'Food Bank of Waterloo Region (demo)' and (not demo_public);
   if o is null then
     perform set_config('request.jwt.claims',
       json_build_object('sub', main_uid, 'email', 'laia.lehmanngimenez@gmail.com', 'role', 'authenticated')::text, true);
@@ -72,8 +72,11 @@ begin
   -- Places left over from an earlier version of this demo are removed (nothing refers to them any more)
   delete from public.locations where organization_id = o and id not in (select id from locmap);
   update public.locations set is_collection_point = true where id in (select id from locmap);
+  -- Every feature switched on, every Home card shown, every optional detail asked: a demo shows everything
   update public.org_settings set receive_fields = jsonb_build_object('donor', 'optional', 'level', 'optional', 'where', 'optional',
-      'minimum', 'optional', 'expiry', 'optional', 'frozen', 'optional') where organization_id = o;
+      'minimum', 'optional', 'expiry', 'optional', 'frozen', 'optional'),
+      enabled_capabilities = array['stock', 'giveout', 'needs', 'drives', 'supporters', 'value', 'kits', 'maps'],
+      home_cards = array['actions', 'attention', 'needs', 'activity'] where organization_id = o;
 
   -- 3. Programs
   create temp table progmap (name text, id uuid) on commit drop;

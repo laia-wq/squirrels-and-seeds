@@ -49,18 +49,21 @@ declare
 begin
   select id into main_uid from auth.users where email = 'laia.lehmanngimenez@gmail.com';
   if main_uid is null then raise exception 'owner account not found'; end if;
-  select id into o from public.organizations where name = ${q(sp.org)} and not demo_public;
+  select id into o from public.organizations where name = ${q(sp.org)} and (${sp.pub ? 'true' : 'not demo_public'});
   if o is null then
     perform set_config('request.jwt.claims',
       json_build_object('sub', main_uid, 'email', 'laia.lehmanngimenez@gmail.com', 'role', 'authenticated')::text, true);
     o := public.create_organization(${q(sp.org)}, 'Laia');
   end if;
-  if exists (select 1 from public.memberships where organization_id = o and revoked_at is null
+${sp.pub ? `  insert into public.memberships (organization_id, user_id, role, email, display_name)
+    values (o, main_uid, 'admin', 'laia.lehmanngimenez@gmail.com', 'Laia')
+    on conflict (organization_id, user_id) do update set revoked_at = null, role = 'admin';
+` : ''}  if exists (select 1 from public.memberships where organization_id = o and revoked_at is null
              and lower(email) <> all (array[${allowed}]::text[])) then
     raise exception 'This organization has a member who is not on the demo list, so nothing was changed';
   end if;
   select user_id, email into uid, uemail from public.memberships
-    where organization_id = o and role = 'admin' and revoked_at is null order by created_at limit 1;
+    where organization_id = o and role = 'admin' and revoked_at is null and not read_only order by created_at limit 1;
   perform set_config('request.jwt.claims',
     json_build_object('sub', uid, 'email', uemail, 'role', 'authenticated')::text, true);
   if not exists (select 1 from public.memberships where organization_id = o and lower(email) = ${q(sp.alias)} and revoked_at is null) then
@@ -102,13 +105,18 @@ begin
   delete from public.party_contacts where organization_id = o;
   delete from public.parties where organization_id = o;
   delete from public.location_areas where organization_id = o;
+  delete from public.box_lines where organization_id = o;
+  delete from public.boxes where organization_id = o;
   delete from public.items where organization_id = o;
   delete from public.programs where organization_id = o;
   -- Places left over from an earlier version of this demo are removed (nothing refers to them any more)
   delete from public.locations where organization_id = o and id not in (select id from locmap);
   update public.locations set is_collection_point = true where id in (select id from locmap);
+  -- Every feature switched on, every Home card shown, every optional detail asked: a demo shows everything
   update public.org_settings set receive_fields = jsonb_build_object('donor', 'optional', 'level', 'optional', 'where', 'optional',
-      'minimum', 'optional', 'expiry', 'optional', 'frozen', 'optional') where organization_id = o;
+      'minimum', 'optional', 'expiry', 'optional', 'frozen', 'optional'),
+      enabled_capabilities = array['stock', 'giveout', 'needs', 'drives', 'supporters', 'value', 'kits', 'maps'],
+      home_cards = array['actions', 'attention', 'needs', 'activity'] where organization_id = o;
 
   -- 3. Programs
   create temp table progmap (name text, id uuid) on commit drop;
@@ -360,7 +368,9 @@ ${sp.catTargets && sp.catTargets.length ? `  insert into public.drive_targets (o
   from stock s join locmap lm on lm.code = s.loc
   where coalesce((select sum(m.quantity_delta) from public.movements m where m.item_id = s.iid and m.location_id = lm.id), 0) <> s.fin;
   if n <> 0 then raise exception 'Stock does not end where it should for % lines, so nothing was changed', n; end if;
-end $$;
+${sp.pub ? `  update public.memberships set revoked_at = now() where organization_id = o and user_id = main_uid;
+  update public.organizations set demo_public = true where id = o;
+` : ''}end $$;
 `;
 }
 

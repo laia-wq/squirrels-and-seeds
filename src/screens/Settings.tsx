@@ -10,6 +10,7 @@ import { FeedbackInbox } from '../components/Feedback';
 import { rangeStart, type RangeKey } from '../lib/range';
 
 export function Settings() {
+  const { org } = useStock();
   const [setup, setSetup] = useState(false);
   return (
     <>
@@ -23,7 +24,7 @@ export function Settings() {
         <ExportCard />
         <ReceiveFieldsCard />
         <ProgramsCard />
-        <FeedbackInbox />
+        {!org.readOnly && <FeedbackInbox />}
 
         <section className="card" aria-labelledby="svc-h">
           <h2 id="svc-h">Personalized map service</h2>

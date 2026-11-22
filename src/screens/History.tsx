@@ -57,7 +57,7 @@ const when = (iso: string) =>
 export function History() {
   const { data, org, programId } = useStock();
   const toast = useToast();
-  const [range, setRange] = useState<RangeKey>('month');
+  const [range, setRange] = useState<RangeKey>('all');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [kind, setKind] = useState<KindFilter>('all');

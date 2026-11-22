@@ -56,7 +56,8 @@ function navFor(org: OrgContext): NavKey[] {
   if (has('needs') || has('drives')) keys.push('needs');
   if (has('stock') && (org.role === 'admin' || org.role === 'staff')) keys.push('history');
   if (has('supporters') && org.role !== 'volunteer' && org.role !== 'station') keys.push('supporters');
-  if (org.role === 'admin') keys.push('team', 'settings');
+  // A visitor of the public example sees Settings but not the team list
+  if (org.role === 'admin') keys.push(...(org.readOnly ? (['settings'] as NavKey[]) : (['team', 'settings'] as NavKey[])));
   return keys;
 }
 
