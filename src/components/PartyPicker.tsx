@@ -16,8 +16,6 @@ export function PartyPicker(props: {
   optional?: boolean;
   help?: string;
   noContact?: boolean;
-  // Opens the email and phone fields on its own, for example once something has been added to a donation
-  autoOpenContact?: boolean;
   // The screen saves the donor itself: anything typed here (a name, an email or a phone) is saved with
   // the donation, and typing nothing saves nothing. The screen reads what was typed through onDraft.
   autoSave?: boolean;
@@ -30,13 +28,9 @@ export function PartyPicker(props: {
   const [q, setQ] = useState(props.initialDraft?.name ?? '');
   const [email, setEmail] = useState(props.initialDraft?.email ?? '');
   const [phone, setPhone] = useState(props.initialDraft?.phone ?? '');
-  const [contact, setContact] = useState(Boolean(props.initialDraft?.email || props.initialDraft?.phone));
   const [busy, setBusy] = useState(false);
   const id = useMemo(() => `party-${Math.random().toString(36).slice(2, 8)}`, []);
   const selected = data.parties.find((p) => p.id === props.value);
-  useEffect(() => {
-    if (props.autoOpenContact) setContact(true);
-  }, [props.autoOpenContact]);
   useEffect(() => {
     props.onDraft?.({ name: q, email, phone });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -64,7 +58,6 @@ export function PartyPicker(props: {
       setQ('');
       setEmail('');
       setPhone('');
-      setContact(false);
       if (!res.created) toast('We already had them, so we used that record.');
     } catch (e) {
       toast(friendlyError(e));
@@ -121,7 +114,7 @@ export function PartyPicker(props: {
               </button>
             </li>
           ))}
-          {!exact && !contact && !props.autoSave && (
+          {!exact && !props.autoSave && (
             <li>
               <button type="button" className="row click" disabled={busy} onClick={() => void create()}>
                 <span className="grow">
@@ -132,28 +125,24 @@ export function PartyPicker(props: {
           )}
         </ul>
       )}
-      {/* Contact details are only offered when the Supporters feature is on, since that is where
-          they are used. A name alone is always enough. */}
+      {/* Email and phone sit right under the name, no extra click. Offered only when the Supporters feature is on, since that is
+          where they are used. A name alone is always enough. */}
       {!props.noContact && org.capabilities.includes('supporters') && (
-        <>
-          <button type="button" className="linkbtn" style={{ marginTop: 8 }} aria-expanded={contact} onClick={() => setContact((c) => !c)}>
-            {contact ? 'Hide contact' : 'Add email or phone'}
-          </button>
-          {contact && (
-            <div className="contact-box">
-              <label htmlFor={`${id}-email`}>Email (optional)</label>
-              <input id={`${id}-email`} type="email" autoComplete="off" value={email} onChange={(e) => setEmail(e.target.value)} />
-              <label htmlFor={`${id}-phone`}>Phone (optional)</label>
-              <input id={`${id}-phone`} type="tel" autoComplete="off" value={phone} onChange={(e) => setPhone(e.target.value)} />
-
-              {!props.autoSave && (
-                <button type="button" className="btn alt sm" disabled={busy || !hasDetails} onClick={() => void create()}>
-                  Save this donor
-                </button>
-              )}
-            </div>
+        <div className="contact-grid">
+          <div>
+            <label htmlFor={`${id}-email`}>Email</label>
+            <input id={`${id}-email`} type="email" autoComplete="off" value={email} onChange={(e) => setEmail(e.target.value)} />
+          </div>
+          <div>
+            <label htmlFor={`${id}-phone`}>Phone</label>
+            <input id={`${id}-phone`} type="tel" autoComplete="off" value={phone} onChange={(e) => setPhone(e.target.value)} />
+          </div>
+          {!props.autoSave && (
+            <button type="button" className="btn alt sm" style={{ gridColumn: '1 / -1' }} disabled={busy || !hasDetails} onClick={() => void create()}>
+              Save this donor
+            </button>
           )}
-        </>
+        </div>
       )}
     </div>
   );

@@ -264,6 +264,7 @@ function NewDrive({ onDone }: { onDone: (id?: string) => void }) {
   const [link, setLink] = useState('');
   const [points, setPoints] = useState<string[]>([]);
   const [goals, setGoals] = useState<DraftTarget[]>([newRow()]);
+  const [programChoice, setProgramChoice] = useState(newProgramId ?? '');
   const [busy, setBusy] = useState(false);
   const dropOffs = data.locations.filter((l) => l.is_collection_point);
   const goalsOk = goals.every((r) => rowIsBlank(r) || rowValid(r));
@@ -281,8 +282,7 @@ function NewDrive({ onDone }: { onDone: (id?: string) => void }) {
         ends_on: ends || null,
         link: link.trim() || null,
         status: 'planned',
-        // A drive made while one program is chosen belongs to that program
-        program_id: newProgramId,
+        program_id: programChoice || null,
       })
       .select('id')
       .single();
@@ -322,6 +322,19 @@ function NewDrive({ onDone }: { onDone: (id?: string) => void }) {
           <input id="d-end" type="date" value={ends} min={starts || undefined} onChange={(e) => setEnds(e.target.value)} />
         </div>
       </div>
+      {data.programs.length > 0 && (
+        <>
+          <label htmlFor="d-prog">Program</label>
+          <select id="d-prog" value={programChoice} onChange={(e) => setProgramChoice(e.target.value)}>
+            <option value="">None</option>
+            {data.programs.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        </>
+      )}
       <label htmlFor="d-link">Link to donate or sign up (optional)</label>
       <input id="d-link" type="url" value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://" />
       {dropOffs.length > 0 && (
@@ -560,7 +573,7 @@ function DriveDetail({ driveId, onBack, onOpen }: { driveId: string; onBack: () 
         </div>
       </div>
 
-      <div className="grid g2" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))' }}>
+      <div className="grid g2" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', alignItems: 'start' }}>
         <div className="card">
           <h2>Progress</h2>
           {targets.length === 0 && <p className="sub">No goal yet</p>}

@@ -21,7 +21,7 @@ begin
     raise exception 'This organization has a member who is not on the demo list, so nothing was changed';
   end if;
   select user_id, email into uid, uemail from public.memberships
-    where organization_id = o and role = 'admin' and revoked_at is null order by created_at limit 1;
+    where organization_id = o and role = 'admin' and revoked_at is null and not read_only order by created_at limit 1;
   perform set_config('request.jwt.claims',
     json_build_object('sub', uid, 'email', uemail, 'role', 'authenticated')::text, true);
   if not exists (select 1 from public.memberships where organization_id = o and lower(email) = 'laia.lehmanngimenez+receptionhouse@gmail.com' and revoked_at is null) then
@@ -67,6 +67,8 @@ begin
   delete from public.party_contacts where organization_id = o;
   delete from public.parties where organization_id = o;
   delete from public.location_areas where organization_id = o;
+  delete from public.box_lines where organization_id = o;
+  delete from public.boxes where organization_id = o;
   delete from public.items where organization_id = o;
   delete from public.programs where organization_id = o;
   -- Places left over from an earlier version of this demo are removed (nothing refers to them any more)
@@ -461,6 +463,9 @@ begin
   alter table public.observations disable trigger observations_append_only;
   alter table public.transactions disable trigger transactions_append_only;
   update public.transactions t set occurred_at = x.ts, created_at = x.ts from tx x where t.id = x.id;
+  -- Different people hand things out, so the give-out log has someone to show
+  update public.transactions t set helper_name = (array['Maria L.', 'Dev P.', 'Sam K.', 'Priya N.', 'Jordan T.'])[1 + abs(hashtext(t.id::text)) % 5]
+   where t.organization_id = o and t.kind = 'give';
   update public.movements m set created_at = x.ts
     from public.transaction_lines l join tx x on x.id = l.transaction_id where m.transaction_line_id = l.id;
   update public.observations set observed_at = timestamptz '2026-08-17 11:00' + random() * interval '3 hours' where organization_id = o;

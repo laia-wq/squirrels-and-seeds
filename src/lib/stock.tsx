@@ -22,7 +22,7 @@ import type {
   Program,
 } from './types';
 
-export type ViewKey = 'home' | 'inventory' | 'map' | 'receive' | 'give' | 'move' | 'count' | 'needs' | 'history' | 'supporters' | 'team' | 'settings';
+export type ViewKey = 'home' | 'inventory' | 'map' | 'receive' | 'give' | 'move' | 'count' | 'needs' | 'history' | 'givelog' | 'supporters' | 'team' | 'settings';
 export interface NavParams {
   itemId?: string;
   locationId?: string;
@@ -216,6 +216,7 @@ export function StockProvider(props: {
   // A program that was removed since it was chosen falls back to showing everything. So does "General" when
   // nothing is left outside the programs (the choice is not offered then).
   const programId: ProgramScope =
+    (raw?.programs.length ?? 0) < 2 ? 'all' :
     chosen === 'all' ||
     (chosen === 'none' && raw?.items.some((i) => !i.program_id)) ||
     raw?.programs.some((p) => p.id === chosen)

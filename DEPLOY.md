@@ -72,6 +72,13 @@ Pick one host. All three build with the same settings.
 - [ ] Export check: from Settings, export stock, activity and needs, and open them in a spreadsheet.
 - [ ] Decide who answers questions during the pilot and how problems are reported.
 
+### Firewall and abuse protection
+
+- **Headers (done in the repo):** `public/_headers` sets a content security policy, clickjacking and sniffing protection, and HSTS on every page.
+- **Cloudflare (dashboard, a few minutes):** under **Security**, turn on **Bot Fight Mode** and **Security level: Medium**. Under **Security, WAF, Rate limiting rules**, add a rule that limits `squirrelsandseeds.com/auth/*` and the contact form to about 10 requests a minute per IP.
+- **Sign-in captcha (optional):** add a free **Turnstile** widget in Cloudflare, then paste its secret in Supabase under **Authentication, Attack Protection, Captcha** and add the site key to the sign-in form.
+- **Supabase:** keep **Authentication, Rate Limits** at the defaults, and keep anonymous sign-ins limited (the public demo uses them).
+
 ## 7. Updating the app and the database later
 
 - **App changes:** push to GitHub and the host redeploys.

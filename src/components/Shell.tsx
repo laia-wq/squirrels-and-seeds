@@ -16,12 +16,13 @@ import { Supporters } from '../screens/Supporters';
 import { Settings } from '../screens/Settings';
 import { History } from '../screens/History';
 import { MapScreen } from '../screens/MapScreen';
+import { GiveLog } from '../screens/GiveLog';
 import { Team } from '../screens/Team';
 import { HelperBar } from './HelperBar';
 import { ProgramBar } from './ProgramBar';
 import { FeedbackButton } from './Feedback';
 
-type NavKey = 'home' | 'inventory' | 'map' | 'receive' | 'give' | 'needs' | 'history' | 'supporters' | 'team' | 'settings';
+type NavKey = 'home' | 'inventory' | 'map' | 'receive' | 'give' | 'needs' | 'history' | 'givelog' | 'supporters' | 'team' | 'settings';
 
 const icons: Record<NavKey, string> = {
   home: 'M3 11l9-8 9 8v9a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1z',
@@ -30,6 +31,7 @@ const icons: Record<NavKey, string> = {
   receive: 'M12 3v12m0 0l-5-5m5 5l5-5M4 19h16',
   give: 'M12 15V3m0 0L7 8m5-5l5 5M4 19h16',
   history: 'M3 12a9 9 0 109-9 9 9 0 00-6.4 2.6L3 8M3 3v5h5M12 7v5l3 2',
+  givelog: 'M8 6h12M8 12h12M8 18h12M3.5 6h.01M3.5 12h.01M3.5 18h.01',
   needs: 'M5 20C5 10 10 4 20 4c0 10-6 16-14 16zM5 20l8-8',
   supporters: 'M16 11a4 4 0 10-8 0 4 4 0 008 0zM4 21c0-4 4-6 8-6s8 2 8 6',
   team: 'M9 11a3 3 0 100-6 3 3 0 000 6zM3 20c0-3 3-5 6-5s6 2 6 5M17 11a2.5 2.5 0 100-5M18 15c2 .4 3 2 3 4',
@@ -55,6 +57,8 @@ function navFor(org: OrgContext): NavKey[] {
   if (has('stock') && has('giveout')) keys.push('give');
   if (has('needs') || has('drives')) keys.push('needs');
   if (has('stock') && (org.role === 'admin' || org.role === 'staff')) keys.push('history');
+  // Who handed out what: staff and admins only
+  if (has('stock') && has('giveout') && (org.role === 'admin' || org.role === 'staff')) keys.push('givelog');
   if (has('supporters') && org.role !== 'volunteer' && org.role !== 'station') keys.push('supporters');
   // A visitor of the public example sees Settings but not the team list
   if (org.role === 'admin') keys.push(...(org.readOnly ? (['settings'] as NavKey[]) : (['team', 'settings'] as NavKey[])));
@@ -234,6 +238,8 @@ function Screen({ view }: { view: ViewKey }): ReactNode {
       return <NeedsDrives />;
     case 'history':
       return <History />;
+    case 'givelog':
+      return <GiveLog />;
     case 'map':
       return <MapScreen />;
     case 'supporters':

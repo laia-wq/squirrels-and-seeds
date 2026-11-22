@@ -1,13 +1,11 @@
 import { useStock } from '../lib/stock';
 
-// A slim band flush with the top and right edge of the page, apart from everything else because it changes everything
-// beneath it: stock, drives, needs and history all follow the choice. It is only there when there is something to choose:
-// not when there is no program, and not when one program holds everything.
+// Only there when there is something to choose: two or more programs. It changes everything beneath it (stock, drives, needs
+// and history), so it sits alone at the top right, plain, apart from the tabs and chips of each screen.
 export function ProgramBar() {
   const { data, allItems, programId, setProgramId } = useStock();
-  if (data.programs.length === 0) return null;
+  if (data.programs.length < 2) return null;
   const hasGeneral = allItems.some((i) => !i.program_id);
-  if (data.programs.length + (hasGeneral ? 1 : 0) < 2) return null;
   return (
     <div className="program-bar" role="group" aria-label="Program">
       <label htmlFor="program-pick" className="lbl">

@@ -191,14 +191,12 @@ export function MapScreen() {
           <div className="card">
             <h2>Areas</h2>
             {canEditCatalog && editing && !placing && (
-              <form onSubmit={startPlacing} style={{ display: 'flex', gap: 8, alignItems: 'end', margin: '8px 0 12px' }}>
-                <div style={{ flex: 1 }}>
-                  <label htmlFor="area-name" style={{ marginTop: 0 }}>
-                    Add an area
-                  </label>
-                  <input id="area-name" value={name} placeholder="Back closet, Shelf 2, Diaper wall" onChange={(e) => setName(e.target.value)} />
+              <form onSubmit={startPlacing} className="addone">
+                <div>
+                  <label htmlFor="area-name">New area</label>
+                  <input id="area-name" value={name} placeholder="Back closet, Shelf 2…" onChange={(e) => setName(e.target.value)} />
                 </div>
-                <button className="btn sm" disabled={!name.trim()}>
+                <button className="btn" disabled={!name.trim()}>
                   Place it
                 </button>
               </form>
@@ -206,21 +204,21 @@ export function MapScreen() {
             {areas.length === 0 && (
               <p className="sub">{canEditCatalog ? 'Press Edit map to add one' : 'No areas yet'}</p>
             )}
-            <ul>
+            <div className="areachips">
               {areas.map((a) => (
-                <li key={a.id} className="row" style={{ flexWrap: 'wrap' }}>
-                  <button className="row click grow" aria-pressed={selected === a.id} onClick={() => setSelected((cur) => (cur === a.id ? null : a.id))}>
-                    <b className="grow">{a.name}</b>
-                    <span className="muted">{itemsIn(a.id).length}</span>
+                <span key={a.id} className={`areachip${selected === a.id ? ' on' : ''}`}>
+                  <button type="button" aria-pressed={selected === a.id} onClick={() => setSelected((cur) => (cur === a.id ? null : a.id))}>
+                    {a.name}
+                    <em>{itemsIn(a.id).length}</em>
                   </button>
                   {editing && (
-                    <button className="xbtn" title="Remove this area" aria-label={`Remove ${a.name}`} onClick={() => void removeArea(a)}>
+                    <button type="button" className="xbtn" title="Remove this area" aria-label={`Remove ${a.name}`} onClick={() => void removeArea(a)}>
                       ×
                     </button>
                   )}
-                </li>
+                </span>
               ))}
-            </ul>
+            </div>
             {chosen && (
               <div style={{ marginTop: 14 }}>
                 <h3>Kept in {chosen.name}</h3>

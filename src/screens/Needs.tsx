@@ -49,7 +49,7 @@ export function Needs() {
 
       {adding && <NeedForm onDone={() => setAdding(false)} />}
 
-      <div className="grid g2" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))' }}>
+      <div className="grid g2" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', alignItems: 'start' }}>
         <div className="card">
           <h2>Stock that needs attention</h2>
           <AttentionLists onOpen={setPeek} limit={20} />

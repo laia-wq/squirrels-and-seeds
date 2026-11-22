@@ -34,8 +34,17 @@ export function AddLocation(props: { firstPlace?: boolean }) {
   return (
     <form onSubmit={submit} className="card">
       <h2>{props.firstPlace ? 'Add your first storage place' : 'Add a place'}</h2>
+      <div className="split">
+      <div>
       <label htmlFor="loc-name">Name (for example Storefront, Storage unit or Church lobby)</label>
       <input id="loc-name" required value={name} onChange={(e) => setName(e.target.value)} />
+      {!dropOff && (
+        <label className="sw">
+          <input type="checkbox" checked={giveOut} onChange={(e) => setGiveOut(e.target.checked)} />
+          Items here can be given out (untick for a “To sort” area)
+        </label>
+      )}
+      </div>
       {!props.firstPlace && (
         <fieldset className="choice">
           <legend>What is this place for?</legend>
@@ -49,12 +58,7 @@ export function AddLocation(props: { firstPlace?: boolean }) {
           </label>
         </fieldset>
       )}
-      {!dropOff && (
-        <label className="sw">
-          <input type="checkbox" checked={giveOut} onChange={(e) => setGiveOut(e.target.checked)} />
-          Items here can be given out (untick for a “To sort” area)
-        </label>
-      )}
+      </div>
       <button className="btn" style={{ marginTop: 14 }} disabled={busy || !name.trim()}>
         Add place
       </button>
@@ -62,7 +66,7 @@ export function AddLocation(props: { firstPlace?: boolean }) {
   );
 }
 
-export function AddCategory() {
+export function AddCategory(props: { inline?: boolean }) {
   const { org, refresh } = useStock();
   const toast = useToast();
   const [name, setName] = useState('');
@@ -84,6 +88,25 @@ export function AddCategory() {
     setUnit('');
     await refresh();
     toast('Category added.');
+  }
+
+  if (props.inline) {
+    // A single row at the top of the Categories card
+    return (
+      <form onSubmit={submit} className="addrow">
+        <div>
+          <label htmlFor="cat-name">New category</label>
+          <input id="cat-name" required value={name} placeholder="Diapers, Formula…" onChange={(e) => setName(e.target.value)} />
+        </div>
+        <div>
+          <label htmlFor="cat-unit">Usual unit</label>
+          <input id="cat-unit" value={unit} placeholder="packages, cans…" onChange={(e) => setUnit(e.target.value)} />
+        </div>
+        <button className="btn" disabled={busy || !name.trim()}>
+          Add
+        </button>
+      </form>
+    );
   }
 
   return (
@@ -111,6 +134,7 @@ export function NewItemForm(props: { initialName: string; onCreated: (item: Item
   const [pieceWeight, setPieceWeight] = useState('');
   const [pieceUnit, setPieceUnit] = useState('lb');
   const [stockKind, setStockKind] = useState<'everyday' | 'longterm'>('everyday');
+  const [programChoice, setProgramChoice] = useState(newProgramId ?? '');
   const [busy, setBusy] = useState(false);
 
   const byWeight = isWeightUnit(unit);
@@ -159,7 +183,7 @@ export function NewItemForm(props: { initialName: string; onCreated: (item: Item
         piece_weight: pieceWeight.trim() === '' ? null : Number(pieceWeight.replace(',', '.')),
         piece_weight_unit: pieceWeight.trim() === '' ? null : byWeight ? unit.trim() : pieceUnit,
         // An item added while one program is chosen belongs to that program
-        program_id: newProgramId,
+        program_id: programChoice || null,
         stock_kind: stockKind,
       })
       .select('id,category_id,name,attributes,unit,mode_override,is_kit,minimum,piece_weight,piece_weight_unit,program_id,stock_kind')
@@ -228,6 +252,19 @@ export function NewItemForm(props: { initialName: string; onCreated: (item: Item
       </p>
       <label htmlFor="ni-min">Keep at least (optional)</label>
       <input id="ni-min" inputMode="decimal" value={minimum} onChange={(e) => setMinimum(e.target.value)} />
+      {data.programs.length > 0 && (
+        <>
+          <label htmlFor="ni-prog">Program</label>
+          <select id="ni-prog" value={programChoice} onChange={(e) => setProgramChoice(e.target.value)}>
+            <option value="">None</option>
+            {data.programs.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        </>
+      )}
       <span style={{ display: 'block', fontWeight: 600, fontSize: 13, margin: '12px 0 6px' }}>Kind of stock</span>
       <div className="chips" role="group" aria-label="Kind of stock">
         <button type="button" className="chip" aria-pressed={stockKind === 'everyday'} onClick={() => setStockKind('everyday')}>

@@ -465,6 +465,9 @@ begin
   alter table public.observations disable trigger observations_append_only;
   alter table public.transactions disable trigger transactions_append_only;
   update public.transactions t set occurred_at = x.ts, created_at = x.ts from tx x where t.id = x.id;
+  -- Different people hand things out, so the give-out log has someone to show
+  update public.transactions t set helper_name = (array['Maria L.', 'Dev P.', 'Sam K.', 'Priya N.', 'Jordan T.'])[1 + abs(hashtext(t.id::text)) % 5]
+   where t.organization_id = o and t.kind = 'give';
   update public.movements m set created_at = x.ts
     from public.transaction_lines l join tx x on x.id = l.transaction_id where m.transaction_line_id = l.id;
   update public.observations set observed_at = timestamptz '2026-08-17 11:00' + random() * interval '3 hours' where organization_id = o;

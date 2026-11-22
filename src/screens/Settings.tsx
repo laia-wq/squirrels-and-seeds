@@ -2,6 +2,7 @@ import { ChangeEvent, FormEvent, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { download, parseCsv, toCsv, toImportRows, type ImportRow } from '../lib/csv';
 import { friendlyError, rpc } from '../lib/post';
+import { loadGiveLog } from '../lib/givelog';
 import { levelLabels, useStock, variantText } from '../lib/stock';
 import { defaultReceiveFields, type Capability, type FieldMode, type ReceiveFields } from '../lib/org';
 import { AddCategory, AddLocation } from '../components/Catalog';
@@ -45,10 +46,7 @@ export function Settings() {
             <div id="setup-body" className="grid" style={{ marginTop: 14 }}>
               <OrgSettings />
               <Categories />
-              <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))' }}>
-                <AddLocation />
-                <AddCategory />
-              </div>
+              <AddLocation />
             </div>
           )}
         </section>
@@ -172,15 +170,18 @@ function ProgramsCard() {
       <h2 id="prog-h">Programs</h2>
       <p className="sub" style={{ fontSize: 15 }}>Each program has its own items, drives, needs and history. Places are shared.</p>
       {data.programs.map((p) => (
-        <div key={p.id} className="row" style={{ alignItems: 'flex-end' }}>
-          <div className="grow">
-            <label htmlFor={`pg-${p.id}`}>Name</label>
-            <input id={`pg-${p.id}`} defaultValue={p.name} onBlur={(e) => e.target.value.trim() !== p.name && void rename(p.id, e.target.value)} />
-            <small>
-              {allItems.filter((i) => i.program_id === p.id).length} items{p.note ? ` · ${p.note}` : ''}
-            </small>
-          </div>
-          <button type="button" className="btn alt sm" onClick={() => void remove(p.id)}>
+        <div key={p.id} className="row" style={{ alignItems: 'center', gap: 12 }}>
+          <label className="sr-only" htmlFor={`pg-${p.id}`}>
+            Program name
+          </label>
+          <input
+            id={`pg-${p.id}`}
+            className="grow"
+            defaultValue={p.name}
+            onBlur={(e) => e.target.value.trim() !== p.name && void rename(p.id, e.target.value)}
+          />
+          <small style={{ whiteSpace: 'nowrap' }}>{allItems.filter((i) => i.program_id === p.id).length} items</small>
+          <button type="button" className="subtle" style={{ color: '#9a3a22' }} onClick={() => void remove(p.id)}>
             Remove
           </button>
         </div>
@@ -299,7 +300,7 @@ function OrgSettings() {
 function Categories() {
   const { data, refresh } = useStock();
   const toast = useToast();
-  if (data.categories.length === 0) return null;
+  if (data.categories.length === 0) return <AddCategory />;
 
   async function update(id: string, patch: Record<string, unknown>) {
     const { error } = await supabase.from('categories').update(patch).eq('id', id);
@@ -311,6 +312,7 @@ function Categories() {
   return (
     <div className="card">
       <h2>Categories</h2>
+      <AddCategory inline />
       <ul>
         {data.categories.map((c) => (
           <li key={c.id} className="line" style={{ gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1.4fr) 140px' }}>
@@ -467,7 +469,7 @@ function ImportCard() {
 }
 
 type Cell = string | number | null;
-type WhatKey = 'stock' | 'activity' | 'needs';
+type WhatKey = 'stock' | 'activity' | 'needs' | 'givelog';
 
 const kindWords: Record<string, string> = {
   receive: 'Received',
@@ -575,10 +577,23 @@ function ExportCard() {
     download('needs.csv', toCsv(out));
   }
 
+  // One row per item handed out: when, who handed it out, what and how much
+  async function exportGiveLog() {
+    const entries = await loadGiveLog(org.organizationId, 10000);
+    const out: Cell[][] = [['Date and time', 'Who gave it out', 'Item', 'Brand, size or type', 'How many', 'Counted in', 'Reference']];
+    for (const e of entries)
+      for (const l of e.lines) {
+        const item = data.items.find((i) => i.id === l.item_id);
+        out.push([when(e.at), e.who, item?.name ?? l.description ?? '', item ? variantText(item) : '', l.quantity, l.unit, e.reference]);
+      }
+    download('who-gave-out-what.csv', toCsv(out));
+  }
+
   async function run() {
     setBusy(true);
     try {
-      if (what === 'stock') exportStock();
+      if (what === 'givelog') await exportGiveLog();
+      else if (what === 'stock') exportStock();
       else if (what === 'needs') exportNeeds();
       else await exportActivity();
     } catch (e) {
@@ -596,6 +611,7 @@ function ExportCard() {
         <option value="stock">Current stock</option>
         <option value="activity">Donations, give-outs, moves and counts</option>
         <option value="needs">Needs list</option>
+        {org.role !== 'volunteer' && org.role !== 'station' && <option value="givelog">Who gave out what</option>}
       </select>
       {what === 'activity' && (
         <>

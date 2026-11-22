@@ -9,6 +9,7 @@ export const en = {
     receive: 'Receive',
     needs: 'Needs & drives',
     history: 'History',
+    givelog: 'Give-out log',
     supporters: 'Supporters',
     team: 'Team',
     settings: 'Settings',
