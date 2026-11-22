@@ -149,7 +149,7 @@ export function PartyPicker(props: {
         placeholder={props.help ?? 'Type a name, or leave blank for anonymous'}
         onChange={(e) => setQ(e.target.value)}
       />
-      {q.trim() !== '' && (
+      {q.trim() !== '' && (matches.length > 0 || (!exact && !props.autoSave)) && (
         <ul className="picker-list" aria-label="Matching names">
           {matches.map((p) => (
             <li key={p.id}>

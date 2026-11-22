@@ -298,13 +298,12 @@ table.plain td div + div { margin-top: 4px; }
 .areachip.on > button:first-child, .areachip.on em { color: var(--bg); }
 .areachip .xbtn { width: 28px; height: 28px; margin-right: 4px; }
 .areachip.on .xbtn { color: var(--bg); }
-.dot { display: inline-block; width: 10px; height: 10px; border-radius: 99px; margin-right: 7px; }
-.dg { border: 1.5px solid var(--line); border-left: 6px solid var(--gc); border-radius: 14px; padding: 10px 14px 4px; margin-top: 12px; background: var(--card); }
-.dg.on { box-shadow: 0 0 0 2px var(--gc); }
+.dg { border: 1.5px solid var(--line); border-radius: 14px; padding: 10px 14px 4px; margin-top: 12px; background: var(--card); cursor: pointer; }
+.dg.on { border-color: var(--forest); box-shadow: 0 0 0 2px var(--forest); background: var(--sagel); }
 .dg-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 4px; }
 .dg-head h3 { margin: 0; font-size: 20px; }
 .dg-count { color: var(--mute); font-size: 13px; font-weight: 600; margin-right: auto; }
-.dg-adding { font-size: 12px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: var(--gc); }
+.dg-adding { font-size: 12px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: var(--forest); }
 .dg-note { color: var(--mute); font-size: 14px; margin: 6px 0; }
 .rline { padding: 10px 0; border-bottom: 1px solid var(--line); }
 .rline:last-child { border-bottom: 0; }

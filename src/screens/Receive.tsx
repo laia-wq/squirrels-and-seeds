@@ -60,8 +60,6 @@ interface DonorDraft {
   phone: string;
 }
 const noDraft: DonorDraft = { name: '', email: '', phone: '' };
-// Each donor in a donation has a colour, so it is clear which items belong to whom
-const donorColors = ['#1f3b2d', '#c98a2b', '#2e6f95', '#a3472f', '#6b4e9b'];
 
 // What has been typed on this screen is kept while someone looks at another screen and comes back, so
 // a half-entered donation is not lost. It is cleared by saving, or with the Clear button.
@@ -872,9 +870,8 @@ export function Receive() {
               <div className="donor-switch" role="group" aria-label="Who gave these items">
                 {groups.length > 0 && <span className="muted">Adding for</span>}
                 {groups.length > 0 &&
-                  [{ key: '' }, ...groups].map((s, i) => (
+                  [{ key: '' }, ...groups].map((s) => (
                     <button key={s.key || 'main'} type="button" className="chip" aria-pressed={active === s.key} onClick={() => setActiveKey(s.key)}>
-                      <i className="dot" style={{ background: donorColors[i % donorColors.length] }} />
                       {groupName(s.key)}
                     </button>
                   ))}
@@ -1122,7 +1119,7 @@ export function Receive() {
           <section className="card" aria-labelledby="lines-h" style={{ marginTop: 14 }}>
             <h2 id="lines-h">In this donation ({lines.length})</h2>
             {lines.length === 0 && <p className="sub">Nothing added yet</p>}
-            {(groups.length > 0 ? [{ key: '' }, ...groups] : [{ key: '' }]).map((sec, idx) => {
+            {(groups.length > 0 ? [{ key: '' }, ...groups] : [{ key: '' }]).map((sec) => {
               const g = groups.find((x) => x.key === sec.key);
               const mine = lines.filter((l) => (groups.some((x) => x.key === l.group) ? l.group : '') === sec.key);
               const many = groups.length > 0;
@@ -1130,7 +1127,8 @@ export function Receive() {
                 <div
                   key={sec.key || 'main'}
                   className={many ? `dg${active === sec.key ? ' on' : ''}` : undefined}
-                  style={many ? ({ '--gc': donorColors[idx % donorColors.length] } as React.CSSProperties) : undefined}
+                  // Tapping anywhere in a donor's box makes it the one items are added to
+                  onClick={many ? () => setActiveKey(sec.key) : undefined}
                 >
                   {many && (
                     <div className="dg-head">
@@ -1138,13 +1136,7 @@ export function Receive() {
                       <span className="dg-count">
                         {mine.length} {mine.length === 1 ? 'item' : 'items'}
                       </span>
-                      {active === sec.key ? (
-                        <span className="dg-adding">Adding here</span>
-                      ) : (
-                        <button type="button" className="subtle" onClick={() => setActiveKey(sec.key)}>
-                          Add items here
-                        </button>
-                      )}
+                      {active === sec.key && <span className="dg-adding">Adding here</span>}
                       {g && (
                         <button type="button" className="xbtn" title="Remove this donor" aria-label="Remove this donor" onClick={() => removeGroup(g.key)}>
                           ×
