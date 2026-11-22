@@ -280,10 +280,6 @@ table.plain td div + div { margin-top: 4px; }
 .contact-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 0 10px; margin-top: 2px; }
 .donor-switch { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 4px 0 10px; }
 .donor-switch .chip { min-height: 34px; padding: 5px 12px; font-size: 14px; }
-.donor-group { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--line); }
-.donor-group:first-of-type { margin-top: 6px; border-top: 0; padding-top: 0; }
-.donor-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 4px; }
-.donor-head small { color: var(--mute); margin-right: auto; }
 .addrow { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto; gap: 10px; align-items: end; margin: 6px 0 14px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
 .addrow .btn { min-height: 48px; }
 .addrow label { margin-top: 0; }
@@ -302,3 +298,31 @@ table.plain td div + div { margin-top: 4px; }
 .areachip.on > button:first-child, .areachip.on em { color: var(--bg); }
 .areachip .xbtn { width: 28px; height: 28px; margin-right: 4px; }
 .areachip.on .xbtn { color: var(--bg); }
+.dot { display: inline-block; width: 10px; height: 10px; border-radius: 99px; margin-right: 7px; }
+.dg { border: 1.5px solid var(--line); border-left: 6px solid var(--gc); border-radius: 14px; padding: 10px 14px 4px; margin-top: 12px; background: var(--card); }
+.dg.on { box-shadow: 0 0 0 2px var(--gc); }
+.dg-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 4px; }
+.dg-head h3 { margin: 0; font-size: 20px; }
+.dg-count { color: var(--mute); font-size: 13px; font-weight: 600; margin-right: auto; }
+.dg-adding { font-size: 12px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: var(--gc); }
+.dg-note { color: var(--mute); font-size: 14px; margin: 6px 0; }
+.rline { padding: 10px 0; border-bottom: 1px solid var(--line); }
+.rline:last-child { border-bottom: 0; }
+.rline-main { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; gap: 10px; align-items: center; }
+.rline-name b { display: block; overflow-wrap: anywhere; }
+.rline-name small { display: block; color: var(--mute); }
+.rline-name small.good { color: #2f6b3f; font-weight: 600; }
+.rline-qty { display: flex; align-items: center; gap: 6px; }
+.rline-qty input { width: 96px; min-height: 44px; padding: 8px 10px; }
+.rline-more { margin-top: 8px; padding: 4px 14px 12px; border-radius: 12px; background: var(--sagel); }
+@media (max-width: 560px) { .rline-main { grid-template-columns: minmax(0, 1fr) auto auto; } .rline-qty { grid-column: 1 / -1; order: 3; } }
+.party-row-title { font-size: 26px; margin: 0 0 6px; }
+.party-row-fields { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.3fr) minmax(0, 1fr) auto; gap: 10px; align-items: end; }
+.party-row-fields.name-only { grid-template-columns: minmax(0, 1fr) auto; }
+.party-row-fields label { margin-top: 0; }
+.party-row-fields .btn { min-height: 48px; }
+@media (max-width: 760px) { .party-row-fields { grid-template-columns: 1fr 1fr; } .party-row-fields .btn { grid-column: 1 / -1; } }
+/* Inside a donor card the donor's name, email and phone sit on one line */
+.dg .picker { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr); gap: 0 10px; align-items: start; }
+.dg .picker .contact-grid { display: contents; }
+@media (max-width: 700px) { .dg .picker { grid-template-columns: 1fr 1fr; } .dg .picker .pname { grid-column: 1 / -1; } }

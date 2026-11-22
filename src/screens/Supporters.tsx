@@ -53,6 +53,7 @@ export function Supporters() {
         <div className="card" style={{ marginBottom: 16 }}>
           <PartyPicker
             label="Add a supporter"
+            row
             value={newId}
             onChange={(id) => {
               setNewId('');

@@ -42,6 +42,8 @@ interface Line {
   categoryId: string;
   // Which donor gave it: '' is the donation's main donor, anything else is the key of an extra donor (see DonorGroup)
   group: string;
+  // The extra details of this line (how full, shelf, dates, place) are open
+  open: boolean;
 }
 
 // An extra donor in the same donation: items are added to one donor at a time, so five items from one person and
@@ -58,6 +60,8 @@ interface DonorDraft {
   phone: string;
 }
 const noDraft: DonorDraft = { name: '', email: '', phone: '' };
+// Each donor in a donation has a colour, so it is clear which items belong to whom
+const donorColors = ['#1f3b2d', '#c98a2b', '#2e6f95', '#a3472f', '#6b4e9b'];
 
 // What has been typed on this screen is kept while someone looks at another screen and comes back, so
 // a half-entered donation is not lost. It is cleared by saving, or with the Clear button.
@@ -269,6 +273,7 @@ export function Receive() {
         unit: item.unit,
         categoryId: '',
         group: active,
+        open: false,
         ...extra,
       },
     ]);
@@ -306,6 +311,7 @@ export function Receive() {
           unit: bagUnit.trim(),
           categoryId: bagCat,
           group: active,
+          open: false,
         },
       ]);
       setBagText('');
@@ -596,14 +602,6 @@ export function Receive() {
     // Food dates belong to this batch, not to the item, so they are asked on every donation of it
     const showExpiry = open(rf.expiry, l.expires !== '');
     const showFrozen = open(rf.frozen, l.frozen !== '');
-    // One link opens every detail that has not been given yet
-    const hasHidden =
-      (!showLevel && rf.level !== 'off') ||
-      (!showWhere && rf.where !== 'off') ||
-      (!showMin && minMode !== 'off') ||
-      (!showWorth && valueMode !== 'off') ||
-      (!showExpiry && rf.expiry !== 'off') ||
-      (!showFrozen && rf.frozen !== 'off');
     return (
       <>
         {(showLevel || showWhere || showMin || showWorth || showExpiry || showFrozen) && (
@@ -678,20 +676,6 @@ export function Receive() {
             )}
           </div>
         )}
-        {hasHidden && (
-          <div style={{ marginTop: 6 }}>
-            <button type="button" className="linkbtn" onClick={() => patch(l.key, { shown: ['all'] })}>
-              + Add more details
-            </button>
-          </div>
-        )}
-        {all && (
-          <div style={{ marginTop: 6 }}>
-            <button type="button" className="linkbtn" onClick={() => patch(l.key, { shown: [] })}>
-              − Hide extra details
-            </button>
-          </div>
-        )}
       </>
     );
   }
@@ -714,103 +698,123 @@ export function Receive() {
     setActiveKey('');
   }
 
+  // Details that must be filled in (set in Settings) open on their own
+  const detailProblems = ['Choose how full.', 'Say which shelf or spot.', 'Say the lowest amount to keep.', 'Add the best-before date.', 'Add the date it was frozen.', 'The frozen date cannot be in the future.', 'Choose where it is stored.'];
   const renderLine = (l: Line) => {
-                const item = itemById(l.itemId);
-                const p = problem(l);
-                const n = parseQty(l.qty);
-                return (
-                  <li key={l.key} className="line">
-                    <div>
-                      <b>{l.kind === 'item' ? item?.name : l.description}</b>
-                      {l.kind === 'item' && item && variantText(item) && (
-                        <small style={{ color: 'var(--mute)', display: 'block' }}>{variantText(item)}</small>
-                      )}
-                      {l.kind === 'bag' && <small style={{ color: 'var(--mute)', display: 'block' }}>Mixed bag, not sorted</small>}
-                      {driveId && goals.length > 0 && (
-                        <small style={{ display: 'block', color: l.kind === 'item' && countsToward(item) ? 'var(--ok, #2f6b3f)' : 'var(--mute)' }}>
-                          {l.kind === 'bag' ? 'A mixed bag does not count toward a goal' : countsToward(item) ? '✓ Counts toward the goal' : 'Not a goal item'}
-                        </small>
-                      )}
-                    </div>
-                    <div>
-                      <label htmlFor={`q-${l.key}`}>{qtyWord(l.kind === 'item' ? (item?.unit ?? '') : l.unit)} ({l.kind === 'item' ? item?.unit : l.unit || 'units'})</label>
-                      <input
-                        id={`q-${l.key}`}
-                        ref={(el) => {
-                          qtyRefs.current[l.key] = el;
-                        }}
-                        inputMode="decimal"
-                        value={l.qty}
-                        disabled={l.unknown}
-                        aria-invalid={p !== ''}
-                        onChange={(e) => patch(l.key, { qty: e.target.value })}
-                      />
-                    </div>
-                    <div className="wide">
-                      {/* What one piece weighs is set when an item is first added, and is assumed to stay the same.
-                          It is only asked again for things sold by weight, where it turns pounds into pieces. */}
-                      {l.kind === 'item' && item && isWeightUnit(item.unit) && (
-                        <EachWeight
-                          item={item}
-                          weight={l.eachWeight}
-                          unit={l.eachUnit}
-                          pieces={isWeightUnit(item.unit) && n !== null && Number(l.eachWeight.replace(',', '.')) > 0 ? Math.floor(n / Number(l.eachWeight.replace(',', '.'))) : null}
-                          onChange={(w, u) => patch(l.key, { eachWeight: w, eachUnit: u })}
-                          idKey={l.key}
-                          canEdit={canEditCatalog}
-                        />
-                      )}
-                      {l.kind === 'item' && item && renderDetails(l, item)}                      {l.kind === 'item' && manyPlaces && n !== null && (
-                        <>
-                          <label htmlFor={`l-${l.key}`}>Stored at</label>
-                          <select id={`l-${l.key}`} value={l.locationId} onChange={(e) => patch(l.key, { locationId: e.target.value })}>
-                            {stockLocations.map((x) => (
-                              <option key={x.id} value={x.id}>
-                                {x.name}
-                              </option>
-                            ))}
-                          </select>
-                        </>
-                      )}
-                      <label className="sw">
-                        <input
-                          type="checkbox"
-                          checked={l.unknown}
-                          onChange={(e) => patch(l.key, { unknown: e.target.checked, qty: e.target.checked ? '' : l.qty })}
-                        />
-                        Don’t know how many
-                      </label>
-                      {l.unknown && (
-                        <small style={{ color: 'var(--mute)', display: 'block' }}>
-                          Saved without a number. The item is flagged until it is counted.
-                        </small>
-                      )}
-                      {p && (
-                        <span className="warn" role="alert">
-                          {p}
-                        </span>
-                      )}
-                      <div className="line-actions">
-                        {groups.length > 0 && (
-                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                            <label htmlFor={`g-${l.key}`} style={{ margin: 0 }}>Donor</label>
-                            <select id={`g-${l.key}`} style={{ width: 'auto' }} value={l.group} onChange={(e) => patch(l.key, { group: e.target.value })}>
-                              <option value="">{groupName('')}</option>
-                              {groups.map((g) => (
-                                <option key={g.key} value={g.key}>
-                                  {groupName(g.key)}
-                                </option>
-                              ))}
-                            </select>
-                          </span>
-                        )}
-                        <button type="button" className="linkbtn danger" onClick={() => setLines((cur) => cur.filter((x) => x.key !== l.key))}>
-                          Remove
-                        </button>
-                      </div>
-                    </div>
-                  </li>
-                );
+    const item = itemById(l.itemId);
+    const p = problem(l);
+    const n = parseQty(l.qty);
+    const unit = l.kind === 'item' ? (item?.unit ?? '') : l.unit;
+    const more = l.open || detailProblems.includes(p);
+    const goalNote =
+      driveId && goals.length > 0
+        ? l.kind === 'bag'
+          ? 'Does not count toward a goal'
+          : countsToward(item)
+            ? '✓ Counts toward the goal'
+            : 'Not a goal item'
+        : '';
+    return (
+      <li key={l.key} className="rline">
+        <div className="rline-main">
+          <div className="rline-name">
+            <b>{l.kind === 'item' ? item?.name : l.description}</b>
+            {l.kind === 'item' && item && variantText(item) && <small>{variantText(item)}</small>}
+            {l.kind === 'bag' && <small>Mixed bag, not sorted</small>}
+            {goalNote && <small className={goalNote.startsWith('✓') ? 'good' : ''}>{goalNote}</small>}
+          </div>
+          <div className="rline-qty">
+            <label className="sr-only" htmlFor={`q-${l.key}`}>
+              {qtyWord(unit)} ({unit})
+            </label>
+            <input
+              id={`q-${l.key}`}
+              ref={(el) => {
+                qtyRefs.current[l.key] = el;
+              }}
+              inputMode="decimal"
+              placeholder={l.unknown ? '?' : qtyWord(unit)}
+              value={l.qty}
+              disabled={l.unknown}
+              aria-invalid={p !== '' && !detailProblems.includes(p)}
+              onChange={(e) => patch(l.key, { qty: e.target.value })}
+            />
+            <span className="unit-tag">{unit || 'units'}</span>
+          </div>
+          <button
+            type="button"
+            className="subtle"
+            aria-expanded={more}
+            onClick={() => patch(l.key, { open: !more, shown: more ? [] : ['all'] })}
+          >
+            {more ? 'Less' : 'More'}
+          </button>
+          <button
+            type="button"
+            className="xbtn"
+            title="Remove this item"
+            aria-label={`Remove ${l.kind === 'item' ? (item?.name ?? 'this item') : l.description}`}
+            onClick={() => setLines((cur) => cur.filter((x) => x.key !== l.key))}
+          >
+            ×
+          </button>
+        </div>
+        {p && (
+          <span className="warn" role="alert">
+            {p}
+          </span>
+        )}
+        {l.kind === 'item' && item && isWeightUnit(item.unit) && (
+          <EachWeight
+            item={item}
+            weight={l.eachWeight}
+            unit={l.eachUnit}
+            pieces={isWeightUnit(item.unit) && n !== null && Number(l.eachWeight.replace(',', '.')) > 0 ? Math.floor(n / Number(l.eachWeight.replace(',', '.'))) : null}
+            onChange={(w, u) => patch(l.key, { eachWeight: w, eachUnit: u })}
+            idKey={l.key}
+            canEdit={canEditCatalog}
+          />
+        )}
+        {more && (
+          <div className="rline-more">
+            {l.kind === 'item' && item && renderDetails(l, item)}
+            {l.kind === 'item' && manyPlaces && n !== null && (
+              <>
+                <label htmlFor={`l-${l.key}`}>Stored at</label>
+                <select id={`l-${l.key}`} value={l.locationId} onChange={(e) => patch(l.key, { locationId: e.target.value })}>
+                  {stockLocations.map((x) => (
+                    <option key={x.id} value={x.id}>
+                      {x.name}
+                    </option>
+                  ))}
+                </select>
+              </>
+            )}
+            {groups.length > 0 && (
+              <>
+                <label htmlFor={`g-${l.key}`}>From donor</label>
+                <select id={`g-${l.key}`} value={l.group} onChange={(e) => patch(l.key, { group: e.target.value })}>
+                  <option value="">{groupName('')}</option>
+                  {groups.map((g) => (
+                    <option key={g.key} value={g.key}>
+                      {groupName(g.key)}
+                    </option>
+                  ))}
+                </select>
+              </>
+            )}
+            <label className="sw">
+              <input
+                type="checkbox"
+                checked={l.unknown}
+                onChange={(e) => patch(l.key, { unknown: e.target.checked, qty: e.target.checked ? '' : l.qty })}
+              />
+              Don’t know how many
+            </label>
+          </div>
+        )}
+      </li>
+    );
   };
 
   return (
@@ -866,10 +870,11 @@ export function Receive() {
             <h2 id="add-h">Add to this donation</h2>
             {(lines.length > 0 || groups.length > 0) && (
               <div className="donor-switch" role="group" aria-label="Who gave these items">
-                {groups.length > 0 && <span className="muted">From</span>}
+                {groups.length > 0 && <span className="muted">Adding for</span>}
                 {groups.length > 0 &&
-                  [{ key: '' }, ...groups].map((s) => (
+                  [{ key: '' }, ...groups].map((s, i) => (
                     <button key={s.key || 'main'} type="button" className="chip" aria-pressed={active === s.key} onClick={() => setActiveKey(s.key)}>
+                      <i className="dot" style={{ background: donorColors[i % donorColors.length] }} />
                       {groupName(s.key)}
                     </button>
                   ))}
@@ -1117,36 +1122,50 @@ export function Receive() {
           <section className="card" aria-labelledby="lines-h" style={{ marginTop: 14 }}>
             <h2 id="lines-h">In this donation ({lines.length})</h2>
             {lines.length === 0 && <p className="sub">Nothing added yet</p>}
-            {(groups.length > 0 ? [{ key: '' }, ...groups] : [{ key: '' }]).map((sec) => {
+            {(groups.length > 0 ? [{ key: '' }, ...groups] : [{ key: '' }]).map((sec, idx) => {
               const g = groups.find((x) => x.key === sec.key);
               const mine = lines.filter((l) => (groups.some((x) => x.key === l.group) ? l.group : '') === sec.key);
+              const many = groups.length > 0;
               return (
-                <div key={sec.key || 'main'} className={groups.length > 0 ? 'donor-group' : undefined}>
-                  {groups.length > 0 && (
-                    <div className="donor-head">
-                      <b>{groupName(sec.key)}</b>
-                      <small>{mine.length} {mine.length === 1 ? 'item' : 'items'}</small>
+                <div
+                  key={sec.key || 'main'}
+                  className={many ? `dg${active === sec.key ? ' on' : ''}` : undefined}
+                  style={many ? ({ '--gc': donorColors[idx % donorColors.length] } as React.CSSProperties) : undefined}
+                >
+                  {many && (
+                    <div className="dg-head">
+                      <h3>{groupName(sec.key)}</h3>
+                      <span className="dg-count">
+                        {mine.length} {mine.length === 1 ? 'item' : 'items'}
+                      </span>
+                      {active === sec.key ? (
+                        <span className="dg-adding">Adding here</span>
+                      ) : (
+                        <button type="button" className="subtle" onClick={() => setActiveKey(sec.key)}>
+                          Add items here
+                        </button>
+                      )}
                       {g && (
-                        <>
-                          <div style={{ flex: '1 1 100%' }}>
-                            <PartyPicker
-                              label="Donor"
-                              value={g.donorId}
-                              initialDraft={g.draft}
-                              onChange={(id) => setGroups((cur) => cur.map((x) => (x.key === g.key ? { ...x, donorId: id } : x)))}
-                              autoSave
-                              onDraft={(d) => setGroups((cur) => cur.map((x) => (x.key === g.key ? { ...x, draft: d } : x)))}
-                              optional={rf.donor !== 'required'}
-                              help={rf.donor === 'required' ? 'Name, email or phone' : 'Name, or leave blank'}
-                            />
-                          </div>
-                          <button type="button" className="linkbtn danger" onClick={() => removeGroup(g.key)}>
-                            Remove donor
-                          </button>
-                        </>
+                        <button type="button" className="xbtn" title="Remove this donor" aria-label="Remove this donor" onClick={() => removeGroup(g.key)}>
+                          ×
+                        </button>
                       )}
                     </div>
                   )}
+                  {many && g && (
+                    <PartyPicker
+                      label="Donor"
+                      value={g.donorId}
+                      initialDraft={g.draft}
+                      onChange={(id) => setGroups((cur) => cur.map((x) => (x.key === g.key ? { ...x, donorId: id } : x)))}
+                      autoSave
+                      onDraft={(d) => setGroups((cur) => cur.map((x) => (x.key === g.key ? { ...x, draft: d } : x)))}
+                      optional={rf.donor !== 'required'}
+                      help={rf.donor === 'required' ? 'Name, email or phone' : 'Name, or leave blank'}
+                    />
+                  )}
+                  {many && !g && <p className="dg-note">Set on the right under Where it came from</p>}
+                  {many && mine.length === 0 && <p className="dg-note">No items yet</p>}
                   <ul>{mine.map(renderLine)}</ul>
                 </div>
               );

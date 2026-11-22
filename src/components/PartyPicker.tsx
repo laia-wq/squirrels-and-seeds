@@ -22,6 +22,8 @@ export function PartyPicker(props: {
   onDraft?: (draft: { name: string; email: string; phone: string }) => void;
   // What was typed before, so it can be restored when the screen is opened again
   initialDraft?: { name: string; email: string; phone: string };
+  // A heading, then name, email, phone and the Save button side by side (for adding a supporter)
+  row?: boolean;
 }) {
   const { org, data, refresh } = useStock();
   const toast = useToast();
@@ -82,8 +84,60 @@ export function PartyPicker(props: {
     );
   }
 
+  if (props.row) {
+    const showContact = !props.noContact && org.capabilities.includes('supporters');
+    return (
+      <div className="picker party-row">
+        <h2 className="party-row-title">{props.label}</h2>
+        <div className={`party-row-fields${showContact ? '' : ' name-only'}`}>
+          <div>
+            <label htmlFor={id}>Name</label>
+            <input id={id} value={q} autoComplete="off" placeholder={props.help} onChange={(e) => setQ(e.target.value)} />
+          </div>
+          {showContact && (
+            <>
+              <div>
+                <label htmlFor={`${id}-email`}>Email</label>
+                <input id={`${id}-email`} type="email" autoComplete="off" value={email} onChange={(e) => setEmail(e.target.value)} />
+              </div>
+              <div>
+                <label htmlFor={`${id}-phone`}>Phone</label>
+                <input id={`${id}-phone`} type="tel" autoComplete="off" value={phone} onChange={(e) => setPhone(e.target.value)} />
+              </div>
+            </>
+          )}
+          <button type="button" className="btn" disabled={busy || !hasDetails} onClick={() => void create()}>
+            Save
+          </button>
+        </div>
+        {q.trim() !== '' && matches.length > 0 && (
+          <ul className="picker-list" aria-label="Matching names">
+            {matches.map((p) => (
+              <li key={p.id}>
+                <button
+                  type="button"
+                  className="row click"
+                  onClick={() => {
+                    props.onChange(p.id);
+                    setQ('');
+                  }}
+                >
+                  <span className="grow">
+                    <b>{p.name}</b>
+                    <small>{p.type}</small>
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div className="picker">
+      <div className="pname">
       <label htmlFor={id}>
         {props.label}
         {props.optional ? ' (optional)' : ''}
@@ -125,6 +179,7 @@ export function PartyPicker(props: {
           )}
         </ul>
       )}
+      </div>
       {/* Email and phone sit right under the name, no extra click. Offered only when the Supporters feature is on, since that is
           where they are used. A name alone is always enough. */}
       {!props.noContact && org.capabilities.includes('supporters') && (
