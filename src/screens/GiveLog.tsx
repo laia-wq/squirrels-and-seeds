@@ -76,7 +76,7 @@ export function GiveLog() {
             </button>
             {totals.map(([name, t]) => (
               <button key={name} className="chip" aria-pressed={who === name} onClick={() => setWho(who === name ? 'all' : name)}>
-                {name} · {t.n}
+                {name} <b style={{ marginLeft: 6 }}>{t.n}</b>
               </button>
             ))}
           </div>

@@ -28,6 +28,8 @@ export interface NavParams {
   locationId?: string;
   driveId?: string;
   partyId?: string;
+  // Opens Receive for a promise, with its drive and donor already chosen
+  pledgeId?: string;
   tab?: 'needs' | 'drives';
 }
 

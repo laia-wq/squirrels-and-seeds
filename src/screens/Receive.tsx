@@ -106,6 +106,16 @@ export function Receive() {
   }, [params.driveId, setDriveId]);
   const [pledgeId, setPledgeId] = useDraft(dk('pledgeId'), '');
   const [completes, setCompletes] = useDraft(dk('completes'), false);
+  useEffect(() => {
+    // Arriving from a promise's "Received" button chooses its drive and donor, and completes it
+    const p = params.pledgeId ? data.pledges.find((x) => x.id === params.pledgeId) : undefined;
+    if (!p) return;
+    setPledgeId(p.id);
+    setCompletes(true);
+    if (p.drive_id) setDriveId(p.drive_id);
+    if (p.party_id) setDonorId(p.party_id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [params.pledgeId]);
   const openDrives = data.drives.filter((d) => d.status !== 'closed');
   // The goal list of the chosen drive: what it is collecting, so those items are one tap away
   const [goals, setGoals] = useState<{ id: string; item_id: string | null; category_id: string | null; quantity: number | null; unit: string | null }[]>([]);
@@ -1214,6 +1224,15 @@ export function Receive() {
                   </option>
                 ))}
               </select>
+              {pledgeId && (() => {
+                const p = data.pledges.find((x) => x.id === pledgeId);
+                return p ? (
+                  <p className="sub">
+                    Promised: {p.description}
+                    {p.quantity ? ` · ${p.quantity_approximate ? 'about ' : ''}${fmtQty(p.quantity)} ${p.unit ?? ''}` : ''}
+                  </p>
+                ) : null;
+              })()}
               {pledgeId && (
                 <label className="sw">
                   <input type="checkbox" checked={completes} onChange={(e) => setCompletes(e.target.checked)} />

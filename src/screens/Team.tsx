@@ -33,8 +33,7 @@ interface Station {
 }
 
 const roleHelp: Record<string, string> = {
-  admin: 'Everything, including settings and the team.',
-  staff: 'Add items and drives, see donor contact details, and correct entries.',
+  admin: 'Everything: items, drives, donor details, settings and the team.',
   volunteer: 'Receive, give out, move and count. No donor contact details.',
 };
 
@@ -129,7 +128,6 @@ export function Team() {
                   </label>
                   <select id={`role-${m.id}`} value={m.role} onChange={(e) => void changeRole(m, e.target.value)}>
                     <option value="admin">Admin</option>
-                    <option value="staff">Staff</option>
                     <option value="volunteer">Volunteer</option>
                   </select>
                 </div>
@@ -364,7 +362,6 @@ function InviteForm({ onInvited }: { onInvited: (email: string, role: string) =>
       <label htmlFor="inv-role">What can they do?</label>
       <select id="inv-role" value={role} onChange={(e) => setRole(e.target.value)}>
         <option value="volunteer">Volunteer: {roleHelp.volunteer}</option>
-        <option value="staff">Staff: {roleHelp.staff}</option>
         <option value="admin">Admin: {roleHelp.admin}</option>
       </select>
       <button className="btn" style={{ marginTop: 14 }} disabled={busy || !email.trim()}>

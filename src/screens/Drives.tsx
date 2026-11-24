@@ -26,8 +26,16 @@ interface TargetRow {
 interface ReceivedLine {
   item_id: string | null;
   category_id: string | null;
+  description: string | null;
   quantity: number | null;
   unit: string | null;
+}
+// Something received that no goal follows: what it was and how much
+interface OtherReceived {
+  name: string;
+  unit: string | null;
+  quantity: number;
+  lines: number;
 }
 
 const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -369,7 +377,7 @@ function DriveDetail({ driveId, onBack, onOpen }: { driveId: string; onBack: () 
   const toast = useToast();
   const drive = data.drives.find((d) => d.id === driveId)!;
   const [targets, setTargets] = useState<TargetRow[]>([]);
-  const [unmatched, setUnmatched] = useState<{ unit: string | null; quantity: number; lines: number }[]>([]);
+  const [unmatched, setUnmatched] = useState<OtherReceived[]>([]);
   const [points, setPoints] = useState<string[]>([]);
   const [copying, setCopying] = useState(false);
   const [closing, setClosing] = useState(false);
@@ -381,7 +389,7 @@ function DriveDetail({ driveId, onBack, onOpen }: { driveId: string; onBack: () 
       supabase.from('drive_locations').select('location_id').eq('drive_id', driveId),
       supabase
         .from('transactions')
-        .select('id, transaction_lines(item_id, category_id, quantity, unit)')
+        .select('id, transaction_lines(item_id, category_id, description, quantity, unit)')
         .eq('drive_id', driveId)
         .eq('kind', 'receive'),
     ]);
@@ -441,10 +449,15 @@ function DriveDetail({ driveId, onBack, onOpen }: { driveId: string; onBack: () 
 
     // Things received that no goal covers
     const covered = (l: ReceivedLine) => rows.some((g) => matches(l, g));
-    const rest = new Map<string, { unit: string | null; quantity: number; lines: number }>();
+    const rest = new Map<string, OtherReceived>();
     for (const l of lines.filter((x) => !covered(x))) {
-      const key = l.unit ?? '';
-      const cur = rest.get(key) ?? { unit: l.unit, quantity: 0, lines: 0 };
+      const item = itemOf(l.item_id);
+      // An item by name, or a mixed box or bag by its description (or its category)
+      const name = item
+        ? [item.name, variantText(item)].filter(Boolean).join(' · ')
+        : l.description || data.categories.find((c) => c.id === l.category_id)?.name || 'Mixed donation';
+      const key = `${name}|${l.unit ?? ''}`;
+      const cur = rest.get(key) ?? { name, unit: l.unit, quantity: 0, lines: 0 };
       cur.quantity += l.quantity ?? 0;
       cur.lines += 1;
       rest.set(key, cur);
@@ -605,9 +618,9 @@ function DriveDetail({ driveId, onBack, onOpen }: { driveId: string; onBack: () 
                   </div>
                 )}
                 {hasAmount && extra.length > 0 && (
-                  <small style={{ color: 'var(--mute)' }}>
-                    Also came in as {extra.map((u) => `${fmtQty(u.quantity)} ${u.unit}`).join(', ')}
-                    {t.received_quantity === 0 ? '. Say what one piece weighs on the item to count it toward the goal' : ''}
+                  <small style={{ display: 'block', marginTop: 4 }}>
+                    Not counted: {extra.map((u) => `${fmtQty(u.quantity)} ${u.unit}`).join(', ')} (a different unit than the goal)
+                    {t.received_quantity === 0 ? '. Say what one piece weighs on the item to count it' : ''}
                   </small>
                 )}
               </div>
@@ -615,13 +628,12 @@ function DriveDetail({ driveId, onBack, onOpen }: { driveId: string; onBack: () 
           })}
           {unmatched.length > 0 && (
             <>
-              <h3 style={{ marginTop: 16 }}>{targets.length > 0 ? 'Also received' : 'Received so far'}</h3>
+              <h3 style={{ marginTop: 16 }}>{targets.length > 0 ? 'Received, not part of a goal' : 'Received so far'}</h3>
               <ul>
                 {unmatched.map((u) => (
-                  <li key={u.unit ?? 'none'} className="row">
-                    <span className="grow">
-                      {u.unit ? `${fmtQty(u.quantity)} ${u.unit}` : `${u.lines} ${u.lines === 1 ? 'entry' : 'entries'} with no number`}
-                    </span>
+                  <li key={`${u.name}|${u.unit ?? ''}`} className="row">
+                    <span className="grow">{u.name}</span>
+                    <span>{u.unit && u.quantity > 0 ? `${fmtQty(u.quantity)} ${u.unit}` : `${u.lines} ${u.lines === 1 ? 'entry' : 'entries'}`}</span>
                   </li>
                 ))}
               </ul>
@@ -645,7 +657,7 @@ function DriveDetail({ driveId, onBack, onOpen }: { driveId: string; onBack: () 
                 </span>
                 {canEditCatalog && (
                   <>
-                    <button className="linkbtn" onClick={() => void pledgeStatus(p, 'fulfilled')}>
+                    <button className="linkbtn" onClick={() => go('receive', { driveId, pledgeId: p.id })}>
                       Received
                     </button>
                     <button className="linkbtn danger" onClick={() => void pledgeStatus(p, 'cancelled')}>
