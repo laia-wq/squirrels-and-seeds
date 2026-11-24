@@ -27,6 +27,10 @@ begin
   if not exists (select 1 from public.memberships where organization_id = o and lower(email) = 'laia.lehmanngimenez+humane@gmail.com' and revoked_at is null) then
     perform public.invite_member(o, 'laia.lehmanngimenez+humane@gmail.com', 'admin', 'Laia');
   end if;
+  if not exists (select 1 from public.memberships where organization_id = o and lower(email) = 'emma.speller@kwsphumane.ca' and revoked_at is null)
+     and not exists (select 1 from public.invitations where organization_id = o and lower(email) = 'emma.speller@kwsphumane.ca' and accepted_at is null) then
+    perform public.invite_member(o, 'emma.speller@kwsphumane.ca', 'admin', null);
+  end if;
 
   -- 1. Places
   create temp table locmap (code text, id uuid, name text) on commit drop;

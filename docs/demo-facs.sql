@@ -17,7 +17,7 @@ begin
     o := public.create_organization('FACS Foundation (demo)', 'Laia');
   end if;
   if exists (select 1 from public.memberships where organization_id = o and revoked_at is null
-             and lower(email) <> all (array['laia.lehmanngimenez@gmail.com', 'laia.lehmanngimenez+facs@gmail.com', 'jullie.pfeffer@facsfoundation.org', 'sarahjane.mcnaughton@facsfoundation.org']::text[])) then
+             and lower(email) <> all (array['laia.lehmanngimenez@gmail.com', 'laia.lehmanngimenez+facs@gmail.com', 'jullie.pfeffer@facsfoundation.org', 'sarahjane.mcnaughton@facsfoundation.org', 'keke.hu@facsfoundation.org']::text[])) then
     raise exception 'This organization has a member who is not on the demo list, so nothing was changed';
   end if;
   select user_id, email into uid, uemail from public.memberships
@@ -26,6 +26,18 @@ begin
     json_build_object('sub', uid, 'email', uemail, 'role', 'authenticated')::text, true);
   if not exists (select 1 from public.memberships where organization_id = o and lower(email) = 'laia.lehmanngimenez+facs@gmail.com' and revoked_at is null) then
     perform public.invite_member(o, 'laia.lehmanngimenez+facs@gmail.com', 'admin', 'Laia');
+  end if;
+  if not exists (select 1 from public.memberships where organization_id = o and lower(email) = 'jullie.pfeffer@facsfoundation.org' and revoked_at is null)
+     and not exists (select 1 from public.invitations where organization_id = o and lower(email) = 'jullie.pfeffer@facsfoundation.org' and accepted_at is null) then
+    perform public.invite_member(o, 'jullie.pfeffer@facsfoundation.org', 'admin', null);
+  end if;
+  if not exists (select 1 from public.memberships where organization_id = o and lower(email) = 'sarahjane.mcnaughton@facsfoundation.org' and revoked_at is null)
+     and not exists (select 1 from public.invitations where organization_id = o and lower(email) = 'sarahjane.mcnaughton@facsfoundation.org' and accepted_at is null) then
+    perform public.invite_member(o, 'sarahjane.mcnaughton@facsfoundation.org', 'admin', null);
+  end if;
+  if not exists (select 1 from public.memberships where organization_id = o and lower(email) = 'keke.hu@facsfoundation.org' and revoked_at is null)
+     and not exists (select 1 from public.invitations where organization_id = o and lower(email) = 'keke.hu@facsfoundation.org' and accepted_at is null) then
+    perform public.invite_member(o, 'keke.hu@facsfoundation.org', 'admin', null);
   end if;
 
   -- 1. Places

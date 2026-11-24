@@ -7,7 +7,7 @@ const P = 'Teen Support';
 module.exports = {
   org: 'FACS Foundation (demo)',
   alias: 'laia.lehmanngimenez+facs@gmail.com',
-  also: ['jullie.pfeffer@facsfoundation.org', 'sarahjane.mcnaughton@facsfoundation.org'],
+  also: ['jullie.pfeffer@facsfoundation.org', 'sarahjane.mcnaughton@facsfoundation.org', 'keke.hu@facsfoundation.org'],
   seed: 0.35,
   about: 'donated hygiene products, diapers and formula, building sets, arts and crafts and items for teens, a holiday gift drive, and a teen support program with dated food.',
   locs: [['DW', 'Donations warehouse'], ['TR', 'Toy room'], ['HB', 'Hygiene and baby room'], ['TN', 'Teen room'], ['ES', 'Event storage']],

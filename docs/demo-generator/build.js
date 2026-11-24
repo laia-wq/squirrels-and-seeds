@@ -69,6 +69,10 @@ ${sp.pub ? `  insert into public.memberships (organization_id, user_id, role, em
   if not exists (select 1 from public.memberships where organization_id = o and lower(email) = ${q(sp.alias)} and revoked_at is null) then
     perform public.invite_member(o, ${q(sp.alias)}, 'admin', 'Laia');
   end if;
+${(sp.also || []).map((e) => `  if not exists (select 1 from public.memberships where organization_id = o and lower(email) = ${q(e.toLowerCase())} and revoked_at is null)
+     and not exists (select 1 from public.invitations where organization_id = o and lower(email) = ${q(e.toLowerCase())} and accepted_at is null) then
+    perform public.invite_member(o, ${q(e.toLowerCase())}, 'admin', null);
+  end if;`).join('\n')}
 
   -- 1. Places
   create temp table locmap (code text, id uuid, name text) on commit drop;
