@@ -5,6 +5,7 @@ import { PartyPicker } from '../components/PartyPicker';
 import { Drawer, useToast } from '../components/ui';
 import { ThankYouModal } from '../components/ThankYou';
 import type { GiftItem } from '../lib/thankYou';
+import { loadWorth, worthText } from '../lib/worth';
 
 interface HistoryRow {
   year: number;
@@ -103,8 +104,15 @@ function SupporterDrawer({ partyId, onClose }: { partyId: string; onClose: () =>
   const [followBody, setFollowBody] = useState('');
   const [followDue, setFollowDue] = useState('');
   const [thanks, setThanks] = useState<{ gifts: GiftItem[]; used: GiftItem[] } | null>(null);
+  // What everything they gave was worth, as estimated when it was received (staff and admins, Value feature on)
+  const [worth, setWorth] = useState('');
 
   useEffect(() => {
+    if ((org.role === 'admin' || org.role === 'staff') && org.capabilities.includes('value')) {
+      loadWorth(org.organizationId)
+        .then((w) => setWorth(worthText(w.by_party, partyId)))
+        .catch(() => setWorth(''));
+    }
     void supabase
       .from('party_history')
       .select('year,unit,quantity,receipts')
@@ -217,6 +225,11 @@ function SupporterDrawer({ partyId, onClose }: { partyId: string; onClose: () =>
             .join(', ')}
         </p>
       ))}
+      {worth && (
+        <p style={{ margin: '8px 0 0' }}>
+          <b>Estimated worth:</b> {worth}
+        </p>
+      )}
       <p className="sub" style={{ marginTop: 4 }}>
         Different units are never added together
       </p>

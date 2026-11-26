@@ -3,6 +3,7 @@ import { supabase } from '../lib/supabase';
 import { friendlyError, rpc } from '../lib/post';
 import { convertWeight, fmtQty, sameUnit, useStock, variantText } from '../lib/stock';
 import type { Drive, Item, Pledge } from '../lib/types';
+import { loadWorth, worthText } from '../lib/worth';
 import { PartyPicker } from '../components/PartyPicker';
 import { Modal, Pill, useToast } from '../components/ui';
 
@@ -378,6 +379,8 @@ function DriveDetail({ driveId, onBack, onOpen }: { driveId: string; onBack: () 
   const drive = data.drives.find((d) => d.id === driveId)!;
   const [targets, setTargets] = useState<TargetRow[]>([]);
   const [unmatched, setUnmatched] = useState<OtherReceived[]>([]);
+  // Estimated worth of what came in for this drive (staff and admins, when the Value feature is on)
+  const [worth, setWorth] = useState('');
   const [points, setPoints] = useState<string[]>([]);
   const [copying, setCopying] = useState(false);
   const [closing, setClosing] = useState(false);
@@ -463,6 +466,14 @@ function DriveDetail({ driveId, onBack, onOpen }: { driveId: string; onBack: () 
       rest.set(key, cur);
     }
     setUnmatched([...rest.values()]);
+
+    if ((org.role === 'admin' || org.role === 'staff') && org.capabilities.includes('value')) {
+      try {
+        setWorth(worthText((await loadWorth(org.organizationId)).by_drive, driveId));
+      } catch {
+        setWorth('');
+      }
+    }
   }
   useEffect(() => {
     void load();
@@ -626,6 +637,11 @@ function DriveDetail({ driveId, onBack, onOpen }: { driveId: string; onBack: () 
               </div>
             );
           })}
+          {worth && (
+            <p style={{ margin: '14px 0 0' }}>
+              <b>Estimated worth received:</b> {worth}
+            </p>
+          )}
           {unmatched.length > 0 && (
             <>
               <h3 style={{ marginTop: 16 }}>{targets.length > 0 ? 'Received, not part of a goal' : 'Received so far'}</h3>

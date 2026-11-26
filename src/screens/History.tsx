@@ -3,6 +3,7 @@ import { supabase } from '../lib/supabase';
 import { friendlyError, rpc } from '../lib/post';
 import { fmtQty, isWeightUnit, useStock } from '../lib/stock';
 import { rangeLabels, rangeStart, type RangeKey } from '../lib/range';
+import { loadWorth, noWorth, worthText, type Worth } from '../lib/worth';
 import type { Txn } from '../lib/types';
 import { Pill, useToast } from '../components/ui';
 import { Trends } from '../components/Trends';
@@ -80,6 +81,8 @@ export function History() {
   }, [rowsAll, everyItem, programId]);
   // Estimated worth of donations, for staff only and only when the Value feature is on
   const [values, setValues] = useState<{ currency: string; total: number; lines: number }[]>([]);
+  // The same worth split by category, for the By category table and the text for a report
+  const [worth, setWorth] = useState<Worth>(noWorth);
   const [shown, setShown] = useState(40);
   const [capped, setCapped] = useState(false);
   const isStaff = org.role === 'admin' || org.role === 'staff';
@@ -124,6 +127,7 @@ export function History() {
           scope: programId,
         });
         setValues(v);
+        setWorth(await loadWorth(org.organizationId, start, end, programId));
       }
     } catch (e) {
       toast('Could not load the history. ' + friendlyError(e));
@@ -264,6 +268,16 @@ export function History() {
     return parts.slice(0, 3).join(', ') + (parts.length > 3 ? `, +${parts.length - 3} more` : '') || kindWords[t.kind];
   }
 
+  // The estimated worth of each category, by the category's name, as it reads in the table
+  const worthByCategory = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const c of data.categories) {
+      const t = worthText(worth.by_category, c.id);
+      if (t) m.set(c.name, t);
+    }
+    return m;
+  }, [worth, data.categories]);
+
   const periodText = range === 'custom' ? `${from || 'the start'} to ${to || 'today'}` : rangeLabels[range].toLowerCase();
   const summaryText =
     `${org.organizationName}, ${periodText}\n` +
@@ -274,7 +288,9 @@ export function History() {
           `${r.category}: ${fmtQty(r.inQty)} ${r.unit} received, ${fmtQty(r.outQty)} ${r.unit} given out` +
           (r.countQty > 0 ? `, ${fmtQty(r.countQty)} ${r.unit} counted or imported` : ''),
       )
-      .join('\n');
+      .join('\n') +
+    (values.length > 0 ? `\nEstimated worth received: ${values.map((v) => worthText([{ id: null, currency: v.currency, total: v.total }], null)).join(' + ')}` : '') +
+    [...worthByCategory.entries()].map(([name, t]) => `\n${name}, estimated worth: ${t}`).join('');
 
   return (
     <>
@@ -405,6 +421,7 @@ export function History() {
                         <th scope="col">Received</th>
                         <th scope="col">Given out</th>
                         <th scope="col">Counted or imported</th>
+                        {worthByCategory.size > 0 && <th scope="col">Worth received</th>}
                       </tr>
                     </thead>
                     <tbody>
@@ -420,6 +437,7 @@ export function History() {
                           <td>
                             {c.counted.length === 0 ? <span className="muted">none</span> : c.counted.map((u) => <div key={u}>{u}</div>)}
                           </td>
+                          {worthByCategory.size > 0 && <td>{worthByCategory.get(c.category) ?? <span className="muted">none</span>}</td>}
                         </tr>
                       ))}
                     </tbody>
