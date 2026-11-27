@@ -760,7 +760,8 @@ export function Tour({ onSkip }: { onSkip: () => void }) {
     const to = (k: number) => {
       const trip = Math.abs(k - current());
       locked = true;
-      smoothScrollTo(scrollFor(k), { ms: Math.min(1100, 520 + (trip - 1) * 150), firm: true });
+      // Going back up is quicker, so a few flicks take you out of the tour
+      smoothScrollTo(scrollFor(k), { ms: k < current() ? 360 : Math.min(1100, 520 + (trip - 1) * 150), firm: true });
       unlockSoon();
     };
     goPinned.current = to;
@@ -784,8 +785,9 @@ export function Tour({ onSkip }: { onSkip: () => void }) {
       locked = true;
       smoothScrollTo(scrollFor(k), { ms: 340, firm: true });
       unlockSoon();
-      resistUntil = now + 420;
-      resistEnd = now + 720;
+      // Arriving from below (scrolling up) holds the wheel for a shorter moment, so going back up is not held up
+      resistUntil = now + (k === 0 ? 420 : 240);
+      resistEnd = now + (k === 0 ? 720 : 400);
     };
 
     // Wheel: a gesture inside the tour moves one panel.
@@ -824,9 +826,7 @@ export function Tour({ onSkip }: { onSkip: () => void }) {
       if (now - lastWheel > 160) acc = 0;
       lastWheel = now;
       const a = current();
-      // Scrolling up is left to the browser, so you can get back up the page in one flick; when it stops, the page settles on
-      // the nearest feature. Only scrolling down steps one feature at a time.
-      if (dy < 0) return;
+      if (dy < 0 && a <= 0) return; // at the first feature, scrolling up: let the page carry on
       if (e.cancelable) e.preventDefault();
       acc += dy;
       if (Math.abs(acc) < 8) return;
