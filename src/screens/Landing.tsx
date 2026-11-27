@@ -354,7 +354,7 @@ function Strip() {
       <div className="marquee-track">
         {[0, 1].map((half) => (
           <span key={half}>
-            {[0].flatMap((rep) =>
+            {[0, 1].flatMap((rep) =>
               spotlight.map((o) => (
                 <span className="mq" key={`${half}-${rep}-${o.name}`}>
                   <span className="mq-top">
@@ -649,7 +649,7 @@ export function Landing({ onSignIn }: { onSignIn: () => void }) {
                 I built Squirrels &amp; Seeds with feedback from the nonprofits I talked to. If something would work better for you, I&apos;d
                 love to hear it.
               </p>
-              <p>Thank you for the work you do for your community, and for taking the time to look this over.</p>
+              <p>Thank you for the work you do for your community. You truly do amazing work.</p>
               <p className="about3-sign">-Laia Lehmann</p>
             </div>
           </div>

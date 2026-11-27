@@ -36,8 +36,13 @@ export function Why() {
               won&apos;t start from scratch.
             </p>
             <p>
-              It also <span className="mark">saves time</span>, in a way that sounds backwards: a few seconds of tracking now spares you
-              hours of digging and guessing later, and shows donors and funders what you&apos;ve done instead of asking them to take your
+              It also <span className="mark">saves time</span>: a few seconds of tracking now spares you hours of digging and guessing
+              later.
+            </p>
+            <p>
+              And over time, your records become <span className="mark">something you can learn from</span>. You&apos;ll see what people
+              need most and when you run low, which drives made the biggest difference, and who keeps showing up for you. That helps you
+              plan ahead, ask donors for exactly what you need, and show funders what you&apos;ve done instead of asking them to take your
               word for it.
             </p>
             <p className="letter-end">

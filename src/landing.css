@@ -98,8 +98,8 @@
 
 /* ---------- word strip ---------- */
 .marquee { overflow: hidden; background: var(--pine); color: var(--cream); padding: 28px 0 30px; position: relative; z-index: 2; }
-/* About 45 pixels a second: the strip has 15 nonprofits, each 472px wide, so half of it takes about 160 seconds */
-.marquee-track { display: flex; width: max-content; animation: scroll 160s linear infinite; }
+/* About 65 pixels a second: half of the strip is 7 nonprofits shown twice, each 472px wide, so half of it takes about 100 seconds */
+.marquee-track { display: flex; width: max-content; animation: scroll 100s linear infinite; }
 .marquee:hover .marquee-track { animation-play-state: paused; }
 .marquee-track > span { display: flex; }
 /* Each nonprofit is a little stack: name, what they do, and a few numbers. The strip gets taller, not wider. */
