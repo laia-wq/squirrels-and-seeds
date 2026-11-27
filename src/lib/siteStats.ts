@@ -14,7 +14,7 @@
 export const siteStats = {
   // Known facts (your resume and notes)
   interviewed: 7,
-  piloting: 7,
+  piloting: 15, // using it, or starting a pilot: the strip on the home page lists them (src/lib/spotlight.ts)
   records: 90000, // docs/scale-benchmark.sql: extra records added to the largest example organization
   stockLoadSeconds: 0.22, // the stock list after tuning, with those 90,000 records
 

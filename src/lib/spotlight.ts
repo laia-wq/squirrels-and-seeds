@@ -1,17 +1,16 @@
-// Two separate lists for the public home page:
+// Two lists for the public home page:
 //
-//   `spotlight`  the moving strip. Until real nonprofits are using Squirrels & Seeds it shows two made-up EXAMPLE
-//                nonprofits, each marked "Example". Replace them with real ones once they have started.
 //   `giving`     the "Give" section: real nonprofits and where to donate to them. The section's text says only that
 //                Laia has been working with them (not that they use the tool), so it stays true before they start.
+//   `spotlight`  the moving strip: every nonprofit in `giving`, plus the ones that have no giving page listed yet.
 //
 // Money never passes through this site: each Give card links to the nonprofit's own page (or the giving page it points
-// donors to), where they take the donation. Only list a nonprofit here once it is happy to be listed. Leave `giving`
-// empty and the Give section and the "Donate" menu link disappear by themselves.
+// donors to), where they take the donation. Only list a nonprofit here once it is happy to be listed. A nonprofit with no
+// logo file in public/logos shows a tile with its first letter.
 
 export type Spotlight = {
   name: string;
-  /** Where they are. For an example, start it with "Example". */
+  /** Where they are */
   where: string;
   /** Their logo (a file in public/logos). Without one, a tile with the first letter is shown. */
   logo?: string;
@@ -19,8 +18,6 @@ export type Spotlight = {
   does: string;
   /** A few numbers, each with a short label */
   stats: { n: string; label: string }[];
-  /** A made-up nonprofit that only shows what the page would look like. It is never shown in the Give section. */
-  example?: boolean;
   /** For the Give section: a fuller, natural description of how they help and who */
   detail?: string;
   /** For the Give section: where the Give button goes, and a short note about it */
@@ -28,35 +25,12 @@ export type Spotlight = {
   giveNote?: string;
 };
 
-export const spotlight: Spotlight[] = [
-  {
-    name: 'Maple Street Pantry',
-    where: 'Example · Riverside',
-    does: 'Hands out groceries, hygiene items and winter coats to families every week.',
-    stats: [
-      { n: '3', label: 'staff using it' },
-      { n: '12', label: 'volunteers' },
-    ],
-    example: true,
-  },
-  {
-    name: 'Harbour Closet',
-    where: 'Example · Harbourtown',
-    does: 'Runs a clothing closet, a food cupboard and back-to-school supply drives.',
-    stats: [
-      { n: '2', label: 'sites' },
-      { n: '5', label: 'staff using it' },
-    ],
-    example: true,
-  },
-];
-
-/** The nonprofits that have a giving page, for the Give section. Empty until a real one is added above. */
+/** The nonprofits that have a giving page, for the Give section. */
 export type Giver = Spotlight & { url: string; detail: string; giveNote: string };
 
 /**
- * The nonprofits in the Give section. Their descriptions and published numbers come from their own websites (checked
- * November 2026). The "using it" numbers on each entry are Laia's and are not shown on the page for now.
+ * The nonprofits in the Give section, in the order they appear. Descriptions come from their own websites and local
+ * news (checked November 2026). The "using it" numbers on each entry are Laia's and are not shown on the Give cards.
  */
 export const giving: Giver[] = [
   {
@@ -89,6 +63,16 @@ export const giving: Giver[] = [
     giveNote: 'Donate through CanadaHelps',
   },
   {
+    name: 'Food4Kids Waterloo Region',
+    where: 'Waterloo Region',
+    does: 'Sends weekend and school-break food packs home with children in food-insecure families.',
+    stats: [],
+    detail:
+      "Food4Kids Waterloo Region puts food in the backpacks of children whose families struggle to afford enough, so they don't go hungry over weekends and school breaks.",
+    url: 'https://www.canadahelps.org/en/charities/Food4Kids-Waterloo-Region',
+    giveNote: 'Donate through CanadaHelps',
+  },
+  {
     name: 'oneROOF Youth Services',
     where: 'Kitchener',
     logo: '/logos/oneroof.png',
@@ -100,15 +84,15 @@ export const giving: Giver[] = [
     giveNote: 'See ways to give on oneroof.org',
   },
   {
-    name: 'Guelph Food Bank',
-    where: 'Guelph',
-    logo: '/logos/guelph-food-bank.png',
-    does: 'Provides emergency food support to people in Guelph.',
+    name: 'FACS Foundation',
+    where: 'Waterloo Region',
+    logo: '/logos/facs-foundation.png',
+    does: 'Supports families and communities in Waterloo Region through donations and events.',
     stats: [],
     detail:
-      'Guelph Food Bank has helped people in the city who need food for over 30 years. It relies on community partners, sponsors and neighbours to keep its shelves stocked.',
-    url: 'https://guelphfoodbank.ca/how-you-can-help',
-    giveNote: 'Donate on guelphfoodbank.ca',
+      'FACS Foundation supports families across Waterloo Region, and its work promotes resilience, equity and early support for children and youth.',
+    url: 'https://www.facsfoundation.org/donatenow',
+    giveNote: 'Donate on facsfoundation.org',
   },
   {
     name: 'Reception House Waterloo Region',
@@ -122,14 +106,92 @@ export const giving: Giver[] = [
     giveNote: 'Donate on receptionhouse.ca',
   },
   {
-    name: 'FACS Foundation',
-    where: 'Waterloo Region',
-    logo: '/logos/facs-foundation.png',
-    does: 'Supports families and communities in Waterloo Region through donations and events.',
+    name: 'Hope House Guelph',
+    where: 'Guelph',
+    does: 'A community food centre with a food market, meals, a clothing market and programs for neighbours.',
     stats: [],
     detail:
-      'FACS Foundation supports families across Waterloo Region, and its work promotes resilience, equity and early support for children and youth.',
-    url: 'https://www.facsfoundation.org/donatenow',
-    giveNote: 'Donate on facsfoundation.org',
+      'Hope House Guelph is a community food centre that helps people in the city get good food and clothing, and brings neighbours together through programs and meals.',
+    url: 'https://www.canadahelps.org/en/charities/hope-house-guelph',
+    giveNote: 'Donate through CanadaHelps',
+  },
+  {
+    name: 'Marillac Place',
+    where: 'Kitchener',
+    does: 'Gives pregnant women and mothers with young children a transitional home and support.',
+    stats: [],
+    detail:
+      'Marillac Place is a transitional shelter for women aged 16 and up who are pregnant, have a child up to two years old in their care, or are working to regain care of their child.',
+    url: 'https://marillacplace.ca/donate/',
+    giveNote: 'Donate on marillacplace.ca',
+  },
+  {
+    name: 'KW & SP Humane Society',
+    where: 'Kitchener-Waterloo, Stratford and Perth',
+    does: 'Cares for animals in need and finds them homes, with foster, wish list and community programs.',
+    stats: [],
+    detail:
+      'The Humane Society cares for animals in need across Kitchener-Waterloo, Stratford and Perth County. You can give money, or donate items from its wish list.',
+    url: 'https://kwsphumane.ca/donate',
+    giveNote: 'Donate on kwsphumane.ca',
+  },
+  {
+    name: 'Mount Forest Community Pantry',
+    where: 'Mount Forest',
+    does: 'A volunteer-run pantry that gives groceries to neighbours in Mount Forest and the area.',
+    stats: [],
+    detail:
+      'The Mount Forest Community Pantry is run entirely by volunteers. It relies on food drives, local businesses and neighbours to keep groceries on the shelves.',
+    url: 'https://www.canadahelps.org/en/charities/the-community-pantry/',
+    giveNote: 'Donate through CanadaHelps',
+  },
+  {
+    name: 'The Food Bank of Waterloo Region',
+    where: 'Waterloo Region',
+    does: 'Collects and shares food with neighbours and community programs across the region.',
+    stats: [],
+    detail:
+      'The Food Bank of Waterloo Region collects, stores and shares food with the agencies and programs that feed people across the region. Each dollar given provides two meals.',
+    url: 'https://www.thefoodbank.ca/ways-to-give/',
+    giveNote: 'See ways to give on thefoodbank.ca',
+  },
+  {
+    name: 'Guelph Food Bank',
+    where: 'Guelph',
+    logo: '/logos/guelph-food-bank.png',
+    does: 'Provides emergency food support to people in Guelph.',
+    stats: [],
+    detail:
+      'Guelph Food Bank has helped people in the city who need food for over 30 years. It relies on community partners, sponsors and neighbours to keep its shelves stocked.',
+    url: 'https://guelphfoodbank.ca/how-you-can-help',
+    giveNote: 'Donate on guelphfoodbank.ca',
   },
 ];
+
+/**
+ * Nonprofits for the strip that are not in the Give section yet, because a giving page has not been checked. Add each one
+ * to `giving` above, with its giving page, to move it there.
+ */
+const stripOnly: Spotlight[] = [
+  {
+    name: 'Cambridge Food Bank',
+    where: 'Cambridge',
+    does: 'Supplies food to people and community programs across Cambridge and North Dumfries.',
+    stats: [],
+  },
+  {
+    name: 'Habitat for Humanity ReStore',
+    where: 'Waterloo Region',
+    does: 'Resells donated furniture, appliances and building materials to fund affordable homes.',
+    stats: [],
+  },
+  {
+    name: 'The Working Centre',
+    where: 'Kitchener',
+    does: 'Runs community programs in downtown Kitchener, including St. John’s Kitchen and computer recycling.',
+    stats: [],
+  },
+];
+
+/** The moving strip: the nonprofits using it, or that Laia is working with to start. */
+export const spotlight: Spotlight[] = [...giving, ...stripOnly].map(({ url: _url, detail: _detail, giveNote: _giveNote, ...s }) => s);
