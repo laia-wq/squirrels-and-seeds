@@ -767,10 +767,11 @@ export function Tour({ onSkip }: { onSkip: () => void }) {
     // From the last feature, one flick glides on to the start of the next section, so the page never just jumps.
     // This one uses the browser's own smooth scroll, which stays smooth even when the page is busy.
     const toNext = () => {
-      const next = document.getElementById('why');
+      // Lands with the letter's card near the top of the screen, so most of it can be read without scrolling again.
+      const next = document.querySelector('#why .letter-wrap') ?? document.getElementById('why');
       if (!next) return;
       locked = true;
-      smoothScrollTo(next.getBoundingClientRect().top + window.scrollY - NAV, { firm: true, native: true });
+      smoothScrollTo(next.getBoundingClientRect().top + window.scrollY - NAV - 12, { firm: true, native: true });
       unlockSoon();
     };
 
@@ -823,7 +824,9 @@ export function Tour({ onSkip }: { onSkip: () => void }) {
       if (now - lastWheel > 160) acc = 0;
       lastWheel = now;
       const a = current();
-      if (dy < 0 && a <= 0) return; // at the first feature, scrolling up: let the page carry on
+      // Scrolling up is left to the browser, so you can get back up the page in one flick; when it stops, the page settles on
+      // the nearest feature. Only scrolling down steps one feature at a time.
+      if (dy < 0) return;
       if (e.cancelable) e.preventDefault();
       acc += dy;
       if (Math.abs(acc) < 8) return;

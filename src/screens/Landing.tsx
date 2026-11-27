@@ -14,8 +14,9 @@ const NAV = 64; // height of the sticky menu
 
 /** Glides the page so a section starts just under the menu. */
 function scrollToSection(id: string) {
-  const el = document.getElementById(id);
-  if (el) smoothScrollTo(el.getBoundingClientRect().top + window.scrollY - NAV);
+  // "Why" lands with the letter's card near the top of the screen, so most of it can be read without scrolling again
+  const el = id === 'why' ? (document.querySelector('#why .letter-wrap') ?? document.getElementById(id)) : document.getElementById(id);
+  if (el) smoothScrollTo(el.getBoundingClientRect().top + window.scrollY - NAV - (id === 'why' ? 12 : 0));
 }
 
 /* ---------- small pieces ---------- */
@@ -350,8 +351,9 @@ function Numbers() {
 /** The strip of nonprofits that slides across the page. It comes from src/lib/spotlight.ts (see the notes there). */
 function Strip() {
   return (
-    <div className="marquee" aria-hidden="true">
-      <div className="marquee-track">
+    <div className="marquee">
+      <p className="mq-title">Nonprofits piloting it</p>
+      <div className="marquee-track" aria-hidden="true">
         {[0, 1].map((half) => (
           <span key={half}>
             {[0, 1].flatMap((rep) =>
@@ -649,7 +651,7 @@ export function Landing({ onSignIn }: { onSignIn: () => void }) {
                 I built Squirrels &amp; Seeds with feedback from the nonprofits I talked to. If something would work better for you, I&apos;d
                 love to hear it.
               </p>
-              <p>Thank you for the work you do for your community. You truly do amazing work.</p>
+              <p>Thank you for the work you do for your community. You truly are building something amazing.</p>
               <p className="about3-sign">-Laia Lehmann</p>
             </div>
           </div>
