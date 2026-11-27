@@ -354,7 +354,7 @@ function Strip() {
       <div className="marquee-track">
         {[0, 1].map((half) => (
           <span key={half}>
-            {[0, 1, 2, 3].flatMap((rep) =>
+            {[0].flatMap((rep) =>
               spotlight.map((o) => (
                 <span className="mq" key={`${half}-${rep}-${o.name}`}>
                   <span className="mq-top">

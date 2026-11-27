@@ -65,8 +65,9 @@ export const giving: Giver[] = [
   {
     name: 'Food4Kids Waterloo Region',
     where: 'Waterloo Region',
+    logo: '/logos/food4kids-wr.png',
     does: 'Sends weekend and school-break food packs home with children in food-insecure families.',
-    stats: [],
+    stats: [{ n: '1,500', label: 'children get weekly food packs' }],
     detail:
       "Food4Kids Waterloo Region puts food in the backpacks of children whose families struggle to afford enough, so they don't go hungry over weekends and school breaks.",
     url: 'https://www.canadahelps.org/en/charities/Food4Kids-Waterloo-Region',
@@ -77,7 +78,7 @@ export const giving: Giver[] = [
     where: 'Kitchener',
     logo: '/logos/oneroof.png',
     does: 'Offers shelter, resources and community support to young people experiencing homelessness.',
-    stats: [],
+    stats: [{ n: '15,000+', label: 'meals a year from its kitchen' }],
     detail:
       'oneROOF supports young people aged 12 to 25 who are experiencing homelessness or at risk of it, offering a safe place to stay along with the support and community they need to move forward.',
     url: 'https://www.oneroof.org/ways-to-donate',
@@ -88,7 +89,7 @@ export const giving: Giver[] = [
     where: 'Waterloo Region',
     logo: '/logos/facs-foundation.png',
     does: 'Supports families and communities in Waterloo Region through donations and events.',
-    stats: [],
+    stats: [{ n: 'Since 1991', label: 'supporting local children and families' }],
     detail:
       'FACS Foundation supports families across Waterloo Region, and its work promotes resilience, equity and early support for children and youth.',
     url: 'https://www.facsfoundation.org/donatenow',
@@ -99,7 +100,7 @@ export const giving: Giver[] = [
     where: 'Waterloo Region',
     logo: '/logos/reception-house.png',
     does: 'Welcomes and supports refugees and newcomers with settlement and housing services.',
-    stats: [],
+    stats: [{ n: 'Since 1987', label: 'welcoming refugees and newcomers' }],
     detail:
       'Reception House has welcomed refugees and newcomers to Waterloo Region since 1987, helping them settle in and build a stable life here.',
     url: 'https://receptionhouse.ca/donate-in-kind-items/',
@@ -108,8 +109,9 @@ export const giving: Giver[] = [
   {
     name: 'Hope House Guelph',
     where: 'Guelph',
+    logo: '/logos/hope-house-guelph.webp',
     does: 'A community food centre with a food market, meals, a clothing market and programs for neighbours.',
-    stats: [],
+    stats: [{ n: '963', label: 'new households joined in 2024-25' }],
     detail:
       'Hope House Guelph is a community food centre that helps people in the city get good food and clothing, and brings neighbours together through programs and meals.',
     url: 'https://www.canadahelps.org/en/charities/hope-house-guelph',
@@ -118,8 +120,9 @@ export const giving: Giver[] = [
   {
     name: 'Marillac Place',
     where: 'Kitchener',
+    logo: '/logos/marillac-place.png',
     does: 'Gives pregnant women and mothers with young children a transitional home and support.',
-    stats: [],
+    stats: [{ n: '10', label: 'women housed at a time, with their babies' }],
     detail:
       'Marillac Place is a transitional shelter for women aged 16 and up who are pregnant, have a child up to two years old in their care, or are working to regain care of their child.',
     url: 'https://marillacplace.ca/donate/',
@@ -128,8 +131,9 @@ export const giving: Giver[] = [
   {
     name: 'KW & SP Humane Society',
     where: 'Kitchener-Waterloo, Stratford and Perth',
+    logo: '/logos/kwsp-humane-society.png',
     does: 'Cares for animals in need and finds them homes, with foster, wish list and community programs.',
-    stats: [],
+    stats: [{ n: '2,300+', label: 'animals taken in during 2022' }],
     detail:
       'The Humane Society cares for animals in need across Kitchener-Waterloo, Stratford and Perth County. You can give money, or donate items from its wish list.',
     url: 'https://kwsphumane.ca/donate',
@@ -138,8 +142,12 @@ export const giving: Giver[] = [
   {
     name: 'Mount Forest Community Pantry',
     where: 'Mount Forest',
+    logo: '/logos/mount-forest-pantry.png',
     does: 'A volunteer-run pantry that gives groceries to neighbours in Mount Forest and the area.',
-    stats: [],
+    stats: [
+      { n: '2,784', label: 'neighbours helped in 2025' },
+      { n: '1,000+', label: 'of them children' },
+    ],
     detail:
       'The Mount Forest Community Pantry is run entirely by volunteers. It relies on food drives, local businesses and neighbours to keep groceries on the shelves.',
     url: 'https://www.canadahelps.org/en/charities/the-community-pantry/',
@@ -148,8 +156,9 @@ export const giving: Giver[] = [
   {
     name: 'The Food Bank of Waterloo Region',
     where: 'Waterloo Region',
+    logo: '/logos/food-bank-waterloo-region.png',
     does: 'Collects and shares food with neighbours and community programs across the region.',
-    stats: [],
+    stats: [{ n: '622,000', label: 'food hamper visits in 2024-25' }],
     detail:
       'The Food Bank of Waterloo Region collects, stores and shares food with the agencies and programs that feed people across the region. Each dollar given provides two meals.',
     url: 'https://www.thefoodbank.ca/ways-to-give/',
@@ -160,7 +169,7 @@ export const giving: Giver[] = [
     where: 'Guelph',
     logo: '/logos/guelph-food-bank.png',
     does: 'Provides emergency food support to people in Guelph.',
-    stats: [],
+    stats: [{ n: '4,000+', label: 'people a month' }],
     detail:
       'Guelph Food Bank has helped people in the city who need food for over 30 years. It relies on community partners, sponsors and neighbours to keep its shelves stocked.',
     url: 'https://guelphfoodbank.ca/how-you-can-help',
@@ -176,20 +185,23 @@ const stripOnly: Spotlight[] = [
   {
     name: 'Cambridge Food Bank',
     where: 'Cambridge',
+    logo: '/logos/cambridge-food-bank.png',
     does: 'Supplies food to people and community programs across Cambridge and North Dumfries.',
-    stats: [],
+    stats: [{ n: '2,000', label: 'households a month' }],
   },
   {
     name: 'Habitat for Humanity ReStore',
     where: 'Waterloo Region',
+    logo: '/logos/habitat-restore.svg',
     does: 'Resells donated furniture, appliances and building materials to fund affordable homes.',
-    stats: [],
+    stats: [{ n: '2', label: 'stores, in Waterloo and Cambridge' }],
   },
   {
     name: 'The Working Centre',
     where: 'Kitchener',
+    logo: '/logos/working-centre.png',
     does: 'Runs community programs in downtown Kitchener, including St. John’s Kitchen and computer recycling.',
-    stats: [],
+    stats: [{ n: '400+', label: 'people supported daily at St. John’s Kitchen' }],
   },
 ];
 
