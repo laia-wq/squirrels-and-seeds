@@ -760,8 +760,7 @@ export function Tour({ onSkip }: { onSkip: () => void }) {
     const to = (k: number) => {
       const trip = Math.abs(k - current());
       locked = true;
-      // Going back up is quicker, so a few flicks take you out of the tour
-      smoothScrollTo(scrollFor(k), { ms: k < current() ? 360 : Math.min(1100, 520 + (trip - 1) * 150), firm: true });
+      smoothScrollTo(scrollFor(k), { ms: Math.min(1100, 520 + (trip - 1) * 150), firm: true });
       unlockSoon();
     };
     goPinned.current = to;
@@ -785,9 +784,8 @@ export function Tour({ onSkip }: { onSkip: () => void }) {
       locked = true;
       smoothScrollTo(scrollFor(k), { ms: 340, firm: true });
       unlockSoon();
-      // Arriving from below (scrolling up) holds the wheel for a shorter moment, so going back up is not held up
-      resistUntil = now + (k === 0 ? 420 : 240);
-      resistEnd = now + (k === 0 ? 720 : 400);
+      resistUntil = now + 420;
+      resistEnd = now + 720;
     };
 
     // Wheel: a gesture inside the tour moves one panel.
