@@ -17,7 +17,7 @@ begin
     o := public.create_organization('Reception House (demo)', 'Laia');
   end if;
   if exists (select 1 from public.memberships where organization_id = o and revoked_at is null
-             and lower(email) <> all (array['laia.lehmanngimenez@gmail.com', 'laia.lehmanngimenez+receptionhouse@gmail.com', 'wranus@receptionhouse.ca']::text[])) then
+             and lower(email) <> all (array['laia.lehmanngimenez@gmail.com', 'laia.lehmanngimenez+receptionhouse@gmail.com', 'wranus@receptionhouse.ca', 'mani@receptionhouse.ca']::text[])) then
     raise exception 'This organization has a member who is not on the demo list, so nothing was changed';
   end if;
   select user_id, email into uid, uemail from public.memberships

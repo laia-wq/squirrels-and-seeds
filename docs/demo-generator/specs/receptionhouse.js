@@ -6,7 +6,7 @@ const P = 'Arrival Welcome Kits';
 module.exports = {
   org: 'Reception House (demo)',
   alias: 'laia.lehmanngimenez+receptionhouse@gmail.com',
-  also: ['wranus@receptionhouse.ca'],
+  also: ['wranus@receptionhouse.ca', 'mani@receptionhouse.ca'],
   seed: 0.81,
   about: 'donations for newly arrived families (household goods, winter clothing, hygiene, baby supplies), drives with sponsor groups and schools, and a welcome kit program with dated food and meals.',
   locs: [['DR', 'Donation room'], ['WS', 'Welcome supply room'], ['CL', 'Clothing room'], ['KP', 'Kitchen and pantry'], ['BR', 'Baby and family room']],
