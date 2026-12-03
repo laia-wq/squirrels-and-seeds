@@ -19,6 +19,11 @@ export const defaultReceiveFields: ReceiveFields = {
   frozen: 'off',
 };
 
+// What is asked when something is given out. "recipient" is who got it: initials, a client number or a case number,
+// never a full name. It is off by default; the give-out screen then keeps its plain optional reference.
+export type GiveFields = Record<'recipient', FieldMode>;
+export const defaultGiveFields: GiveFields = { recipient: 'off' };
+
 export interface OrgContext {
   organizationId: string;
   organizationName: string;
@@ -30,6 +35,7 @@ export interface OrgContext {
   // What the organization means by each level, in its own words (optional).
   levelHints: Record<string, string>;
   receiveFields: ReceiveFields;
+  giveFields: GiveFields;
   // A read-only guest of the public example organization (see lib/demo.ts)
   readOnly: boolean;
 }
@@ -62,7 +68,8 @@ export async function loadOrg(): Promise<OrgContext | null> {
 
   const { data: settings, error: settingsError } = await supabase
     .from('org_settings')
-    .select('enabled_capabilities, give_out_label, recipient_noun, level_hints, receive_fields')
+    // All columns, so a screen that ships before its database change (such as give_fields) still loads, with the default
+    .select('*')
     .eq('organization_id', member.organization_id)
     .single();
   if (settingsError) throw settingsError;
@@ -78,6 +85,7 @@ export async function loadOrg(): Promise<OrgContext | null> {
     recipientNoun: settings.recipient_noun,
     levelHints: { ...defaultLevelHints, ...((settings.level_hints ?? {}) as Record<string, string>) },
     receiveFields: { ...defaultReceiveFields, ...((settings.receive_fields ?? {}) as Partial<ReceiveFields>) },
+    giveFields: { ...defaultGiveFields, ...((settings.give_fields ?? {}) as Partial<GiveFields>) },
     readOnly: Boolean(member.read_only),
   };
 }

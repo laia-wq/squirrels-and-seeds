@@ -99,7 +99,7 @@ export function GiveLog() {
                         <b>{l.quantity === null ? '?' : fmtQty(l.quantity)}</b> {l.unit ?? ''} {itemName(l.item_id, l.description)}
                       </div>
                     ))}
-                    {e.reference && <small>Ref {e.reference}</small>}
+                    {e.reference && <small>{org.giveFields.recipient === 'off' ? 'Ref' : 'Given to'} {e.reference}</small>}
                   </div>
                   <div style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
                     <b>{e.who}</b>

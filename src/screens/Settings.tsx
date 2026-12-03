@@ -1,4 +1,4 @@
-import { ChangeEvent, FormEvent, useState } from 'react';
+import { ChangeEvent, FormEvent, useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { download, parseCsv, toCsv, toImportRows, type ImportRow } from '../lib/csv';
 import { friendlyError, rpc } from '../lib/post';
@@ -24,6 +24,8 @@ export function Settings() {
         <ImportCard />
         <ExportCard />
         <ReceiveFieldsCard />
+        <GiveFieldsCard />
+        <AlertsCard />
         <ProgramsCard />
         {!org.readOnly && <FeedbackInbox />}
 
@@ -112,6 +114,148 @@ function ReceiveFieldsCard() {
         </button>
         <button type="button" className="btn alt" disabled={busy} onClick={() => setFields(defaultReceiveFields)}>
           Back to the suggested set-up
+        </button>
+      </div>
+    </form>
+  );
+}
+
+// Whether giving something out also records who it went to (initials, a client number or a case number)
+function GiveFieldsCard() {
+  const { org, reloadOrg } = useStock();
+  const toast = useToast();
+  const [mode, setMode] = useState<FieldMode>(org.giveFields.recipient);
+  const [busy, setBusy] = useState(false);
+  if (org.role !== 'admin' && org.role !== 'staff') return null;
+
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      await rpc('set_give_fields', { org: org.organizationId, fields: { recipient: mode } });
+      await reloadOrg();
+      toast('Saved.');
+    } catch (err) {
+      toast(friendlyError(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form className="card" onSubmit={save} aria-labelledby="gf-h">
+      <h2 id="gf-h">What to ask when giving out</h2>
+      <label htmlFor="gf-recipient">Who received it</label>
+      <select id="gf-recipient" value={mode} onChange={(e) => setMode(e.target.value as FieldMode)}>
+        <option value="off">Do not ask</option>
+        <option value="optional">Ask, but it can be skipped</option>
+        <option value="required">Required</option>
+      </select>
+      <small style={{ display: 'block', color: 'var(--mute)' }}>
+        Initials, a client number or a case number. It shows in the give-out log and its spreadsheet. Please do not use full names.
+      </small>
+      <button className="btn" style={{ marginTop: 14 }} disabled={busy || mode === org.giveFields.recipient}>
+        Save
+      </button>
+    </form>
+  );
+}
+
+// Running-low alerts: an email, and optionally a Microsoft Teams message, when something becomes low
+function AlertsCard() {
+  const { org } = useStock();
+  const toast = useToast();
+  const [loaded, setLoaded] = useState(false);
+  const [emails, setEmails] = useState('');
+  const [hook, setHook] = useState('');
+  const [saved, setSaved] = useState({ emails: '', hook: '' });
+  const [busy, setBusy] = useState(false);
+  const admin = org.role === 'admin' && !org.readOnly;
+
+  useEffect(() => {
+    if (!admin) return;
+    let live = true;
+    void supabase
+      .from('org_alerts')
+      .select('emails,teams_webhook')
+      .eq('organization_id', org.organizationId)
+      .maybeSingle()
+      .then(({ data: row }) => {
+        if (!live) return;
+        const r = row as { emails: string[]; teams_webhook: string | null } | null;
+        const state = { emails: (r?.emails ?? []).join('\n'), hook: r?.teams_webhook ?? '' };
+        setEmails(state.emails);
+        setHook(state.hook);
+        setSaved(state);
+        setLoaded(true);
+      });
+    return () => {
+      live = false;
+    };
+  }, [admin, org.organizationId]);
+
+  if (!admin) return null;
+  const changed = emails !== saved.emails || hook !== saved.hook;
+
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      const list = emails.split(/[\s,;]+/).filter(Boolean);
+      await rpc('set_stock_alerts', { org: org.organizationId, emails: list, teams_webhook: hook.trim() || null });
+      setSaved({ emails: list.join('\n'), hook: hook.trim() });
+      setEmails(list.join('\n'));
+      toast('Saved.');
+    } catch (err) {
+      toast(friendlyError(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function test() {
+    setBusy(true);
+    try {
+      const ok = await rpc<boolean>('send_test_stock_alert', { org: org.organizationId });
+      toast(ok ? 'Test sent. It can take a minute to arrive.' : 'Nothing could be sent. Check the addresses and try again.');
+    } catch (err) {
+      toast(friendlyError(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form className="card" onSubmit={save} aria-labelledby="al-h">
+      <h2 id="al-h">Running-low alerts</h2>
+      <p className="sub" style={{ fontSize: 15 }}>
+        When something drops to its lowest amount, we send one message listing everything that is low. It repeats once a week while it stays low, and is only sent in the daytime.
+      </p>
+      <label htmlFor="al-emails">Email addresses (one per line)</label>
+      <textarea id="al-emails" rows={3} disabled={!loaded} value={emails} onChange={(e) => setEmails(e.target.value)} />
+      <label htmlFor="al-hook">Microsoft Teams address (optional)</label>
+      <input
+        id="al-hook"
+        type="url"
+        disabled={!loaded}
+        value={hook}
+        placeholder="https://…logic.azure.com/…"
+        onChange={(e) => setHook(e.target.value)}
+      />
+      <small style={{ display: 'block', color: 'var(--mute)' }}>
+        In Teams, open the channel’s menu, choose Workflows, and pick “Post to a channel when a webhook request is received”. Paste the address it gives you.
+      </small>
+      <div style={{ display: 'flex', gap: 10, marginTop: 14, flexWrap: 'wrap' }}>
+        <button className="btn" disabled={busy || !loaded || !changed}>
+          Save
+        </button>
+        <button
+          type="button"
+          className="btn alt"
+          disabled={busy || !loaded || changed || (emails.trim() === '' && hook.trim() === '')}
+          onClick={() => void test()}
+        >
+          Send a test
         </button>
       </div>
     </form>
@@ -580,7 +724,7 @@ function ExportCard() {
   // One row per item handed out: when, who handed it out, what and how much
   async function exportGiveLog() {
     const entries = await loadGiveLog(org.organizationId, 10000);
-    const out: Cell[][] = [['Date and time', 'Who gave it out', 'Item', 'Brand, size or type', 'How many', 'Counted in', 'Reference']];
+    const out: Cell[][] = [['Date and time', 'Who gave it out', 'Item', 'Brand, size or type', 'How many', 'Counted in', org.giveFields.recipient === 'off' ? 'Reference' : 'Given to']];
     for (const e of entries)
       for (const l of e.lines) {
         const item = data.items.find((i) => i.id === l.item_id);

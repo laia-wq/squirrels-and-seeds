@@ -3,6 +3,7 @@ import { fmtQty, hasManyPlaces, isWeightUnit, parseQty, useStock, variantText } 
 import { friendlyError, rpc, type PostResult } from '../lib/post';
 import { LevelPill, StockPill, useToast } from '../components/ui';
 import { BoxEditor, boxSummary } from '../components/Boxes';
+import { ScanFlow } from '../components/ScanFlow';
 import { useBoxes, type Box } from '../lib/boxes';
 
 const keyOf = (itemId: string, locationId: string) => `${itemId}|${locationId}`;
@@ -19,6 +20,8 @@ export function GiveOut() {
   const [cat, setCat] = useState('all');
   const [cart, setCart] = useState<Record<string, string>>({});
   const [reference, setReference] = useState('');
+  const [scanning, setScanning] = useState(false);
+  const [scanned, setScanned] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const requestId = useRef(crypto.randomUUID());
@@ -69,8 +72,10 @@ export function GiveOut() {
     })
     .filter((l) => l.item);
   // Things counted one by one (cans, packs, pieces) are never half given out; only weights can have a fraction
+  const recipientMode = org.giveFields.recipient;
   const complete =
     cartLines.length > 0 &&
+    (recipientMode !== 'required' || reference.trim() !== '') &&
     cartLines.every((l) => (l.amount ?? 0) > 0 && (l.piece !== null || isWeightUnit(l.item!.unit) || Number.isInteger(l.n ?? 0)));
 
   function add(itemId: string, locationId: string) {
@@ -85,6 +90,15 @@ export function GiveOut() {
       return;
     }
     setCart((cur) => ({ ...cur, [key]: String((parseQty(cur[key] ?? '0') ?? 0) + 1) }));
+  }
+
+  // Each scan of a package adds one of that item to the cart, from the place that has the most of it
+  function scanAdd(item: { id: string }) {
+    const best = data.positions
+      .filter((p) => p.item_id === item.id && distributable.has(p.location_id))
+      .sort((x, y) => y.balance - x.balance)[0];
+    setScanned((cur) => (cur.includes(item.id) ? cur : [...cur, item.id]));
+    add(item.id, best?.location_id ?? '');
   }
 
   // One tap puts everything in a box into the cart; the count on the row can also be typed. Each item comes from the place that has the most of it.
@@ -261,7 +275,19 @@ export function GiveOut() {
           <label className="sr-only" htmlFor="give-search">
             Search items
           </label>
-          <input id="give-search" placeholder="Search items" value={q} onChange={(e) => setQ(e.target.value)} style={{ marginBottom: 12 }} />
+          <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
+            <input id="give-search" placeholder="Search items" value={q} onChange={(e) => setQ(e.target.value)} style={{ flex: 1, minWidth: 0 }} />
+            <button
+              type="button"
+              className="btn alt"
+              onClick={() => {
+                setScanned([]);
+                setScanning(true);
+              }}
+            >
+              Scan
+            </button>
+          </div>
           <div className="chips" style={{ marginBottom: 14 }} role="group" aria-label="Categories">
             <button className="chip" aria-pressed={cat === 'all'} onClick={() => setCat('all')}>
               All
@@ -366,9 +392,27 @@ export function GiveOut() {
               Save the cart as a box
             </button>
           )}
-          <label htmlFor="give-ref">Reference (optional, such as a case number)</label>
-          <input id="give-ref" value={reference} onChange={(e) => setReference(e.target.value)} />
-          <p className="sub">Please do not enter names or personal details</p>
+          {recipientMode === 'off' ? (
+            <>
+              <label htmlFor="give-ref">Reference (optional, such as a case number)</label>
+              <input id="give-ref" value={reference} onChange={(e) => setReference(e.target.value)} />
+              <p className="sub">Please do not enter names or personal details</p>
+            </>
+          ) : (
+            <>
+              <label htmlFor="give-ref">
+                Given to{recipientMode === 'optional' ? ' (optional)' : ''}
+              </label>
+              <input
+                id="give-ref"
+                value={reference}
+                placeholder={`Initials, or a ${org.recipientNoun || 'client'} or case number`}
+                required={recipientMode === 'required'}
+                onChange={(e) => setReference(e.target.value)}
+              />
+              <p className="sub">Initials or a number, please not a full name</p>
+            </>
+          )}
           {error && (
             <p className="notice error" role="alert">
               {error}
@@ -384,6 +428,30 @@ export function GiveOut() {
           </button>
         </div>
       </div>
+
+      {scanning && (
+        <ScanFlow
+          title="Scan what is going out"
+          onClose={() => setScanning(false)}
+          onItem={scanAdd}
+          summary={
+            scanned.length > 0 ? (
+              <ul className="scan-list" aria-label="Scanned so far">
+                {scanned.map((id) => {
+                  const item = data.items.find((i) => i.id === id);
+                  const total = cartLines.filter((l) => l.itemId === id).reduce((s, l) => s + (l.n ?? 0), 0);
+                  return (
+                    <li key={id}>
+                      <span>{item?.name}</span>
+                      <b>{total > 0 ? `${fmtQty(total)} ${item?.unit ?? ''}` : 'enter the amount'}</b>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : null
+          }
+        />
+      )}
 
       {editingBox && (
         <BoxEditor

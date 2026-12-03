@@ -8,6 +8,7 @@ import { AddLocation, NewItemForm } from '../components/Catalog';
 import { PartyPicker } from '../components/PartyPicker';
 import { ThankYouModal } from '../components/ThankYou';
 import type { GiftItem } from '../lib/thankYou';
+import { ScanFlow } from '../components/ScanFlow';
 import { ItemPicker, useToast } from '../components/ui';
 
 // One list of lines. A line is either a listed item or a mixed bag that has not been
@@ -257,37 +258,55 @@ export function Receive() {
   const anythingEntered =
     lines.length > 0 || donorId !== '' || hasDraft(donorDraft) || bagText.trim() !== '' || driveId !== '';
 
+  function makeLine(item: Item, qty = '', each?: { weight: string; unit: string }, extra?: Partial<Line>): Line {
+    return {
+      key: crypto.randomUUID(),
+      kind: 'item',
+      itemId: item.id,
+      qty,
+      locationId: defaultLoc(),
+      unknown: false,
+      eachWeight: each && each.weight.trim() !== '' ? each.weight : item.piece_weight ? String(item.piece_weight) : '',
+      eachUnit: each && each.weight.trim() !== '' ? each.unit : (item.piece_weight_unit ?? (isWeightUnit(item.unit) ? item.unit : 'lb')),
+      shown: [],
+      isNew: false,
+      level: '',
+      note: '',
+      areaId: '',
+      value: '',
+      expires: '',
+      frozen: '',
+      minimum: item.minimum === null ? '' : String(item.minimum),
+      description: '',
+      unit: item.unit,
+      categoryId: '',
+      group: active,
+      open: false,
+      ...extra,
+    };
+  }
+
   function addItem(item: Item, qty = '', each?: { weight: string; unit: string }, extra?: Partial<Line>) {
-    const key = crypto.randomUUID();
-    setLines((cur) => [
-      ...cur,
-      {
-        key,
-        kind: 'item',
-        itemId: item.id,
-        qty,
-        locationId: defaultLoc(),
-        unknown: false,
-        eachWeight: each && each.weight.trim() !== '' ? each.weight : item.piece_weight ? String(item.piece_weight) : '',
-        eachUnit: each && each.weight.trim() !== '' ? each.unit : (item.piece_weight_unit ?? (isWeightUnit(item.unit) ? item.unit : 'lb')),
-        shown: [],
-        isNew: false,
-        level: '',
-        note: '',
-        areaId: '',
-        value: '',
-        expires: '',
-        frozen: '',
-        minimum: item.minimum === null ? '' : String(item.minimum),
-        description: '',
-        unit: item.unit,
-        categoryId: '',
-        group: active,
-        open: false,
-        ...extra,
-      },
-    ]);
-    if (qty === '') window.setTimeout(() => qtyRefs.current[key]?.focus(), 30);
+    const line = makeLine(item, qty, each, extra);
+    setLines((cur) => [...cur, line]);
+    if (qty === '') window.setTimeout(() => qtyRefs.current[line.key]?.focus(), 30);
+  }
+
+  // Scanning: each scan of a package adds one more of that item to the donor's line. Things counted by weight
+  // get a line with no amount, since "one" would mean one pound.
+  const [scanning, setScanning] = useState(false);
+  const [scanned, setScanned] = useState<string[]>([]);
+  function scanAdd(item: Item) {
+    const byWeight = isWeightUnit(item.unit) && !item.piece_weight;
+    setScanned((cur) => (cur.includes(item.id) ? cur : [...cur, item.id]));
+    setLines((cur) => {
+      const at = cur.findIndex((l) => l.kind === 'item' && l.itemId === item.id && l.group === active);
+      if (at < 0) return [...cur, makeLine(item, byWeight ? '' : '1')];
+      if (byWeight) return cur;
+      const next = [...cur];
+      next[at] = { ...cur[at], qty: String((parseQty(cur[at].qty) ?? 0) + 1), unknown: false };
+      return next;
+    });
   }
 
   // Staff keep a mixed bag the same way as anything else: a named item counted in bags (or
@@ -1017,6 +1036,18 @@ export function Receive() {
                       </div>
                     </div>
                   )}
+                  <div style={{ marginBottom: 12 }}>
+                    <button
+                      type="button"
+                      className="btn alt sm"
+                      onClick={() => {
+                        setScanned([]);
+                        setScanning(true);
+                      }}
+                    >
+                      Scan barcodes
+                    </button>
+                  </div>
                   <ItemPicker
                     label={catFilter ? `Search ${data.categories.find((c) => c.id === catFilter)?.name ?? 'the category'}` : 'Search for the item'}
                     items={catFilter ? data.items.filter((i) => i.category_id === catFilter) : data.items}
@@ -1275,6 +1306,29 @@ export function Receive() {
           </button>
         </div>
       </div>
+      {scanning && (
+        <ScanFlow
+          title="Scan what came in"
+          onClose={() => setScanning(false)}
+          onItem={scanAdd}
+          summary={
+            scanned.length > 0 ? (
+              <ul className="scan-list" aria-label="Scanned so far">
+                {scanned.map((id) => {
+                  const line = lines.find((l) => l.kind === 'item' && l.itemId === id);
+                  const item = itemById(id);
+                  return (
+                    <li key={id}>
+                      <span>{item?.name}</span>
+                      <b>{line && line.qty !== '' ? `${line.qty} ${item?.unit ?? ''}` : 'enter the amount'}</b>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : null
+          }
+        />
+      )}
     </>
   );
 }

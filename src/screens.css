@@ -328,3 +328,15 @@ table.plain td div + div { margin-top: 4px; }
 .rline-qty .unk { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 13px; font-weight: 600; color: var(--mute); white-space: nowrap; cursor: pointer; }
 .rline-qty .unk.need { color: var(--berry); }
 .rline-qty .unk input { width: 18px; height: 18px; min-height: 0; padding: 0; margin: 0; }
+
+/* Barcode scanner */
+.scan-view { position: relative; border-radius: 14px; overflow: hidden; background: #0d1410; aspect-ratio: 4 / 3; }
+.scan-view video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.scan-frame { position: absolute; inset: 22% 10%; border: 3px solid rgba(255, 255, 255, 0.85); border-radius: 14px; box-shadow: 0 0 0 999px rgba(0, 0, 0, 0.28); pointer-events: none; }
+.scan-note { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; padding: 18px; color: #fff; margin: 0; }
+.scan-msg { margin: 12px 0 0; font-weight: 600; }
+.scan-type { margin-top: 10px; }
+.scan-type input { flex: 1; min-width: 0; }
+.scan-list { margin: 12px 0 0; display: grid; gap: 6px; }
+.scan-list li { display: flex; justify-content: space-between; gap: 10px; padding: 6px 10px; border-radius: 10px; background: var(--sagel); }
+.scan-new { margin-top: 12px; padding: 12px; border: 1.5px solid var(--line); border-radius: 14px; }
