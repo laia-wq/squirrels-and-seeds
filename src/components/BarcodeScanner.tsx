@@ -1,8 +1,9 @@
 import { FormEvent, ReactNode, useEffect, useRef, useState } from 'react';
 import { Modal } from './ui';
 
-// Grocery and retail packages: EAN and UPC. Code 128 and 39 cover shipping labels and some case labels.
-const FORMATS = ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39'] as const;
+// Grocery and retail packages: EAN and UPC. Code 128 and 39 cover shipping labels, and ITF covers the 14-digit codes
+// printed on cartons and cases.
+const FORMATS = ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'itf'] as const;
 type Format = (typeof FORMATS)[number];
 
 interface Reader {

@@ -8,7 +8,7 @@ import { AddLocation, NewItemForm } from '../components/Catalog';
 import { PartyPicker } from '../components/PartyPicker';
 import { ThankYouModal } from '../components/ThankYou';
 import type { GiftItem } from '../lib/thankYou';
-import { ScanFlow } from '../components/ScanFlow';
+import { ScanFlow, ScanRow } from '../components/ScanFlow';
 import { ItemPicker, useToast } from '../components/ui';
 
 // One list of lines. A line is either a listed item or a mixed bag that has not been
@@ -292,19 +292,19 @@ export function Receive() {
     if (qty === '') window.setTimeout(() => qtyRefs.current[line.key]?.focus(), 30);
   }
 
-  // Scanning: each scan of a package adds one more of that item to the donor's line. Things counted by weight
-  // get a line with no amount, since "one" would mean one pound.
+  // Scanning: each scan of a package adds one more of that item to the donor's line, and each scan of a case adds the
+  // whole case. Things counted by weight get a line with no amount, since "one" would mean one pound.
   const [scanning, setScanning] = useState(false);
   const [scanned, setScanned] = useState<string[]>([]);
-  function scanAdd(item: Item) {
+  function scanAdd(item: Item, units = 1) {
     const byWeight = isWeightUnit(item.unit) && !item.piece_weight;
     setScanned((cur) => (cur.includes(item.id) ? cur : [...cur, item.id]));
     setLines((cur) => {
       const at = cur.findIndex((l) => l.kind === 'item' && l.itemId === item.id && l.group === active);
-      if (at < 0) return [...cur, makeLine(item, byWeight ? '' : '1')];
+      if (at < 0) return [...cur, makeLine(item, byWeight ? '' : String(units))];
       if (byWeight) return cur;
       const next = [...cur];
-      next[at] = { ...cur[at], qty: String((parseQty(cur[at].qty) ?? 0) + 1), unknown: false };
+      next[at] = { ...cur[at], qty: String((parseQty(cur[at].qty) ?? 0) + units), unknown: false };
       return next;
     });
   }
@@ -1315,13 +1315,16 @@ export function Receive() {
             scanned.length > 0 ? (
               <ul className="scan-list" aria-label="Scanned so far">
                 {scanned.map((id) => {
-                  const line = lines.find((l) => l.kind === 'item' && l.itemId === id);
+                  const line = lines.find((l) => l.kind === 'item' && l.itemId === id && l.group === active);
                   const item = itemById(id);
                   return (
-                    <li key={id}>
-                      <span>{item?.name}</span>
-                      <b>{line && line.qty !== '' ? `${line.qty} ${item?.unit ?? ''}` : 'enter the amount'}</b>
-                    </li>
+                    <ScanRow
+                      key={id}
+                      name={item?.name ?? ''}
+                      unit={item?.unit ?? ''}
+                      qty={line?.qty ?? ''}
+                      onChange={line ? (qty) => patch(line.key, { qty, unknown: false }) : undefined}
+                    />
                   );
                 })}
               </ul>

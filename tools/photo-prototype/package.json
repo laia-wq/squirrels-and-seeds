@@ -1,0 +1,14 @@
+{
+  "name": "photo-prototype",
+  "private": true,
+  "type": "module",
+  "description": "Throwaway accuracy test for photo and spoken-sentence entry. Not part of the app build.",
+  "scripts": {
+    "photos": "node identify.mjs",
+    "speak": "node speak.mjs"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "latest",
+    "zod": "^3.23.0"
+  }
+}

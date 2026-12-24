@@ -29,7 +29,18 @@ const SEASONS = (col) => {
   return 'case s.season ' + Object.entries(w).map(([k, v]) => `when '${k}' then ${v}`).join(' ') + ' else 1 + 0.04 * gs.w end';
 };
 
+const addDays = (day, n) => new Date(Date.parse(day + 'T00:00:00Z') + n * 86400000).toISOString().slice(0, 10);
+
+// Optional spec fields: start (the Monday the 13 weeks of history begin), lastDay (how many days into the last week
+// history may go), boxes ([name, [[item, variant, quantity]]], which also marks long-lasting food as long-term stock)
+// and giveFields (the org_settings.give_fields value).
 function build(sp) {
+  const start = sp.start || '2026-08-24';
+  const lastDay = sp.lastDay == null ? 2 : sp.lastDay;
+  const boxes = sp.boxes || [];
+  const boxLines = boxes.flatMap(([box, lines]) => lines.map(([name, variant, qty]) => [box, name, variant, qty]));
+  const lost = boxLines.filter(([, n, v]) => !sp.stock.some((s) => s.name === n && s.variant === v));
+  if (lost.length) throw new Error(sp.org + ': a box holds something that is not in stock: ' + lost.map((l) => l[1]).join(', '));
   const allowed = [...new Set(['laia.lehmanngimenez@gmail.com', sp.alias, ...(sp.also || [])])].map(q).join(', ');
   const stockRows = list(sp.stock, (s) => `(${q(s.cat)}, ${q(s.name)}, ${q(s.variant)}, ${q(s.unit)}, ${s.min}, ${q(s.loc)}, ${s.open}, ${s.rtot}, ${s.fin}, ${s.price}, ${s.wt}, ${q(s.season)}, ${q(s.drv)}, ${q(s.grp)}, ${q(s.prog)}, ${s.shelf}, ${s.frz})`);
   const progs = sp.programs || [];
@@ -121,7 +132,8 @@ ${(sp.also || []).map((e) => `  if not exists (select 1 from public.memberships 
       'minimum', 'optional', 'expiry', 'optional', 'frozen', 'optional'),
       enabled_capabilities = array['stock', 'giveout', 'needs', 'drives', 'supporters', 'value', 'kits', 'maps'],
       home_cards = array['actions', 'attention', 'needs', 'activity'] where organization_id = o;
-
+${sp.giveFields ? `  update public.org_settings set give_fields = ${q(JSON.stringify(sp.giveFields))}::jsonb where organization_id = o;
+` : ''}
   -- 3. Programs
   create temp table progmap (name text, id uuid) on commit drop;
 ${progs.length ? `  for rec in select * from (values
@@ -237,12 +249,12 @@ ${sp.catTargets && sp.catTargets.length ? `  insert into public.drive_targets (o
 
   -- 8. Needs: what the team is asking for right now
   insert into public.needs (organization_id, item_id, urgency, quantity, unit, shareable, status, note, resolved_at)
-  select o, s.iid, v.urg, v.q, s.unit, v.sh, v.st, v.note, case when v.st = 'resolved' then timestamptz '2026-09-10 12:00' end
+  select o, s.iid, v.urg, v.q, s.unit, v.sh, v.st, v.note, case when v.st = 'resolved' then timestamptz '${addDays(start, 17)} 12:00' end
   from (values
     ${list(sp.needs, ([n, v, urg, qty, sh, st, note]) => `(${q(n)}, ${q(v || '')}, ${q(urg)}, ${qty}, ${sh}, ${q(st)}, ${q(note)})`)}) v(n, var, urg, q, sh, st, note)
   join (select distinct name, variant, iid, unit from stock) s on s.name = v.n and s.variant = v.var;
 
-  -- 9. Thirteen weeks of history (Aug 24 to Nov 16): pledged deliveries first, then the weekly drop-offs and give-outs
+  -- 9. Thirteen weeks of history from ${start}: pledged deliveries first, then the weekly drop-offs and give-outs
   create temp table pq (pkey text, name text, variant text, loc text, qty int, w int) on commit drop;
   ${sp.deliveries.length ? `insert into pq values
     ${list(sp.deliveries, ([k, n, v, l, qty, w]) => `(${q(k)}, ${q(n)}, ${q(v || '')}, ${q(l)}, ${qty}, ${w})`)};` : ''}
@@ -305,14 +317,14 @@ ${sp.catTargets && sp.catTargets.length ? `  insert into public.drive_targets (o
                where w2.w = wn and w2.pw = wn and w2.pq > 0 loop
       tid := (public.post_receive(o, gen_random_uuid(),
         jsonb_build_array(jsonb_build_object('item_id', rec.item_id, 'quantity', rec.qty, 'location_id', rec.loc_id,
-          'expires_on', case when rec.shelf > 0 then (date '2026-08-24' + 7 * wn + rec.shelf)::text end,
-          'frozen_on', case when rec.frz then (date '2026-08-24' + 7 * wn)::text end,
+          'expires_on', case when rec.shelf > 0 then (date '${start}' + 7 * wn + rec.shelf)::text end,
+          'frozen_on', case when rec.frz then (date '${start}' + 7 * wn)::text end,
           'value', jsonb_build_object('status', 'estimated', 'amount', round(rec.qty * rec.price, 2), 'currency', 'CAD',
                                       'method', 'staff_estimate'))),
         party => (select party from plmap where key = rec.pkey), note => (select note from plmap where key = rec.pkey),
         drive => (select drive from plmap where key = rec.pkey), pledge => (select id from plmap where key = rec.pkey),
         complete_pledge => true) ->> 'transaction_id')::uuid;
-      insert into tx values (tid, date '2026-08-24' + 7 * wn + time '14:00' + random() * interval '2 hours');
+      insert into tx values (tid, date '${start}' + 7 * wn + time '14:00' + random() * interval '2 hours');
     end loop;
 
     -- weekly drop-offs, one receipt per drive and kind of goods
@@ -321,10 +333,10 @@ ${sp.catTargets && sp.catTargets.length ? `  insert into public.drive_targets (o
     for gr in select distinct eff, wk.grp as g, bk from wk where w = wn and rq > 0 order by eff, g, bk loop
       gi := gi + 1;
       dayoff := (array[1, 1, 1, 2, 3, 3, 3, 4, 5, 5, 6])[1 + floor(random() * 11)::int];
-      if wn = 12 then dayoff := least(dayoff, 2); end if;
+      if wn = 12 then dayoff := least(dayoff, ${lastDay}); end if;
       select jsonb_agg(jsonb_build_object('item_id', item_id, 'quantity', rq, 'location_id', loc_id,
-               'expires_on', case when shelf > 0 then (date '2026-08-24' + 7 * wn + dayoff + shelf)::text end,
-               'frozen_on', case when frz then (date '2026-08-24' + 7 * wn + dayoff)::text end,
+               'expires_on', case when shelf > 0 then (date '${start}' + 7 * wn + dayoff + shelf)::text end,
+               'frozen_on', case when frz then (date '${start}' + 7 * wn + dayoff)::text end,
                'value', jsonb_build_object('status', 'estimated', 'amount', round(rq * price * (0.8 + random() * 0.4)::numeric, 2),
                                            'currency', 'CAD', 'method', 'staff_estimate')))
         into lines from wk where w = wn and rq > 0 and eff = gr.eff and wk.grp = gr.g and wk.bk = gr.bk;
@@ -333,7 +345,7 @@ ${sp.catTargets && sp.catTargets.length ? `  insert into public.drive_targets (o
       tid := (public.post_receive(o, gen_random_uuid(), lines, party => pid,
                 note => coalesce((select recv from gn where gn.grp = gr.g), 'Weekly drop-off'), drive => did)
               ->> 'transaction_id')::uuid;
-      insert into tx values (tid, date '2026-08-24' + 7 * wn + dayoff + time '09:00' + random() * interval '8 hours');
+      insert into tx values (tid, date '${start}' + 7 * wn + dayoff + time '09:00' + random() * interval '8 hours');
     end loop;
 
     -- weekly give-outs, one record per kind of goods
@@ -342,17 +354,17 @@ ${sp.catTargets && sp.catTargets.length ? `  insert into public.drive_targets (o
     for gr in select distinct wk.grp as g, bk from wk where w = wn and ge > 0 order by g, bk loop
       gi := gi + 1;
       dayoff := (array[1, 2, 3, 3, 3, 4, 4, 5, 5, 5, 6, 0])[1 + floor(random() * 12)::int];
-      if wn = 12 then dayoff := least(dayoff, 2); end if;
+      if wn = 12 then dayoff := least(dayoff, ${lastDay}); end if;
       select jsonb_agg(jsonb_build_object('item_id', item_id, 'quantity', ge, 'location_id', loc_id))
         into lines from wk where w = wn and ge > 0 and wk.grp = gr.g and wk.bk = gr.bk;
       tid := (public.post_give(o, gen_random_uuid(), lines,
                 note => coalesce((select give from gn where gn.grp = gr.g), 'Weekly give-out')) ->> 'transaction_id')::uuid;
-      insert into tx values (tid, date '2026-08-24' + 7 * wn + dayoff + time '10:00' + random() * interval '8 hours');
+      insert into tx values (tid, date '${start}' + 7 * wn + dayoff + time '10:00' + random() * interval '8 hours');
     end loop;
   end loop;
 
   for rec in select id from public.transactions where organization_id = o and kind = 'count' loop
-    insert into tx values (rec.id, timestamptz '2026-08-17 10:00' + random() * interval '3 hours');
+    insert into tx values (rec.id, timestamptz '${addDays(start, -7)} 10:00' + random() * interval '3 hours');
   end loop;
 
   -- Give the history its real dates (guards off only for this)
@@ -365,7 +377,7 @@ ${sp.catTargets && sp.catTargets.length ? `  insert into public.drive_targets (o
    where t.organization_id = o and t.kind = 'give';
   update public.movements m set created_at = x.ts
     from public.transaction_lines l join tx x on x.id = l.transaction_id where m.transaction_line_id = l.id;
-  update public.observations set observed_at = timestamptz '2026-08-17 11:00' + random() * interval '3 hours' where organization_id = o;
+  update public.observations set observed_at = timestamptz '${addDays(start, -7)} 11:00' + random() * interval '3 hours' where organization_id = o;
   alter table public.movements enable trigger movements_append_only;
   alter table public.observations enable trigger observations_append_only;
   alter table public.transactions enable trigger transactions_append_only;
@@ -375,7 +387,19 @@ ${sp.catTargets && sp.catTargets.length ? `  insert into public.drive_targets (o
   from stock s join locmap lm on lm.code = s.loc
   where coalesce((select sum(m.quantity_delta) from public.movements m where m.item_id = s.iid and m.location_id = lm.id), 0) <> s.fin;
   if n <> 0 then raise exception 'Stock does not end where it should for % lines, so nothing was changed', n; end if;
-${sp.pub ? `  update public.memberships set revoked_at = now() where organization_id = o and user_id = main_uid;
+${boxes.length ? `
+  -- 10. Long-term stock (frozen or long-dated food) and ready-made boxes and bags
+  update public.items i set stock_kind = 'longterm'
+   where i.organization_id = o and exists (select 1 from public.transaction_lines l join public.transactions t on t.id = l.transaction_id
+           where l.item_id = i.id and (l.frozen_on is not null or l.expires_on - t.created_at::date >= 150));
+  insert into public.boxes (organization_id, name)
+  select o, v.name from (values ${list(boxes, ([n]) => `(${q(n)})`)}) v(name);
+  insert into public.box_lines (box_id, organization_id, item_id, quantity)
+  select b.id, o, s.iid, v.q from (values
+    ${list(boxLines, ([b, n, v, qty]) => `(${q(b)}, ${q(n)}, ${q(v)}, ${qty})`)}) v(box, n, var, q)
+  join public.boxes b on b.organization_id = o and b.name = v.box
+  join (select distinct name, variant, iid from stock) s on s.name = v.n and s.variant = v.var;
+` : ''}${sp.pub ? `  update public.memberships set revoked_at = now() where organization_id = o and user_id = main_uid;
   update public.organizations set demo_public = true where id = o;
 ` : ''}end $$;
 `;

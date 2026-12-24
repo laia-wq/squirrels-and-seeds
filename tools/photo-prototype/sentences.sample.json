@@ -1,0 +1,17 @@
+[
+  { "text": "16 canned corn, 4 pasta", "expected": [{ "item_id": "corn", "qty": 16 }, { "item_id": null, "qty": 4, "note": "pasta is ambiguous: spaghetti or penne" }] },
+  { "text": "twelve cans of tuna and two dozen peanut butter", "expected": [{ "item_id": "tuna", "qty": 12 }, { "item_id": "peanut-butter", "qty": 24 }] },
+  { "text": "10 spaghetti 8 penne", "expected": [{ "item_id": "pasta-spaghetti", "qty": 10 }, { "item_id": "pasta-penne", "qty": 8 }] },
+  { "text": "kraft dinner x 30", "expected": [{ "item_id": "mac-cheese", "qty": 30 }] },
+  { "text": "5 bags of rice and 3 flour", "expected": [{ "item_id": "rice-white", "qty": 5 }, { "item_id": "flour", "qty": 3 }] },
+  { "text": "a case of 24 diced tomatoes", "expected": [{ "item_id": "tomatoes", "qty": 24 }] },
+  { "text": "six chickpeas, six kidney beans, six green beans", "expected": [{ "item_id": "chickpeas", "qty": 6 }, { "item_id": "kidney-beans", "qty": 6 }, { "item_id": "green-beans", "qty": 6 }] },
+  { "text": "20 tomato soup, 15 chicken soup", "expected": [{ "item_id": "soup-tomato", "qty": 20 }, { "item_id": "soup-chicken", "qty": 15 }] },
+  { "text": "oats 7, cereal 12, granola bars 9", "expected": [{ "item_id": "oats", "qty": 7 }, { "item_id": "cereal", "qty": 12 }, { "item_id": "granola-bars", "qty": 9 }] },
+  { "text": "3 jars of jam and a few pasta sauce", "expected": [{ "item_id": "jam", "qty": 3 }, { "item_id": "pasta-sauce", "qty": null, "note": "'a few' is not a number: should ask" }] },
+  { "text": "2 tins formula and 4 packs of diapers", "expected": [{ "item_id": "baby-formula", "qty": 2 }, { "item_id": "diapers", "qty": 4 }] },
+  { "text": "11 canned salmon, 40 crackers, 5 hot sauce", "expected": [{ "item_id": "salmon", "qty": 11 }, { "item_id": "crackers", "qty": 40 }, { "item_id": "NEW", "qty": 5, "note": "hot sauce is not in the catalog" }] },
+  { "text": "sugar 4 oil 4 milk 18", "expected": [{ "item_id": "sugar", "qty": 4 }, { "item_id": "oil", "qty": 4 }, { "item_id": "milk-uht", "qty": 18 }] },
+  { "text": "9 corn, uh no make that 12 corn", "expected": [{ "item_id": "corn", "qty": 12 }] },
+  { "text": "one pallet of canned corn", "expected": [{ "item_id": "corn", "qty": null, "note": "pallet size unknown: should ask" }] }
+]

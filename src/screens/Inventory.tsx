@@ -6,6 +6,8 @@ import type { Batch, Item, Level, Location, Txn } from '../lib/types';
 import { AddCategory, AddLocation, AttributeFields, cleanAttributes } from '../components/Catalog';
 import { Drawer, LevelPill, Modal, Pill, StockPill, useToast } from '../components/ui';
 import { MapView, useMapImage } from '../components/MapView';
+import { BarcodeScanner } from '../components/BarcodeScanner';
+import { barcodesOf, linkBarcode, normalizeCode, parseUnits, unlinkBarcode, validCode, type ItemBarcode } from '../lib/barcodes';
 
 export function Inventory() {
   const { data, go, canEditCatalog, params } = useStock();
@@ -510,6 +512,7 @@ export function ItemDrawer({ itemId, onClose }: { itemId: string; onClose: () =>
       {canEditCatalog && <DetailsEditor item={item} />}
       {canEditCatalog && <PieceWeightEditor item={item} />}
       {canEditCatalog && <StockKindEditor item={item} />}
+      {canEditCatalog && <BarcodesEditor item={item} />}
       {canEditCatalog && <MinimumEditor item={item} onSaved={() => undefined} />}
 
       {canEditCatalog && state?.state === 'short' && <PostNeed item={item} />}
@@ -668,6 +671,100 @@ export function StockKindEditor({ item }: { item: Item }) {
           Long-term
         </button>
       </div>
+    </>
+  );
+}
+
+// The barcodes that find this item when scanned. Every brand or size can have its own. Scanning here links a barcode
+// straight to this item, so a shelf of one product is taught in a minute, and a wrong link can be removed.
+function BarcodesEditor({ item }: { item: Item }) {
+  const { org } = useStock();
+  const toast = useToast();
+  const [codes, setCodes] = useState<ItemBarcode[] | null>(null);
+  const [scanning, setScanning] = useState(false);
+  const [message, setMessage] = useState('');
+  const [again, setAgain] = useState(0);
+  const [unitsText, setUnitsText] = useState('1');
+  const units = parseUnits(unitsText);
+
+  useEffect(() => {
+    let live = true;
+    setCodes(null);
+    barcodesOf(item.id)
+      .then((list) => live && setCodes(list))
+      .catch(() => live && setCodes([]));
+    return () => {
+      live = false;
+    };
+  }, [item.id, again]);
+
+  async function onCode(raw: string) {
+    const code = normalizeCode(raw);
+    if (!validCode(code)) return setMessage('That does not look like a barcode.');
+    if (codes?.some((c) => c.code === code)) return setMessage('That barcode is already linked to this item.');
+    if (units === null) return setMessage('Enter how many one scan adds first, a whole number from 1 to 1000.');
+    const problem = await linkBarcode(org.organizationId, item.id, code, units);
+    if (problem) return setMessage(problem);
+    setMessage(`Linked ${code}${units > 1 ? ` as a case of ${units}` : ''}. Scan another, or press Done.`);
+    setAgain((n) => n + 1);
+  }
+
+  async function remove(c: ItemBarcode) {
+    if (!(await unlinkBarcode(c.id))) return toast('Could not remove that barcode.');
+    setAgain((n) => n + 1);
+    toast('Barcode removed.');
+  }
+
+  return (
+    <>
+      <h3 style={{ marginTop: 18 }}>Barcodes</h3>
+      <p className="sub" style={{ marginTop: 4 }}>
+        Scanning one of these adds {item.name}. Each brand or size can have its own barcode, and all of them find this item. A
+        case barcode can add the whole case at once.
+      </p>
+      {codes && codes.length > 0 && (
+        <ul className="scan-list" aria-label="Linked barcodes">
+          {codes.map((c) => (
+            <li key={c.id}>
+              <span>
+                {c.code}
+                {c.units > 1 && <b> · adds {c.units}</b>}
+              </span>
+              <button type="button" className="linkbtn" aria-label={`Remove barcode ${c.code}`} onClick={() => void remove(c)}>
+                Remove
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {codes?.length === 0 && <p className="sub">None yet. They are linked the first time one is scanned in Receive or Give out, or here.</p>}
+      <button type="button" className="btn alt sm" style={{ marginTop: 10 }} onClick={() => setScanning(true)}>
+        Scan a barcode for this item
+      </button>
+      {scanning && (
+        <BarcodeScanner
+          title={`Scan for ${item.name}`}
+          onClose={() => {
+            setScanning(false);
+            setMessage('');
+          }}
+          onCode={(c) => void onCode(c)}
+          message={message}
+        >
+          <label htmlFor="bc-units">How many does one scan add?</label>
+          <input
+            id="bc-units"
+            inputMode="numeric"
+            value={unitsText}
+            aria-invalid={units === null}
+            onChange={(e) => setUnitsText(e.target.value)}
+            style={{ maxWidth: 110 }}
+          />
+          <p className="sub" style={{ margin: '4px 0 0' }}>
+            Use 1 for a single package. For a case, enter how many are inside, then scan the case.
+          </p>
+        </BarcodeScanner>
+      )}
     </>
   );
 }

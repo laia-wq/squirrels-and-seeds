@@ -338,5 +338,9 @@ table.plain td div + div { margin-top: 4px; }
 .scan-type { margin-top: 10px; }
 .scan-type input { flex: 1; min-width: 0; }
 .scan-list { margin: 12px 0 0; display: grid; gap: 6px; }
-.scan-list li { display: flex; justify-content: space-between; gap: 10px; padding: 6px 10px; border-radius: 10px; background: var(--sagel); }
+.scan-list li { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 6px 10px; border-radius: 10px; background: var(--sagel); }
+.scan-qty { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.scan-qty input { width: 64px; min-height: 40px; text-align: center; margin: 0; }
+.scan-qty .btn { min-width: 40px; min-height: 40px; padding: 0; margin: 0; }
+.scan-qty small { color: var(--mute); }
 .scan-new { margin-top: 12px; padding: 12px; border: 1.5px solid var(--line); border-radius: 14px; }

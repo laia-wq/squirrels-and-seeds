@@ -3,7 +3,7 @@ import { fmtQty, hasManyPlaces, isWeightUnit, parseQty, useStock, variantText } 
 import { friendlyError, rpc, type PostResult } from '../lib/post';
 import { LevelPill, StockPill, useToast } from '../components/ui';
 import { BoxEditor, boxSummary } from '../components/Boxes';
-import { ScanFlow } from '../components/ScanFlow';
+import { ScanFlow, ScanRow } from '../components/ScanFlow';
 import { useBoxes, type Box } from '../lib/boxes';
 
 const keyOf = (itemId: string, locationId: string) => `${itemId}|${locationId}`;
@@ -78,7 +78,7 @@ export function GiveOut() {
     (recipientMode !== 'required' || reference.trim() !== '') &&
     cartLines.every((l) => (l.amount ?? 0) > 0 && (l.piece !== null || isWeightUnit(l.item!.unit) || Number.isInteger(l.n ?? 0)));
 
-  function add(itemId: string, locationId: string) {
+  function add(itemId: string, locationId: string, units = 1) {
     const key = keyOf(itemId, locationId);
     const unit = data.items.find((i) => i.id === itemId)?.unit ?? '';
     const item = data.items.find((i) => i.id === itemId);
@@ -89,16 +89,16 @@ export function GiveOut() {
       window.setTimeout(() => document.getElementById(`gq-${key}`)?.focus(), 60);
       return;
     }
-    setCart((cur) => ({ ...cur, [key]: String((parseQty(cur[key] ?? '0') ?? 0) + 1) }));
+    setCart((cur) => ({ ...cur, [key]: String((parseQty(cur[key] ?? '0') ?? 0) + units) }));
   }
 
-  // Each scan of a package adds one of that item to the cart, from the place that has the most of it
-  function scanAdd(item: { id: string }) {
+  // Each scan of a package adds one of that item to the cart (a case adds the whole case), from the place that has the most of it
+  function scanAdd(item: { id: string }, units = 1) {
     const best = data.positions
       .filter((p) => p.item_id === item.id && distributable.has(p.location_id))
       .sort((x, y) => y.balance - x.balance)[0];
     setScanned((cur) => (cur.includes(item.id) ? cur : [...cur, item.id]));
-    add(item.id, best?.location_id ?? '');
+    add(item.id, best?.location_id ?? '', units);
   }
 
   // One tap puts everything in a box into the cart; the count on the row can also be typed. Each item comes from the place that has the most of it.
@@ -439,12 +439,19 @@ export function GiveOut() {
               <ul className="scan-list" aria-label="Scanned so far">
                 {scanned.map((id) => {
                   const item = data.items.find((i) => i.id === id);
-                  const total = cartLines.filter((l) => l.itemId === id).reduce((s, l) => s + (l.n ?? 0), 0);
-                  return (
-                    <li key={id}>
-                      <span>{item?.name}</span>
-                      <b>{total > 0 ? `${fmtQty(total)} ${item?.unit ?? ''}` : 'enter the amount'}</b>
-                    </li>
+                  const mine = cartLines.filter((l) => l.itemId === id);
+                  const total = mine.reduce((s, l) => s + (l.n ?? 0), 0);
+                  // One line is edited right here. An item that comes from several places is edited in the list behind.
+                  return mine.length === 1 ? (
+                    <ScanRow
+                      key={id}
+                      name={item?.name ?? ''}
+                      unit={item?.unit ?? ''}
+                      qty={mine[0].qty}
+                      onChange={(qty) => setCart((c) => ({ ...c, [mine[0].key]: qty }))}
+                    />
+                  ) : (
+                    <ScanRow key={id} name={item?.name ?? ''} unit={item?.unit ?? ''} qty={total > 0 ? fmtQty(total) : ''} />
                   );
                 })}
               </ul>

@@ -10,21 +10,27 @@ export function normalizeCode(raw: string): string {
 
 export const validCode = (code: string) => /^[0-9A-Za-z.\-]{4,64}$/.test(code);
 
-// The item an organization linked to this barcode, if any
-export async function findItemByCode(organizationId: string, code: string): Promise<string | null> {
+// A shipping carton or a case is labelled with a 14-digit ITF barcode, so a 14-digit code is probably a case
+export const looksLikeCase = (code: string) => /^\d{14}$/.test(code);
+
+// The item an organization linked to this barcode, if any, and how many of it one scan stands for (1 for a single package,
+// more for a case)
+export async function findItemByCode(organizationId: string, code: string): Promise<{ itemId: string; units: number } | null> {
   const { data, error } = await supabase
     .from('item_barcodes')
-    .select('item_id')
+    .select('item_id,units')
     .eq('organization_id', organizationId)
     .eq('code', code)
     .maybeSingle();
   if (error) throw error;
-  return (data as { item_id: string } | null)?.item_id ?? null;
+  const row = data as { item_id: string; units: number } | null;
+  return row ? { itemId: row.item_id, units: row.units ?? 1 } : null;
 }
 
-// Link a barcode to an item so every later scan finds it. Returns a sentence when it could not be saved.
-export async function linkBarcode(organizationId: string, itemId: string, code: string): Promise<string | null> {
-  const { error } = await supabase.from('item_barcodes').insert({ organization_id: organizationId, item_id: itemId, code });
+// Link a barcode to an item so every later scan finds it. `units` is how many one scan adds. Returns a sentence when it
+// could not be saved.
+export async function linkBarcode(organizationId: string, itemId: string, code: string, units = 1): Promise<string | null> {
+  const { error } = await supabase.from('item_barcodes').insert({ organization_id: organizationId, item_id: itemId, code, units });
   if (!error) return null;
   if (error.code === '23505') return 'That barcode is already linked to another item.';
   return 'Could not save the barcode, so it will be asked again next time.';
@@ -33,10 +39,17 @@ export async function linkBarcode(organizationId: string, itemId: string, code: 
 export interface ItemBarcode {
   id: string;
   code: string;
+  units: number;
+}
+
+// "1 to 1000 whole units", as typed. Returns null when it is not a usable count.
+export function parseUnits(text: string): number | null {
+  const n = Number(text.trim());
+  return Number.isInteger(n) && n >= 1 && n <= 1000 ? n : null;
 }
 
 export async function barcodesOf(itemId: string): Promise<ItemBarcode[]> {
-  const { data, error } = await supabase.from('item_barcodes').select('id,code').eq('item_id', itemId).order('created_at');
+  const { data, error } = await supabase.from('item_barcodes').select('id,code,units').eq('item_id', itemId).order('created_at');
   if (error) throw error;
   return (data ?? []) as ItemBarcode[];
 }
