@@ -9,6 +9,8 @@ import { PartyPicker } from '../components/PartyPicker';
 import { ThankYouModal } from '../components/ThankYou';
 import type { GiftItem } from '../lib/thankYou';
 import { ScanFlow, ScanRow } from '../components/ScanFlow';
+import { SuggestEntry, type SuggestedLine } from '../components/SuggestEntry';
+import { suggestEnabled } from '../lib/suggest';
 import { ItemPicker, useToast } from '../components/ui';
 
 // One list of lines. A line is either a listed item or a mixed bag that has not been
@@ -305,6 +307,24 @@ export function Receive() {
       if (byWeight) return cur;
       const next = [...cur];
       next[at] = { ...cur[at], qty: String((parseQty(cur[at].qty) ?? 0) + units), unknown: false };
+      return next;
+    });
+  }
+
+  // Photo or voice entry: the volunteer has checked each suggested line, so each is added like a typed one. An item that is
+  // already in the donation gets the amount added to it.
+  const [suggesting, setSuggesting] = useState(false);
+  function addSuggested(found: SuggestedLine[]) {
+    setLines((cur) => {
+      let next = cur;
+      for (const { item, qty } of found) {
+        const at = next.findIndex((l) => l.kind === 'item' && l.itemId === item.id && l.group === active);
+        if (at < 0) next = [...next, makeLine(item, String(qty))];
+        else {
+          next = [...next];
+          next[at] = { ...next[at], qty: String((parseQty(next[at].qty) ?? 0) + qty), unknown: false };
+        }
+      }
       return next;
     });
   }
@@ -1047,6 +1067,11 @@ export function Receive() {
                     >
                       Scan barcodes
                     </button>
+                    {suggestEnabled && (
+                      <button type="button" className="btn alt sm" style={{ marginLeft: 8 }} onClick={() => setSuggesting(true)}>
+                        Photo or voice
+                      </button>
+                    )}
                   </div>
                   <ItemPicker
                     label={catFilter ? `Search ${data.categories.find((c) => c.id === catFilter)?.name ?? 'the category'}` : 'Search for the item'}
@@ -1306,6 +1331,19 @@ export function Receive() {
           </button>
         </div>
       </div>
+      {suggesting && (
+        <SuggestEntry
+          organizationId={org.organizationId}
+          items={data.items}
+          onAdd={addSuggested}
+          onNewItem={(name) => {
+            setSuggesting(false);
+            setAdding('item');
+            setNewName(name);
+          }}
+          onClose={() => setSuggesting(false)}
+        />
+      )}
       {scanning && (
         <ScanFlow
           title="Scan what came in"

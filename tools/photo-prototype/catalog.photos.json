@@ -1,0 +1,578 @@
+[
+  {
+    "id": "corn",
+    "name": "Canned corn",
+    "category": "Canned vegetables",
+    "unit": "can"
+  },
+  {
+    "id": "creamed-corn",
+    "name": "Creamed corn",
+    "category": "Canned vegetables",
+    "unit": "can"
+  },
+  {
+    "id": "green-beans",
+    "name": "Canned green beans",
+    "category": "Canned vegetables",
+    "unit": "can"
+  },
+  {
+    "id": "peas-canned",
+    "name": "Canned peas",
+    "category": "Canned vegetables",
+    "unit": "can"
+  },
+  {
+    "id": "carrots-canned",
+    "name": "Canned carrots",
+    "category": "Canned vegetables",
+    "unit": "can"
+  },
+  {
+    "id": "tomatoes",
+    "name": "Diced tomatoes",
+    "category": "Canned vegetables",
+    "unit": "can"
+  },
+  {
+    "id": "tomatoes-crushed",
+    "name": "Crushed tomatoes",
+    "category": "Canned vegetables",
+    "unit": "can"
+  },
+  {
+    "id": "tomato-paste",
+    "name": "Tomato paste",
+    "category": "Canned vegetables",
+    "unit": "can"
+  },
+  {
+    "id": "mushrooms-canned",
+    "name": "Canned mushrooms",
+    "category": "Canned vegetables",
+    "unit": "can"
+  },
+  {
+    "id": "beets",
+    "name": "Canned beets",
+    "category": "Canned vegetables",
+    "unit": "can"
+  },
+  {
+    "id": "chickpeas",
+    "name": "Chickpeas",
+    "category": "Canned legumes",
+    "unit": "can"
+  },
+  {
+    "id": "kidney-beans",
+    "name": "Kidney beans",
+    "category": "Canned legumes",
+    "unit": "can"
+  },
+  {
+    "id": "black-beans",
+    "name": "Black beans",
+    "category": "Canned legumes",
+    "unit": "can"
+  },
+  {
+    "id": "navy-beans",
+    "name": "Navy beans",
+    "category": "Canned legumes",
+    "unit": "can"
+  },
+  {
+    "id": "lentils-canned",
+    "name": "Canned lentils",
+    "category": "Canned legumes",
+    "unit": "can"
+  },
+  {
+    "id": "baked-beans",
+    "name": "Baked beans",
+    "category": "Canned legumes",
+    "unit": "can"
+  },
+  {
+    "id": "tuna",
+    "name": "Canned tuna",
+    "category": "Canned protein",
+    "unit": "can"
+  },
+  {
+    "id": "tuna-pouch",
+    "name": "Tuna pouch",
+    "category": "Canned protein",
+    "unit": "pouch"
+  },
+  {
+    "id": "salmon",
+    "name": "Canned salmon",
+    "category": "Canned protein",
+    "unit": "can"
+  },
+  {
+    "id": "sardines",
+    "name": "Sardines",
+    "category": "Canned protein",
+    "unit": "can"
+  },
+  {
+    "id": "chicken-canned",
+    "name": "Canned chicken",
+    "category": "Canned protein",
+    "unit": "can"
+  },
+  {
+    "id": "peaches",
+    "name": "Canned peaches",
+    "category": "Canned fruit",
+    "unit": "can"
+  },
+  {
+    "id": "pears",
+    "name": "Canned pears",
+    "category": "Canned fruit",
+    "unit": "can"
+  },
+  {
+    "id": "pineapple",
+    "name": "Canned pineapple",
+    "category": "Canned fruit",
+    "unit": "can"
+  },
+  {
+    "id": "fruit-cocktail",
+    "name": "Fruit cocktail",
+    "category": "Canned fruit",
+    "unit": "can"
+  },
+  {
+    "id": "applesauce",
+    "name": "Applesauce",
+    "category": "Canned fruit",
+    "unit": "jar"
+  },
+  {
+    "id": "soup-chicken",
+    "name": "Chicken noodle soup",
+    "category": "Soup",
+    "unit": "can"
+  },
+  {
+    "id": "soup-tomato",
+    "name": "Tomato soup",
+    "category": "Soup",
+    "unit": "can"
+  },
+  {
+    "id": "soup-mushroom",
+    "name": "Cream of mushroom soup",
+    "category": "Soup",
+    "unit": "can"
+  },
+  {
+    "id": "soup-vegetable",
+    "name": "Vegetable soup",
+    "category": "Soup",
+    "unit": "can"
+  },
+  {
+    "id": "soup-lentil",
+    "name": "Lentil soup",
+    "category": "Soup",
+    "unit": "can"
+  },
+  {
+    "id": "chili",
+    "name": "Chili",
+    "category": "Soup",
+    "unit": "can"
+  },
+  {
+    "id": "pasta-spaghetti",
+    "name": "Spaghetti",
+    "category": "Pasta and grains",
+    "unit": "box"
+  },
+  {
+    "id": "pasta-penne",
+    "name": "Penne",
+    "category": "Pasta and grains",
+    "unit": "box"
+  },
+  {
+    "id": "pasta-fusilli",
+    "name": "Fusilli",
+    "category": "Pasta and grains",
+    "unit": "box"
+  },
+  {
+    "id": "pasta-macaroni",
+    "name": "Macaroni",
+    "category": "Pasta and grains",
+    "unit": "box"
+  },
+  {
+    "id": "mac-cheese",
+    "name": "Macaroni and cheese",
+    "category": "Pasta and grains",
+    "unit": "box"
+  },
+  {
+    "id": "rice-white",
+    "name": "White rice",
+    "category": "Pasta and grains",
+    "unit": "bag"
+  },
+  {
+    "id": "rice-brown",
+    "name": "Brown rice",
+    "category": "Pasta and grains",
+    "unit": "bag"
+  },
+  {
+    "id": "rice-basmati",
+    "name": "Basmati rice",
+    "category": "Pasta and grains",
+    "unit": "bag"
+  },
+  {
+    "id": "quinoa",
+    "name": "Quinoa",
+    "category": "Pasta and grains",
+    "unit": "bag"
+  },
+  {
+    "id": "couscous",
+    "name": "Couscous",
+    "category": "Pasta and grains",
+    "unit": "box"
+  },
+  {
+    "id": "instant-noodles",
+    "name": "Instant noodles",
+    "category": "Pasta and grains",
+    "unit": "pack"
+  },
+  {
+    "id": "lentils-dry",
+    "name": "Dry lentils",
+    "category": "Pasta and grains",
+    "unit": "bag"
+  },
+  {
+    "id": "oats",
+    "name": "Rolled oats",
+    "category": "Breakfast",
+    "unit": "bag"
+  },
+  {
+    "id": "cereal",
+    "name": "Cereal",
+    "category": "Breakfast",
+    "unit": "box"
+  },
+  {
+    "id": "pancake-mix",
+    "name": "Pancake mix",
+    "category": "Breakfast",
+    "unit": "box"
+  },
+  {
+    "id": "instant-oatmeal",
+    "name": "Instant oatmeal packets",
+    "category": "Breakfast",
+    "unit": "box"
+  },
+  {
+    "id": "peanut-butter",
+    "name": "Peanut butter",
+    "category": "Spreads",
+    "unit": "jar"
+  },
+  {
+    "id": "jam",
+    "name": "Jam",
+    "category": "Spreads",
+    "unit": "jar"
+  },
+  {
+    "id": "honey",
+    "name": "Honey",
+    "category": "Spreads",
+    "unit": "jar"
+  },
+  {
+    "id": "pasta-sauce",
+    "name": "Pasta sauce",
+    "category": "Sauces",
+    "unit": "jar"
+  },
+  {
+    "id": "ketchup",
+    "name": "Ketchup",
+    "category": "Sauces",
+    "unit": "bottle"
+  },
+  {
+    "id": "mustard",
+    "name": "Mustard",
+    "category": "Sauces",
+    "unit": "bottle"
+  },
+  {
+    "id": "soy-sauce",
+    "name": "Soy sauce",
+    "category": "Sauces",
+    "unit": "bottle"
+  },
+  {
+    "id": "mayonnaise",
+    "name": "Mayonnaise",
+    "category": "Sauces",
+    "unit": "jar"
+  },
+  {
+    "id": "salad-dressing",
+    "name": "Salad dressing",
+    "category": "Sauces",
+    "unit": "bottle"
+  },
+  {
+    "id": "flour",
+    "name": "White flour",
+    "category": "Baking",
+    "unit": "bag"
+  },
+  {
+    "id": "flour-whole-wheat",
+    "name": "Whole wheat flour",
+    "category": "Baking",
+    "unit": "bag"
+  },
+  {
+    "id": "sugar",
+    "name": "White sugar",
+    "category": "Baking",
+    "unit": "bag"
+  },
+  {
+    "id": "brown-sugar",
+    "name": "Brown sugar",
+    "category": "Baking",
+    "unit": "bag"
+  },
+  {
+    "id": "oil",
+    "name": "Vegetable oil",
+    "category": "Baking",
+    "unit": "bottle"
+  },
+  {
+    "id": "olive-oil",
+    "name": "Olive oil",
+    "category": "Baking",
+    "unit": "bottle"
+  },
+  {
+    "id": "salt",
+    "name": "Salt",
+    "category": "Baking",
+    "unit": "box"
+  },
+  {
+    "id": "baking-powder",
+    "name": "Baking powder",
+    "category": "Baking",
+    "unit": "tin"
+  },
+  {
+    "id": "milk-uht",
+    "name": "Shelf-stable milk",
+    "category": "Dairy alternatives",
+    "unit": "carton"
+  },
+  {
+    "id": "milk-powdered",
+    "name": "Powdered milk",
+    "category": "Dairy alternatives",
+    "unit": "bag"
+  },
+  {
+    "id": "milk-evaporated",
+    "name": "Evaporated milk",
+    "category": "Dairy alternatives",
+    "unit": "can"
+  },
+  {
+    "id": "granola-bars",
+    "name": "Granola bars",
+    "category": "Snacks",
+    "unit": "box"
+  },
+  {
+    "id": "crackers",
+    "name": "Crackers",
+    "category": "Snacks",
+    "unit": "box"
+  },
+  {
+    "id": "cookies",
+    "name": "Cookies",
+    "category": "Snacks",
+    "unit": "pack"
+  },
+  {
+    "id": "chips",
+    "name": "Chips",
+    "category": "Snacks",
+    "unit": "bag"
+  },
+  {
+    "id": "popcorn",
+    "name": "Popcorn",
+    "category": "Snacks",
+    "unit": "bag"
+  },
+  {
+    "id": "juice-box",
+    "name": "Juice boxes",
+    "category": "Beverages",
+    "unit": "box"
+  },
+  {
+    "id": "juice-bottle",
+    "name": "Bottled juice",
+    "category": "Beverages",
+    "unit": "bottle"
+  },
+  {
+    "id": "coffee",
+    "name": "Coffee",
+    "category": "Beverages",
+    "unit": "bag"
+  },
+  {
+    "id": "tea",
+    "name": "Tea",
+    "category": "Beverages",
+    "unit": "box"
+  },
+  {
+    "id": "baby-formula",
+    "name": "Baby formula",
+    "category": "Baby",
+    "unit": "tin"
+  },
+  {
+    "id": "baby-food",
+    "name": "Baby food",
+    "category": "Baby",
+    "unit": "jar"
+  },
+  {
+    "id": "diapers",
+    "name": "Diapers",
+    "category": "Baby",
+    "unit": "pack"
+  },
+  {
+    "id": "wipes-baby",
+    "name": "Baby wipes",
+    "category": "Baby",
+    "unit": "pack"
+  },
+  {
+    "id": "toothpaste",
+    "name": "Toothpaste",
+    "category": "Hygiene",
+    "unit": "tube"
+  },
+  {
+    "id": "soap-bar",
+    "name": "Bar soap",
+    "category": "Hygiene",
+    "unit": "bar"
+  },
+  {
+    "id": "shampoo",
+    "name": "Shampoo",
+    "category": "Hygiene",
+    "unit": "bottle"
+  },
+  {
+    "id": "toilet-paper",
+    "name": "Toilet paper",
+    "category": "Hygiene",
+    "unit": "pack"
+  },
+  {
+    "id": "pads",
+    "name": "Menstrual pads",
+    "category": "Hygiene",
+    "unit": "pack"
+  },
+  {
+    "id": "deodorant",
+    "name": "Deodorant",
+    "category": "Hygiene",
+    "unit": "stick"
+  },
+  {
+    "id": "eggs",
+    "name": "Eggs",
+    "category": "Fresh",
+    "unit": "carton"
+  },
+  {
+    "id": "bread",
+    "name": "Bread",
+    "category": "Fresh",
+    "unit": "loaf"
+  },
+  {
+    "id": "potatoes",
+    "name": "Potatoes",
+    "category": "Fresh",
+    "unit": "bag"
+  },
+  {
+    "id": "onions",
+    "name": "Onions",
+    "category": "Fresh",
+    "unit": "bag"
+  },
+  {
+    "id": "apples",
+    "name": "Apples",
+    "category": "Fresh",
+    "unit": "bag"
+  },
+  {
+    "id": "frozen-vegetables",
+    "name": "Frozen vegetables",
+    "category": "Fresh",
+    "unit": "bag"
+  },
+  {
+    "id": "hazelnut-spread",
+    "name": "Chocolate hazelnut spread",
+    "category": "Spreads",
+    "unit": "jar"
+  },
+  {
+    "id": "hot-chocolate",
+    "name": "Hot chocolate mix",
+    "category": "Beverages",
+    "unit": "tin"
+  },
+  {
+    "id": "bagels",
+    "name": "Bagels",
+    "category": "Fresh",
+    "unit": "bag"
+  }
+]

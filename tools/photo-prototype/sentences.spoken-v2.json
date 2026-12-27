@@ -1,0 +1,671 @@
+[
+  {
+    "text": "Uh, so we got 24 cans of corn and um, 12 creamed corn.",
+    "expected": [
+      {
+        "item_id": "corn",
+        "qty": 24
+      },
+      {
+        "item_id": "creamed-corn",
+        "qty": 12
+      }
+    ],
+    "prompt": "uh so we got 24 cans of corn and um 12 creamed corn"
+  },
+  {
+    "text": "48 tomato paste.",
+    "expected": [
+      {
+        "item_id": "tomato-paste",
+        "qty": 48
+      }
+    ],
+    "prompt": "forty eight tomato paste"
+  },
+  {
+    "text": "66 crushed tomatoes and six to sized tomatoes.",
+    "expected": [
+      {
+        "item_id": "tomatoes-crushed",
+        "qty": 6
+      },
+      {
+        "item_id": "tomatoes",
+        "qty": 6
+      }
+    ],
+    "prompt": "6 crushed tomatoes and 6 diced tomatoes"
+  },
+  {
+    "text": "20 tomatoes.",
+    "expected": [
+      {
+        "item_id": null,
+        "qty": 20,
+        "note": "diced, crushed or paste: should ask"
+      }
+    ],
+    "prompt": "20 tomatoes"
+  },
+  {
+    "text": "15 beans.",
+    "expected": [
+      {
+        "item_id": null,
+        "qty": 15,
+        "note": "many bean items: should ask"
+      }
+    ],
+    "prompt": "15 beans"
+  },
+  {
+    "text": "10 black beans. 10 Navy beans. 10 baked beans.",
+    "expected": [
+      {
+        "item_id": "black-beans",
+        "qty": 10
+      },
+      {
+        "item_id": "navy-beans",
+        "qty": 10
+      },
+      {
+        "item_id": "baked-beans",
+        "qty": 10
+      }
+    ],
+    "prompt": "10 black beans 10 navy beans 10 baked beans"
+  },
+  {
+    "text": "12 tuna pouches.",
+    "expected": [
+      {
+        "item_id": "tuna-pouch",
+        "qty": 12
+      }
+    ],
+    "prompt": "12 tuna pouches"
+  },
+  {
+    "text": "Fibrous.",
+    "expected": [
+      {
+        "item_id": null,
+        "qty": 5,
+        "note": "white, brown or basmati: should ask"
+      }
+    ],
+    "prompt": "5 rice"
+  },
+  {
+    "text": "5 bags of brown rice and three basmati.",
+    "expected": [
+      {
+        "item_id": "rice-brown",
+        "qty": 5
+      },
+      {
+        "item_id": "rice-basmati",
+        "qty": 3
+      }
+    ],
+    "prompt": "5 bags of brown rice and 3 basmati"
+  },
+  {
+    "text": "So 40.",
+    "expected": [
+      {
+        "item_id": null,
+        "qty": 40,
+        "note": "which soup: should ask"
+      }
+    ],
+    "prompt": "soup 40"
+  },
+  {
+    "text": "20 mushroom soup and 15 vegetable soup.",
+    "expected": [
+      {
+        "item_id": "soup-mushroom",
+        "qty": 20
+      },
+      {
+        "item_id": "soup-vegetable",
+        "qty": 15
+      }
+    ],
+    "prompt": "20 mushroom soup and 15 vegetable soup"
+  },
+  {
+    "text": "2 cases of chili, 12 cans in each case.",
+    "expected": [
+      {
+        "item_id": "chili",
+        "qty": 24
+      }
+    ],
+    "prompt": "two cases of chili, 12 cans in each case"
+  },
+  {
+    "text": "4 corns of eggs.",
+    "expected": [
+      {
+        "item_id": "eggs",
+        "qty": 4
+      }
+    ],
+    "prompt": "4 cartons of eggs"
+  },
+  {
+    "text": "52 loaves of bread.",
+    "expected": [
+      {
+        "item_id": "bread",
+        "qty": 52
+      }
+    ],
+    "prompt": "fifty two loaves of bread"
+  },
+  {
+    "text": "Bread tendon and bananas but 8.",
+    "expected": [
+      {
+        "item_id": "bread",
+        "qty": 10
+      },
+      {
+        "item_id": "NEW",
+        "qty": 8,
+        "note": "bananas are not in the catalog"
+      }
+    ],
+    "prompt": "bread 10 and bananas 8"
+  },
+  {
+    "text": "Milk 24.",
+    "expected": [
+      {
+        "item_id": null,
+        "qty": 24,
+        "note": "shelf-stable, powdered or evaporated: should ask"
+      }
+    ],
+    "prompt": "milk 24"
+  },
+  {
+    "text": "12 evaporated milk and six powdered milk.",
+    "expected": [
+      {
+        "item_id": "milk-evaporated",
+        "qty": 12
+      },
+      {
+        "item_id": "milk-powdered",
+        "qty": 6
+      }
+    ],
+    "prompt": "12 evaporated milk and 6 powdered milk"
+  },
+  {
+    "text": "30 boxes of Katy.",
+    "expected": [
+      {
+        "item_id": "mac-cheese",
+        "qty": 30
+      }
+    ],
+    "prompt": "30 boxes of KD"
+  },
+  {
+    "text": "PB12 and Jam 12.",
+    "expected": [
+      {
+        "item_id": "peanut-butter",
+        "qty": 12
+      },
+      {
+        "item_id": "jam",
+        "qty": 12
+      }
+    ],
+    "prompt": "pb 12 and jam 12"
+  },
+  {
+    "text": "12 juice.",
+    "expected": [
+      {
+        "item_id": null,
+        "qty": 12,
+        "note": "boxes or bottles: should ask"
+      }
+    ],
+    "prompt": "12 juice"
+  },
+  {
+    "text": "24 juice boxes",
+    "expected": [
+      {
+        "item_id": "juice-box",
+        "qty": 24
+      }
+    ],
+    "prompt": "24 juice boxes"
+  },
+  {
+    "text": "Salt 6, Sugar 10. Brown sugar 4.",
+    "expected": [
+      {
+        "item_id": "salt",
+        "qty": 6
+      },
+      {
+        "item_id": "sugar",
+        "qty": 10
+      },
+      {
+        "item_id": "brown-sugar",
+        "qty": 4
+      }
+    ],
+    "prompt": "salt 6, sugar 10, brown sugar 4"
+  },
+  {
+    "text": "Floor 10. Whole wheat flour 5.",
+    "expected": [
+      {
+        "item_id": "flour",
+        "qty": 10
+      },
+      {
+        "item_id": "flour-whole-wheat",
+        "qty": 5
+      }
+    ],
+    "prompt": "flour 10, whole wheat flour 5"
+  },
+  {
+    "text": "20 sardines, 20 Kent chicken.",
+    "expected": [
+      {
+        "item_id": "sardines",
+        "qty": 20
+      },
+      {
+        "item_id": "chicken-canned",
+        "qty": 20
+      }
+    ],
+    "prompt": "20 sardines, 20 canned chicken"
+  },
+  {
+    "text": "10 peaches 10 pears 10 pineapple",
+    "expected": [
+      {
+        "item_id": "peaches",
+        "qty": 10
+      },
+      {
+        "item_id": "pears",
+        "qty": 10
+      },
+      {
+        "item_id": "pineapple",
+        "qty": 10
+      }
+    ],
+    "prompt": "10 peaches 10 pears 10 pineapple"
+  },
+  {
+    "text": "9 applesauce. No way. 12 applesauce.",
+    "expected": [
+      {
+        "item_id": "applesauce",
+        "qty": 12
+      }
+    ],
+    "prompt": "9 apple sauce, no wait, 12 applesauce"
+  },
+  {
+    "text": "16 corns scratched that 14 corn and six peas.",
+    "expected": [
+      {
+        "item_id": "corn",
+        "qty": 14
+      },
+      {
+        "item_id": "peas-canned",
+        "qty": 6
+      }
+    ],
+    "prompt": "16 corn, scratch that, 14 corn, and 6 peas"
+  },
+  {
+    "text": "300 boxes of crackers.",
+    "expected": [
+      {
+        "item_id": "crackers",
+        "qty": 300
+      }
+    ],
+    "prompt": "300 boxes of crackers"
+  },
+  {
+    "text": "A bunch of cereal.",
+    "expected": [
+      {
+        "item_id": "cereal",
+        "qty": null,
+        "note": "vague quantity: should ask"
+      }
+    ],
+    "prompt": "a bunch of cereal"
+  },
+  {
+    "text": "Summarizing 12 oats.",
+    "expected": [
+      {
+        "item_id": null,
+        "qty": null,
+        "note": "which rice and how many: should ask"
+      },
+      {
+        "item_id": "oats",
+        "qty": 12
+      }
+    ],
+    "prompt": "some rice and 12 oats"
+  },
+  {
+    "text": "10 shampoo, 10 toothpaste and deodorant.",
+    "expected": [
+      {
+        "item_id": "shampoo",
+        "qty": 10
+      },
+      {
+        "item_id": "toothpaste",
+        "qty": 10
+      },
+      {
+        "item_id": "deodorant",
+        "qty": 10
+      }
+    ],
+    "prompt": "10 shampoo, 10 toothpaste, 10 deodorant"
+  },
+  {
+    "text": "5 packs of pads and 20 toilet paper.",
+    "expected": [
+      {
+        "item_id": "pads",
+        "qty": 5
+      },
+      {
+        "item_id": "toilet-paper",
+        "qty": 20
+      }
+    ],
+    "prompt": "5 packs of pads and 20 toilet paper"
+  },
+  {
+    "text": "Baby food. Thirty-sex formula 12.",
+    "expected": [
+      {
+        "item_id": "baby-food",
+        "qty": 36
+      },
+      {
+        "item_id": "baby-formula",
+        "qty": 12
+      }
+    ],
+    "prompt": "baby food 36 formula 12"
+  },
+  {
+    "text": "Two 10s of formula and three packs of wipes.",
+    "expected": [
+      {
+        "item_id": "baby-formula",
+        "qty": 2
+      },
+      {
+        "item_id": "wipes-baby",
+        "qty": 3
+      }
+    ],
+    "prompt": "2 tins of formula and 3 packs of wipes"
+  },
+  {
+    "text": "So he saw six. Ketchup 6, Mustard 6, Mayo 6.",
+    "expected": [
+      {
+        "item_id": "soy-sauce",
+        "qty": 6
+      },
+      {
+        "item_id": "ketchup",
+        "qty": 6
+      },
+      {
+        "item_id": "mustard",
+        "qty": 6
+      },
+      {
+        "item_id": "mayonnaise",
+        "qty": 6
+      }
+    ],
+    "prompt": "soy sauce 6, ketchup 6, mustard 6, mayo 6"
+  },
+  {
+    "text": "Olive oil, foreign vegetable oil, tan.",
+    "expected": [
+      {
+        "item_id": "olive-oil",
+        "qty": 4
+      },
+      {
+        "item_id": "oil",
+        "qty": 10
+      }
+    ],
+    "prompt": "olive oil 4 and vegetable oil 10"
+  },
+  {
+    "text": "Oil 8. Oil 8.",
+    "expected": [
+      {
+        "item_id": null,
+        "qty": 8,
+        "note": "vegetable or olive: should ask"
+      }
+    ],
+    "prompt": "oil 8"
+  },
+  {
+    "text": "12 chickpeas and 12 lentils.",
+    "expected": [
+      {
+        "item_id": "chickpeas",
+        "qty": 12
+      },
+      {
+        "item_id": null,
+        "qty": 12,
+        "note": "canned or dry lentils: should ask"
+      }
+    ],
+    "prompt": "12 chickpeas and 12 lentils"
+  },
+  {
+    "text": "Pasta sauce 20 and hot sauce 5.",
+    "expected": [
+      {
+        "item_id": "pasta-sauce",
+        "qty": 20
+      },
+      {
+        "item_id": "NEW",
+        "qty": 5,
+        "note": "hot sauce is not in the catalog"
+      }
+    ],
+    "prompt": "pasta sauce 20 and hot sauce 5"
+  },
+  {
+    "text": "7 jars of salsa.",
+    "expected": [
+      {
+        "item_id": "NEW",
+        "qty": 7,
+        "note": "salsa is not in the catalog"
+      }
+    ],
+    "prompt": "7 jars of salsa"
+  },
+  {
+    "text": "Four boxes of fusilli, 6 spaghetti, 2 macaroni, 3 penne.",
+    "expected": [
+      {
+        "item_id": "pasta-fusilli",
+        "qty": 4
+      },
+      {
+        "item_id": "pasta-spaghetti",
+        "qty": 6
+      },
+      {
+        "item_id": "pasta-macaroni",
+        "qty": 2
+      },
+      {
+        "item_id": "pasta-penne",
+        "qty": 3
+      }
+    ],
+    "prompt": "four boxes of fusilli, six spaghetti, two macaroni, three penne"
+  },
+  {
+    "text": "Keynote 3. Couscous 3.",
+    "expected": [
+      {
+        "item_id": "quinoa",
+        "qty": 3
+      },
+      {
+        "item_id": "couscous",
+        "qty": 3
+      }
+    ],
+    "prompt": "quinoa 3 couscous 3"
+  },
+  {
+    "text": "16 kins of kidney means.",
+    "expected": [
+      {
+        "item_id": "kidney-beans",
+        "qty": 16
+      }
+    ],
+    "prompt": "sixteen cans of kidney means"
+  },
+  {
+    "text": "10 You took tuna, salmon and sardines.",
+    "expected": [
+      {
+        "item_id": "tuna",
+        "qty": 10
+      },
+      {
+        "item_id": "salmon",
+        "qty": 10
+      },
+      {
+        "item_id": "sardines",
+        "qty": 10
+      }
+    ],
+    "prompt": "10 each of canned tuna, salmon and sardines"
+  },
+  {
+    "text": "Pokémon 5. Chips 5. Cookies 5.",
+    "expected": [
+      {
+        "item_id": "popcorn",
+        "qty": 5
+      },
+      {
+        "item_id": "chips",
+        "qty": 5
+      },
+      {
+        "item_id": "cookies",
+        "qty": 5
+      }
+    ],
+    "prompt": "popcorn 5 chips 5 cookies 5"
+  },
+  {
+    "text": "10 coffee and 10 tea.",
+    "expected": [
+      {
+        "item_id": "coffee",
+        "qty": 10
+      },
+      {
+        "item_id": "tea",
+        "qty": 10
+      }
+    ],
+    "prompt": "10 coffee and 10 tea"
+  },
+  {
+    "text": "potatoes 20 onions 15 apples 10",
+    "expected": [
+      {
+        "item_id": "potatoes",
+        "qty": 20
+      },
+      {
+        "item_id": "onions",
+        "qty": 15
+      },
+      {
+        "item_id": "apples",
+        "qty": 10
+      }
+    ],
+    "prompt": "potatoes 20, onions 15, apples 10"
+  },
+  {
+    "text": "12 bags of frozen vegetables.",
+    "expected": [
+      {
+        "item_id": "frozen-vegetables",
+        "qty": 12
+      }
+    ],
+    "prompt": "12 bags of frozen vegetables"
+  },
+  {
+    "text": "OK that's everything for today",
+    "expected": [],
+    "prompt": "okay that's everything for today"
+  },
+  {
+    "text": "12 maïs ont conservé 6 au moment.",
+    "lang": "fr-CA",
+    "expected": [
+      {
+        "item_id": "corn",
+        "qty": 12
+      },
+      {
+        "item_id": "salmon",
+        "qty": 6
+      }
+    ],
+    "prompt": "douze maïs en conserve et six saumon"
+  }
+]
