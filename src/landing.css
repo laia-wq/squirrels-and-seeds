@@ -242,8 +242,8 @@
 button.mk-btn { appearance: none; border: 0; font: inherit; font-weight: 700; cursor: pointer; transition: filter 0.2s, transform 0.15s; }
 button.mk-btn:hover { filter: brightness(1.15); }
 button.mk-btn:active { transform: scale(0.97); }
-.mk-btn.done { background: var(--sagel); color: var(--forest); }
-.mk-link { appearance: none; background: none; border: 0; padding: 6px 4px; font: 700 13px Figtree, system-ui, sans-serif; color: var(--forest); text-decoration: underline; cursor: pointer; }
+.mk-btn.done { background: var(--sagel); color: var(--forest); animation: mkpop 0.5s var(--ease); }
+@keyframes mkpop { from { transform: scale(0.92); opacity: 0.6; } to { transform: none; opacity: 1; } }
 /* two versions of a scene sit on top of each other, so the picture never changes height when one replaces the other */
 .mk-swap { display: grid; }
 .mk-layer { grid-area: 1 / 1; min-width: 0; transition: opacity 0.35s var(--ease), transform 0.35s var(--ease); }

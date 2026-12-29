@@ -136,13 +136,19 @@ function PhotoShot({ on }: { on: boolean }) {
 }
 
 function MockVoice({ active }: { active: boolean }) {
-  const { scene, pick } = useScenes(active, 2, 7200);
+  // Slow beats, like the other pictures: each scene tells its story, presses the button, and rests before the next one
+  const { scene, pick } = useScenes(active, 2, 12500);
   const say = active && scene === 0;
-  const typed = useTween(say ? sayLen : 0, 2600);
-  const tidy = useAfter(say, 3300);
-  const found = useAfter(say, 3900);
-  const seen = useAfter(active && scene === 1, 400);
-  const listed = useAfter(active && scene === 1, 2600);
+  const photo = active && scene === 1;
+  const typed = useTween(say ? sayLen : 0, 4200);
+  const tidy = useAfter(say, 5000);
+  const found = useAfter(say, 5900);
+  const aboutSay = useAfter(say, 8100); // the button dips just before it is pressed
+  const autoSay = useAfter(say, 8550);
+  const seen = useAfter(photo, 600);
+  const listed = useAfter(photo, 4200);
+  const aboutPhoto = useAfter(photo, 7300);
+  const autoPhoto = useAfter(photo, 7750);
   let left = Math.round(typed);
   const shown = sayParts
     .map((p) => {
@@ -157,17 +163,19 @@ function MockVoice({ active }: { active: boolean }) {
     { n: 'Pasta', q: 2, u: 'boxes' },
   ];
   // Pressing the button ticks off what was understood, right on the same screen. Each scene keeps its own state.
-  const [added, setAdded] = useState<[boolean, boolean]>([false, false]);
+  const [clicked, setClicked] = useState<[boolean, boolean]>([false, false]);
   useEffect(() => {
     if (active) return;
-    const t = window.setTimeout(() => setAdded([false, false]), 700);
+    const t = window.setTimeout(() => setClicked([false, false]), 700);
     return () => window.clearTimeout(t);
   }, [active]);
   const press = () => {
     pick(scene); // a click stops the scenes flipping on their own
-    setAdded((a) => (scene === 0 ? [true, a[1]] : [a[0], true]));
+    setClicked((a) => (scene === 0 ? [true, a[1]] : [a[0], true]));
   };
-  const clear = () => setAdded((a) => (scene === 0 ? [false, a[1]] : [a[0], false]));
+  // Pressed by the picture itself, or by a visitor
+  const added: [boolean, boolean] = [clicked[0] || autoSay, clicked[1] || autoPhoto];
+  const dipping = scene === 0 ? aboutSay : aboutPhoto;
   return (
     <div className="mk">
       <p className="mk-title">What came in?</p>
@@ -246,15 +254,10 @@ function MockVoice({ active }: { active: boolean }) {
       </Gallery>
       <div className="mk-foot">
         {added[scene] ? (
-          <>
-            <span className="mk-btn done">Added ✓</span>
-            <button type="button" className="mk-link" onClick={clear}>
-              Start over
-            </button>
-          </>
+          <span className="mk-btn done">Added ✓</span>
         ) : (
           <>
-            <button type="button" className="mk-btn" onClick={press}>
+            <button type="button" className={`mk-btn${dipping ? ' pressed' : ''}`} onClick={press}>
               Add to the donation
             </button>
             <span className="mk-sub">Nothing is added until you’ve looked</span>
@@ -813,8 +816,8 @@ const panels: Panel[] = [
     id: 'voice',
     tab: 'Voice & photo',
     fresh: true,
-    lead: 'Say it or snap it',
-    rest: ', and the form fills itself in. Ums, a changed number or the wrong unit are fine. You check it, then add it.',
+    lead: 'Too lazy to type?',
+    rest: ' No problem, say it or snap it instead.',
     mock: (a) => <MockVoice active={a} />,
   },
   {

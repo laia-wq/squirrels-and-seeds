@@ -123,32 +123,32 @@ function InquiryForm({ idPrefix = 'inq', onSent }: { idPrefix?: string; onSent?:
         </label>
         <label>
           <span>
-            Phone <i>optional</i>
+            Phone
           </span>
           <input type="tel" name="phone" maxLength={40} autoComplete="tel" />
         </label>
       </div>
       <label>
         <span>
-          What does your organization do? <i>optional</i>
+          What does your organization do?
         </span>
         <textarea name="what" rows={2} maxLength={2000} />
       </label>
       <label>
         <span>
-          How do you track donations today? <i>optional</i>
+          How do you track donations today?
         </span>
         <textarea name="track" rows={2} maxLength={2000} placeholder="A spreadsheet, paper, nothing yet..." />
       </label>
       <label>
         <span>
-          Questions, or anything else I should know <i>optional</i>
+          Questions, or anything else I should know
         </span>
         <textarea name="questions" rows={3} maxLength={3000} />
       </label>
       <label>
         <span>
-          Best time to talk <i>optional</i>
+          Best time to talk
         </span>
         <input name="time" maxLength={200} placeholder="For example, weekday mornings" />
       </label>
