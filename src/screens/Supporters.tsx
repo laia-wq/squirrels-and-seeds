@@ -39,7 +39,6 @@ export function Supporters() {
       <div className="head">
         <div>
           <h1>Supporters</h1>
-          <p className="sub">Donors, organizers and partners, and what each has helped with</p>
         </div>
       </div>
       <div className="tools">
@@ -60,12 +59,11 @@ export function Supporters() {
               setNewId('');
               if (id) setSelected(id);
             }}
-            help="Type a name to add, or to find an existing one"
           />
         </div>
       )}
       <div className="card" style={{ padding: '8px 14px' }}>
-        {list.length === 0 && <p className="sub" style={{ padding: 16 }}>No supporters yet. They are added when you receive a donation or plan a drive.</p>}
+        {list.length === 0 && <p className="sub" style={{ padding: 16 }}>No supporters yet</p>}
         <ul>
           {list.map((p) => {
             const s = data.partySummaries.find((x) => x.party_id === p.id);

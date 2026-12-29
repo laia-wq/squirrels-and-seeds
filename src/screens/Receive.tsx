@@ -697,7 +697,7 @@ export function Receive() {
       const observations = lines.flatMap((l) => {
         const loc = l.locationId || defaultLoc();
         if (l.kind !== 'item' || !loc) return [];
-        const mapPic = mapPictureFor(data.locations, data.areas, loc, l.areaId || null);
+        const mapPic = l.areaId ? mapPictureFor(data.locations, data.areas, loc, l.areaId) : null;
         const showPic = Boolean(mapPic) && l.showPic !== false && !l.ownPic;
         return [
           ...(l.level ? [{ item_id: l.itemId, location_id: loc, kind: 'level', level: l.level }] : []),
@@ -860,7 +860,7 @@ export function Receive() {
                 {/* Where the map has a picture of this spot, it can be shown with the item, or the item can have its own */}
                 {l.kind === 'item' && (
                   <PictureChoice
-                    mapPic={mapPictureFor(data.locations, data.areas, l.locationId || defaultLoc(), l.areaId || null)}
+                    mapPic={l.areaId ? mapPictureFor(data.locations, data.areas, l.locationId || defaultLoc(), l.areaId) : null}
                     show={l.showPic !== false}
                     onShow={(v) => patch(l.key, { showPic: v })}
                     ownSaved={false}

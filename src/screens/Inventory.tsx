@@ -647,13 +647,13 @@ function NoteEditor(props: {
   // Older maps mark spots on the place's picture: a note pointing at one still highlights it there
   const pinnedNote = shown?.area_id && data.areas.find((a) => a.id === shown.area_id)?.x != null ? shown : undefined;
   const { image } = useMapImage(pinnedNote ? pinnedNote.location_id : undefined);
-  const mapPic = mapPictureFor(data.locations, data.areas, loc, areaId || null);
+  // The picture choice only comes up once a spot is chosen that has a picture on the map (its own, or its place's)
+  const mapPic = areaId ? mapPictureFor(data.locations, data.areas, loc, areaId) : null;
   const ownSaved = data.photos.some((p) => p.item_id === props.itemId && p.location_id === loc);
   if (props.locations.length === 0) return null;
   return (
     <>
       <Head title="Where to find it" />
-      {notes.length === 0 && <p className="sub">No note yet</p>}
       {notes.map((n) => (
         <p key={n.location_id} style={{ margin: '6px 0' }}>
           {props.manyPlaces && props.locations.length > 1 && <b>{props.locations.find((l) => l.id === n.location_id)?.name}: </b>}
@@ -678,6 +678,7 @@ function NoteEditor(props: {
             // The item's own picture is saved first, so it shows as soon as the note does
             if (ownNew) await props.onPicture(loc, ownNew);
             await props.onSave(loc, text.trim(), areaId || undefined, Boolean(mapPic) && showPic && !ownNew && !ownSaved);
+            setShowPic(true);
             setText('');
             setAreaId('');
             setOwnNew(null);
@@ -687,7 +688,7 @@ function NoteEditor(props: {
         {/* The place is already chosen at the top of the panel, so it is only asked when several are shown */}
         {props.manyPlaces && props.locations.length > 1 && (
           <>
-            <label htmlFor="note-loc">Place</label>
+            <label className="sr-only" htmlFor="note-loc">Place</label>
             <select id="note-loc" value={loc} onChange={(e) => { setLoc(e.target.value); setAreaId(''); setOwnNew(null); }}>
               {props.locations.map((l) => (
                 <option key={l.id} value={l.id}>
@@ -699,9 +700,9 @@ function NoteEditor(props: {
         )}
         {spots.length > 0 && (
           <>
-            <label htmlFor="note-area">Spot</label>
-            <select id="note-area" value={areaId} onChange={(e) => { setAreaId(e.target.value); setOwnNew(null); }}>
-              <option value="">Anywhere</option>
+            <label className="sr-only" htmlFor="note-area">Spot</label>
+            <select id="note-area" value={areaId} style={{ marginBottom: 8 }} onChange={(e) => { setAreaId(e.target.value); setOwnNew(null); }}>
+              <option value="">Spot</option>
               {spots.map((s) => (
                 <option key={s.area.id} value={s.area.id}>
                   {s.label}
@@ -710,14 +711,12 @@ function NoteEditor(props: {
             </select>
           </>
         )}
-        <label htmlFor="note-text">{spots.length > 0 ? 'More detail' : 'Where exactly?'}</label>
-        <input id="note-text" value={text} placeholder="Closet B, shelf 2" onChange={(e) => setText(e.target.value)} />
-        {/* Offered where the map already has a picture of the spot (or place), or the item has one of its own */}
+        {/* Offered only for a spot that has a picture on the map */}
         <PictureChoice
           mapPic={mapPic}
           show={showPic}
           onShow={setShowPic}
-          ownSaved={ownSaved}
+          ownSaved={Boolean(mapPic) && ownSaved}
           itemId={props.itemId}
           placeId={loc}
           ownNew={ownNew}
@@ -725,9 +724,13 @@ function NoteEditor(props: {
           onRemoveSaved={() => void props.onPicture(loc, null)}
           onError={toast}
         />
-        <button className="btn alt sm" style={{ marginTop: 10 }} disabled={!text.trim() && !areaId}>
-          Save
-        </button>
+        <div className="addspot">
+          <label className="sr-only" htmlFor="note-text">{spots.length > 0 ? 'More detail' : 'Where exactly?'}</label>
+          <input id="note-text" value={text} placeholder={spots.length > 0 ? 'More detail' : 'Closet B, shelf 2'} onChange={(e) => setText(e.target.value)} />
+          <button className="btn alt sm" disabled={!text.trim() && !areaId}>
+            Save
+          </button>
+        </div>
       </form>
     </>
   );

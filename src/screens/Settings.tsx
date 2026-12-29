@@ -140,7 +140,6 @@ function AskCard() {
     <form className="card" onSubmit={save} aria-labelledby="ask-h">
       <h2 id="ask-h">What to ask</h2>
       <h3 className="askhead">When a donation comes in</h3>
-      <p className="sub" style={{ margin: '0 0 4px', fontSize: 14 }}>The item, amount and place are always asked.</p>
       {receiveFieldRows.map((r) => (
         <AskRow
           key={r.key}
@@ -324,7 +323,6 @@ function ProgramsCard() {
   return (
     <section className="card" aria-labelledby="prog-h">
       <h2 id="prog-h">Programs</h2>
-      <p className="sub" style={{ fontSize: 15 }}>Each program has its own items, drives, needs and history. Places are shared.</p>
       {data.programs.map((p) => (
         <div key={p.id} className="row" style={{ alignItems: 'center', gap: 12 }}>
           <label className="sr-only" htmlFor={`pg-${p.id}`}>

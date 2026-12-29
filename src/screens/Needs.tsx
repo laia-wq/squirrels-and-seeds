@@ -57,9 +57,6 @@ export function Needs() {
 
         <div className="card">
           <h2>Posted needs</h2>
-          <p className="sub" style={{ marginTop: 4 }}>
-            Written down by staff. These do not depend on any stock record.
-          </p>
           {data.needs.length === 0 && <p className="sub">No needs posted yet</p>}
           <ul>
             {data.needs.map((n) => {
@@ -98,8 +95,8 @@ export function Needs() {
                       <button className="linkbtn" style={{ color: 'var(--forest)' }} onClick={() => void setStatus(n, 'resolved')}>
                         Met
                       </button>
-                      <button className="linkbtn danger" onClick={() => void setStatus(n, 'dismissed')}>
-                        Remove
+                      <button type="button" className="xbtn" title="Remove" aria-label={`Remove ${n.title ?? item?.name ?? cat?.name ?? 'this need'}`} onClick={() => void setStatus(n, 'dismissed')}>
+                        ×
                       </button>
                     </>
                   ) : (

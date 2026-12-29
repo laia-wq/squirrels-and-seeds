@@ -390,7 +390,7 @@ export function GiveOut() {
         <div className="card sticky">
           <h2>In the cart</h2>
           {cartLines.length === 0 ? (
-            <p className="sub">Nothing yet. Pick items from the left.</p>
+            <p className="sub">Nothing yet</p>
           ) : (
             <ul>
               {cartLines.map((l) => (

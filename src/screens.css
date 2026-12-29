@@ -111,6 +111,15 @@ button.mappin:hover { background: #2c5440; }
 .crumbs button { color: var(--forest); font-weight: 600; text-decoration: underline; text-decoration-color: transparent; padding: 6px 2px; min-height: 36px; }
 .crumbs button:hover { text-decoration-color: currentColor; }
 .crumbs b { color: var(--ink, inherit); font-weight: 700; padding: 6px 2px; }
+.titlerow { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 14px; min-height: 44px; }
+.titlerow .spottitle { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.titleedit { display: flex; align-items: center; gap: 4px; margin: 0 0 14px; min-height: 44px; }
+.titleedit input { flex: 1; min-width: 0; margin: 0; font: 600 20px Fraunces, Georgia, serif; }
+.iconbtn { width: 40px; height: 40px; min-height: 0; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 4px; border-radius: 10px; color: var(--mute); background: none; border: 0; cursor: pointer; }
+.iconbtn:hover:not(:disabled), .iconbtn:focus-visible { color: var(--forest); background: var(--sagel); }
+.iconbtn:disabled { opacity: 0.35; cursor: default; }
+.iconbtn.danger:hover:not(:disabled) { color: #9a3a22; background: rgba(154, 58, 34, 0.1); }
+.iconbtn.armed { width: auto; padding: 0 10px; color: #9a3a22; background: rgba(154, 58, 34, 0.1); font-weight: 700; font-size: 14px; }
 .spottitle { margin: 0 0 14px; font-size: 26px; }
 .picbox { margin: 0 0 18px; }
 .picbox .mapview { max-height: 460px; }
@@ -138,8 +147,8 @@ button.mappin:hover { background: #2c5440; }
 .itempic img { width: 100%; max-height: 260px; object-fit: contain; display: block; border-radius: 12px; background: var(--line); }
 .itempic figcaption { margin-top: 4px; font-size: 13px; color: var(--mute); }
 .itempic.skeleton { height: 140px; border-radius: 12px; background: var(--line); opacity: 0.5; }
-.pickpic { display: flex; gap: 12px; align-items: center; margin: 10px 0 4px; padding: 10px; border: 1.5px solid var(--line); border-radius: 12px; background: var(--card); }
-.pickpic img, .pickpic-blank { width: 64px; height: 64px; flex: none; object-fit: cover; border-radius: 10px; background: var(--line); }
+.pickpic { display: flex; gap: 10px; align-items: center; margin: 0 0 8px; padding: 8px; border: 1.5px solid var(--line); border-radius: 12px; background: var(--card); }
+.pickpic img, .pickpic-blank { width: 48px; height: 48px; flex: none; object-fit: cover; border-radius: 10px; background: var(--line); }
 .pickpic-body { display: grid; gap: 4px; min-width: 0; }
 .pickpic-links { display: flex; gap: 14px; flex-wrap: wrap; font-size: 13px; }
 @media (max-width: 560px) {

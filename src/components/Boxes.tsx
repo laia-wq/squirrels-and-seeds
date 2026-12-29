@@ -67,7 +67,7 @@ export function BoxEditor(props: { box: Box | null; initialLines?: BoxLine[]; on
       <input id="box-name" autoFocus value={name} onChange={(e) => setName(e.target.value)} />
 
       <h3 style={{ marginTop: 16 }}>What is in it</h3>
-      {lines.length === 0 && <p className="sub">Nothing yet. Search for an item below.</p>}
+      {lines.length === 0 && <p className="sub">Nothing yet</p>}
       <ul>
         {lines.map((l) => {
           const item = itemOf(l.item_id);

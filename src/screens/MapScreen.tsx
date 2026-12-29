@@ -37,6 +37,7 @@ export function MapScreen() {
   const [newName, setNewName] = useState('');
   const [rename, setRename] = useState('');
   const [sure, setSure] = useState(false);
+  const [editing, setEditing] = useState(false);
   const [showAll, setShowAll] = useState(false);
 
   const place = places.find((p) => p.id === placeId) ?? null;
@@ -53,6 +54,7 @@ export function MapScreen() {
     setNewName('');
     setRename(spot?.name ?? place?.name ?? '');
     setSure(false);
+    setEditing(false);
     setShowAll(false);
   }, [placeId, spotId, place?.name, spot?.name]);
 
@@ -246,7 +248,50 @@ export function MapScreen() {
         )}
       </nav>
 
-      <h2 className="spottitle">{where.name}</h2>
+      {editing ? (
+        <form className="titleedit" onSubmit={saveName} onKeyDown={(e) => e.key === 'Escape' && setEditing(false)}>
+          <label className="sr-only" htmlFor="map-rename">
+            Name
+          </label>
+          <input id="map-rename" autoFocus value={rename} onChange={(e) => setRename(e.target.value)} />
+          <button className="iconbtn" title="Save" aria-label="Save name" disabled={busy || !rename.trim() || rename.trim() === where.name}>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M5 12.5l4.5 4.5L19 7.5" />
+            </svg>
+          </button>
+          {spot && (
+            <button
+              type="button"
+              className={`iconbtn danger${sure ? ' armed' : ''}`}
+              title={sure ? 'Tap again to remove' : 'Remove'}
+              aria-label={sure ? (inside.length > 0 ? 'Tap again to remove it and what is inside' : 'Tap again to remove it') : 'Remove this spot'}
+              disabled={busy}
+              onClick={removeSpot}
+            >
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13M10 11v6M14 11v6" />
+              </svg>
+              {sure && <span>Sure?</span>}
+            </button>
+          )}
+          <button type="button" className="iconbtn" title="Cancel" aria-label="Cancel" onClick={() => setEditing(false)}>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
+              <path d="M6 6l12 12M18 6L6 18" />
+            </svg>
+          </button>
+        </form>
+      ) : (
+        <div className="titlerow">
+          <h2 className="spottitle">{where.name}</h2>
+          {canEditCatalog && (
+            <button type="button" className="iconbtn" title={`Edit this ${placeNoun}`} aria-label={`Edit this ${placeNoun}`} onClick={() => setEditing(true)}>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4" />
+              </svg>
+            </button>
+          )}
+        </div>
+      )}
 
       {hasPicture && loading && <div className="picbox skeleton" aria-busy="true" />}
       {hasPicture && !loading && image && (
@@ -345,28 +390,6 @@ export function MapScreen() {
           </>
         )}
       </section>
-
-      {canEditCatalog && (
-        <details className="more">
-          <summary>Edit this {placeNoun}</summary>
-          <form className="addspot" onSubmit={saveName} style={{ marginTop: 10 }}>
-            <label className="sr-only" htmlFor="map-rename">
-              Name
-            </label>
-            <input id="map-rename" value={rename} onChange={(e) => setRename(e.target.value)} />
-            <button className="btn alt sm" disabled={busy || !rename.trim() || rename.trim() === where.name}>
-              Save
-            </button>
-          </form>
-          {spot && (
-            <p style={{ margin: '12px 0 0' }}>
-              <button type="button" className="subtle" disabled={busy} onClick={removeSpot}>
-                {sure ? (inside.length > 0 ? 'Tap again: remove it and what is inside' : 'Tap again to remove') : 'Remove this spot'}
-              </button>
-            </p>
-          )}
-        </details>
-      )}
 
       {peek && <ItemDrawer itemId={peek} onClose={() => setPeek(null)} />}
     </>

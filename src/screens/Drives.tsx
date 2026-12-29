@@ -241,8 +241,8 @@ function TargetRows({ rows, setRows }: { rows: DraftTarget[]; setRows: (r: Draft
             <input id={`g-unit-${r.key}`} list="goal-units" value={r.unit} placeholder="kg, cans…" onChange={(e) => patch(r.key, { unit: e.target.value })} />
           </div>
           {rows.length > 1 && (
-            <button type="button" className="linkbtn danger" onClick={() => setRows(rows.filter((x) => x.key !== r.key))}>
-              Remove
+            <button type="button" className="xbtn" title="Remove" aria-label="Remove this row" onClick={() => setRows(rows.filter((x) => x.key !== r.key))}>
+              ×
             </button>
           )}
         </div>
@@ -842,8 +842,8 @@ function EditDrive(props: {
                   {fmtQty(t.target_quantity)} {t.unit}
                 </small>
               </span>
-              <button type="button" className="linkbtn danger" onClick={() => setRemoved((r) => [...r, t.target_id])}>
-                Remove
+              <button type="button" className="xbtn" title="Remove" aria-label="Remove this goal" onClick={() => setRemoved((r) => [...r, t.target_id])}>
+                ×
               </button>
             </li>
           ))}

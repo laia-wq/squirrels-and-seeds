@@ -978,12 +978,7 @@ export function Trends(props: {
           {editing ? 'Done' : 'Edit'}
         </button>
       </div>
-      <p className="sub">
-        {mode === 'weight'
-          ? 'Everything in pounds: things sold by weight, and things counted by the piece when one piece’s weight is known.'
-          : 'Things counted one by one (cans, packs, pieces).'}{' '}
-        {filterWords ? `Showing: ${filterWords}.` : 'Showing everything.'}
-      </p>
+      {filterWords && <p className="sub">Showing: {filterWords}</p>}
       <div className="tr-controls">
         {weighed > 0 && counted > 0 && (
           <div className="chips" role="group" aria-label="What to measure">

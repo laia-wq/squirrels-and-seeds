@@ -83,7 +83,6 @@ export function Count() {
                   );
                 })}
               </ul>
-              <p className="sub">A difference usually means some items went out without being logged. That is normal, and counting keeps the numbers honest.</p>
             </>
           )}
           <div style={{ display: 'flex', gap: 10, marginTop: 16 }}>
@@ -104,7 +103,6 @@ export function Count() {
       <div className="head">
         <div>
           <h1>Stock check</h1>
-          <p className="sub">Count what is on the shelf and type the number. Leave anything you did not count blank.</p>
         </div>
       </div>
       {stockLocs.length === 0 ? (

@@ -107,7 +107,6 @@ export function Team() {
       <div className="head">
         <div>
           <h1>Team</h1>
-          <p className="sub">Who can use {org.organizationName}, and what they can see.</p>
         </div>
       </div>
 

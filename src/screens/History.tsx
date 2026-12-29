@@ -297,7 +297,6 @@ export function History() {
       <div className="head">
         <div>
           <h1>History</h1>
-          <p className="sub">Everything received, given out, counted and moved</p>
         </div>
       </div>
 
@@ -390,11 +389,6 @@ export function History() {
                   </div>
                 )}
               </div>
-              {(weights.inLb > 0 || weights.outLb > 0) && (
-                <p className="sub" style={{ marginTop: 8 }}>
-                  Pounds count items whose weight is known
-                </p>
-              )}
 
               <div style={{ marginTop: 16 }}>
                 <Trends
