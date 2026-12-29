@@ -855,8 +855,12 @@ export function Receive() {
                     </select>
                   </>
                 )}
-                <label htmlFor={`n-${l.key}`}>{spots.length > 0 ? 'More detail' : 'Which shelf or spot'}{tag(rf.where)}</label>
-                <input id={`n-${l.key}`} value={l.note} placeholder="Closet B, shelf 2" onChange={(e) => patch(l.key, { note: e.target.value })} />
+                {(spots.length === 0 || l.areaId || l.note) && (
+                  <>
+                    <label htmlFor={`n-${l.key}`}>{spots.length > 0 ? 'More detail' : 'Which shelf or spot'}{tag(rf.where)}</label>
+                    <input id={`n-${l.key}`} value={l.note} placeholder="Closet B, shelf 2" onChange={(e) => patch(l.key, { note: e.target.value })} />
+                  </>
+                )}
                 {/* Where the map has a picture of this spot, it can be shown with the item, or the item can have its own */}
                 {l.kind === 'item' && (
                   <PictureChoice
@@ -1236,8 +1240,12 @@ export function Receive() {
                           </select>
                         </>
                       )}
-                      <label htmlFor="st-note">Which shelf or spot{tagOf(rf.where)}</label>
-                      <input id="st-note" value={stNote} placeholder="Closet B, shelf 2" onChange={(e) => setStNote(e.target.value)} />
+                      {(!data.areas.some((a) => a.location_id === defaultLoc()) || stArea || stNote) && (
+                        <>
+                          <label htmlFor="st-note">{stArea || data.areas.some((a) => a.location_id === defaultLoc()) ? 'More detail' : 'Which shelf or spot'}{tagOf(rf.where)}</label>
+                          <input id="st-note" value={stNote} placeholder="Closet B, shelf 2" onChange={(e) => setStNote(e.target.value)} />
+                        </>
+                      )}
                     </>
                   )}
                   {showValue && staged.isNew && (
