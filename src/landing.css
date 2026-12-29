@@ -175,10 +175,9 @@
 .mk-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
 .mk-head .mk-title { margin: 0; }
 /* a quiet whisper beside the newest feature, with a little arrow toward the picture */
-.tour-psst { display: flex; align-items: flex-end; gap: 6px; margin: 18px 0 0; color: var(--mute); font: italic 400 17px Fraunces, Georgia, serif; transform: rotate(-2deg); transform-origin: left center; opacity: 0; }
-.tour-psst svg { flex: none; margin-bottom: -6px; opacity: 0.8; }
+.tour-psst { margin: 14px 0 0; color: var(--mute); font: italic 400 26px/1.2 Caveat, 'Segoe Print', 'Bradley Hand', cursive; opacity: 0; }
 .is-active .tour-psst { animation: psst 0.9s var(--ease) 1.4s both; }
-@keyframes psst { from { opacity: 0; transform: translateX(-8px) rotate(-2deg); } to { opacity: 1; transform: rotate(-2deg); } }
+@keyframes psst { from { opacity: 0; transform: translateX(-8px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .tour-psst { opacity: 1; } .is-active .tour-psst { animation: none; } }
 /* the voice and photo picture */
 .mk-live { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font: 700 12px Figtree, sans-serif; color: var(--berry); }

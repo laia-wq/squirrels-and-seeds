@@ -1251,9 +1251,6 @@ export function Tour({ onSkip }: { onSkip: () => void }) {
                     {p.fresh && (
                       <p className="tour-psst">
                         psst, this is our newest feature!
-                        <svg viewBox="0 0 46 22" width="46" height="22" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                          <path d="M2 4c10 12 24 15 40 9M36 7l6 6-8 3" />
-                        </svg>
                       </p>
                     )}
                   </div>
