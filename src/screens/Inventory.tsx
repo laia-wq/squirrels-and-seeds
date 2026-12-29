@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { supabase } from '../lib/supabase';
 import { ago, fmtQty, hasManyPlaces, itemMode, levelLabels, singular, useStock, variantText, weightNote, weightUnits, isWeightUnit } from '../lib/stock';
 import { friendlyError, rpc } from '../lib/post';
@@ -8,6 +8,28 @@ import { Drawer, LevelPill, Modal, Pill, StockPill, useToast } from '../componen
 import { MapView, useMapImage } from '../components/MapView';
 import { BarcodeScanner } from '../components/BarcodeScanner';
 import { barcodesOf, linkBarcode, normalizeCode, parseUnits, unlinkBarcode, validCode, type ItemBarcode } from '../lib/barcodes';
+
+/** A section title. Anything that needs explaining sits behind a small "?" so the page stays quiet. */
+function Head({ title, hint, first }: { title: string; hint?: ReactNode; first?: boolean }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <div className="inv-head" style={{ marginTop: first ? 6 : 20 }}>
+        <h3>{title}</h3>
+        {hint && (
+          <button type="button" className="sg-help" aria-expanded={open} aria-label={`About: ${title}`} onClick={() => setOpen((o) => !o)}>
+            ?
+          </button>
+        )}
+      </div>
+      {open && (
+        <div className="sg-helptext" role="note">
+          {hint}
+        </div>
+      )}
+    </>
+  );
+}
 
 export function Inventory() {
   const { data, go, canEditCatalog, params } = useStock();
@@ -184,7 +206,7 @@ export function Inventory() {
           <div style={{ padding: '10px 4px 2px' }}>
             <h3 style={{ margin: 0 }}>{sec.title}</h3>
             <small style={{ color: 'var(--mute)' }}>
-              {sec.note} · {sec.rows.length} {sec.rows.length === 1 ? 'item' : 'items'}
+              {sec.rows.length} {sec.rows.length === 1 ? 'item' : 'items'}
             </small>
           </div>
         )}
@@ -216,7 +238,7 @@ export function Inventory() {
                         .filter(Boolean)
                         .join(' · ')}
                       {/* With several places, how many are at each: bold numbers, with a thin line between places */}
-                      {manyPlaces && positions.length > 0 && (
+                      {manyPlaces && positions.length > 1 && (
                         <>
                           {' · '}
                           {positions.map((p) => (
@@ -281,14 +303,15 @@ function BatchList({ itemId, locations }: { itemId: string; locations: Location[
   const weekAhead = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
   const look = batches.filter((b) => b.expires_on <= weekAhead);
   const later = batches.filter((b) => b.expires_on > weekAhead);
-  const shown = showAll ? batches : [...look, ...later.slice(0, look.length > 0 ? 1 : 2)];
+  const shown = showAll ? batches : [...look.slice(0, 4), ...(look.length > 4 ? [] : later.slice(0, look.length > 0 ? 1 : 2))];
+  // The place is only worth saying when the batches are spread over more than one
+  const showPlace = hasManyPlaces(locations) && new Set(batches.map((b) => b.location_id)).size > 1;
   const hidden = batches.length - shown.length;
   return (
     <>
-      <h3>Best-before dates</h3>
+      <Head title="Best-before dates" hint="Dates of what came in, soonest first. Give-outs aren’t matched to a batch, so check the shelf for what’s left." />
       <p className="sub" style={{ fontSize: 13, margin: '4px 0 0' }}>
-        {look.length > 0 ? `${look.length} ${look.length === 1 ? 'batch needs' : 'batches need'} a look. ` : 'Nothing is close to its date. '}
-        Give-outs are not matched to a batch, so check the shelf for what is left.
+        {look.length > 0 ? `${look.length} ${look.length === 1 ? 'batch needs' : 'batches need'} a look` : 'Nothing is close to its date'}
       </p>
       <div className="card" style={{ margin: '10px 0 18px', padding: '6px 14px' }}>
         {shown.map((b) => (
@@ -296,9 +319,9 @@ function BatchList({ itemId, locations }: { itemId: string; locations: Location[
             <div className="grow">
               <b>{b.expires_on}</b>
               <small>
-                {fmtQty(b.quantity)} {b.unit ?? ''} received {ago(b.received_at)}
+                {fmtQty(b.quantity)} {b.unit ?? ''} · {ago(b.received_at)}
                 {b.frozen_on ? ` · frozen ${b.frozen_on}` : ''}
-                {b.location_id && hasManyPlaces(locations) ? ` · ${locationName(locations, b.location_id)}` : ''}
+                {b.location_id && showPlace ? ` · ${locationName(locations, b.location_id)}` : ''}
               </small>
             </div>
             {b.expires_on < today ? <Pill tone="out">Past date</Pill> : b.expires_on <= weekAhead ? <Pill tone="low">Soon</Pill> : null}
@@ -307,7 +330,7 @@ function BatchList({ itemId, locations }: { itemId: string; locations: Location[
         {(hidden > 0 || (showAll && batches.length > look.length + 2)) && (
           <div style={{ padding: '8px 0 4px' }}>
             <button type="button" className="linkbtn" onClick={() => setShowAll((s) => !s)}>
-              {showAll ? 'Show fewer' : `Show ${hidden} more with later dates`}
+              {showAll ? 'Show fewer' : `Show ${hidden} more`}
             </button>
           </div>
         )}
@@ -332,6 +355,7 @@ export function ItemDrawer({ itemId, onClose }: { itemId: string; onClose: () =>
   const item = data.items.find((i) => i.id === itemId);
   const [history, setHistory] = useState<Txn[] | null>(null);
   const [removing, setRemoving] = useState(false);
+  const [allHistory, setAllHistory] = useState(false);
   // With several places, one is shown at a time. It starts on the first place that has this item.
   const [chosenPlace, setPlaceId] = useState('');
 
@@ -428,7 +452,7 @@ export function ItemDrawer({ itemId, onClose }: { itemId: string; onClose: () =>
       )}
 
       <>
-        <h3>How many</h3>
+        <Head title="How many" first />
         {shownPositions.length > 0 && (
           <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, margin: '6px 0 4px' }}>
             <span style={{ font: '700 38px Fraunces, Georgia, serif', lineHeight: 1 }}>{fmtQty(totalHere)}</span>
@@ -439,14 +463,14 @@ export function ItemDrawer({ itemId, onClose }: { itemId: string; onClose: () =>
           </div>
         )}
         <div className="card" style={{ margin: '10px 0 18px', padding: '6px 14px' }}>
-          {shownPositions.length === 0 && <p className="sub">No number recorded yet. Receive some, or do a stock check.</p>}
+          {shownPositions.length === 0 && <p className="sub">Nothing recorded yet</p>}
           {shownPositions.map((p) => (
             <div key={p.location_id} className="row">
               <div className="grow">
                 <b>{manyPlaces ? locationName(data.locations, p.location_id) : 'In stock'}</b>
                 <small>
-                  {p.counted_at ? `Shelf counted ${ago(p.counted_at)}` : 'Shelf not counted yet'}
-                  {p.status === 'recount_needed' && ' · give-outs went past the recorded amount'}
+                  {p.counted_at ? `Counted ${ago(p.counted_at)}` : 'Not counted yet'}
+                  {p.status === 'recount_needed' && ' · recount needed'}
                 </small>
               </div>
               <StockPill positions={[p]} />
@@ -472,7 +496,24 @@ export function ItemDrawer({ itemId, onClose }: { itemId: string; onClose: () =>
       <BatchList itemId={itemId} locations={data.locations} />
 
       <>
-        <h3>How full is it?</h3>
+        <Head
+          title="How full is it?"
+          hint={
+            Object.keys(org.levelHints).length > 0 ? (
+              <ul className="hints" style={{ margin: 0 }}>
+                {(['out', 'low', 'okay', 'plenty'] as Level[])
+                  .filter((k) => org.levelHints[k])
+                  .map((k) => (
+                    <li key={k}>
+                      <b>{levelLabels[k]}:</b> {org.levelHints[k]}
+                    </li>
+                  ))}
+              </ul>
+            ) : (
+              'A quick look at the shelf. Tap the level that fits. It goes stale after a while, so it gets rechecked.'
+            )
+          }
+        />
         {stockLocs.length === 0 && <p className="sub">Add a place first</p>}
         {shownLocs.map((l) => {
           const lv = data.levels.find((x) => x.item_id === itemId && x.location_id === l.id);
@@ -491,17 +532,6 @@ export function ItemDrawer({ itemId, onClose }: { itemId: string; onClose: () =>
                   </button>
                 ))}
               </div>
-              {Object.keys(org.levelHints).length > 0 && (
-                <ul className="hints">
-                  {(['out', 'low', 'okay', 'plenty'] as Level[])
-                    .filter((k) => org.levelHints[k])
-                    .map((k) => (
-                      <li key={k}>
-                        <b>{levelLabels[k]}:</b> {org.levelHints[k]}
-                      </li>
-                    ))}
-                </ul>
-              )}
             </div>
           );
         })}
@@ -509,18 +539,24 @@ export function ItemDrawer({ itemId, onClose }: { itemId: string; onClose: () =>
 
       <NoteEditor key={placeId} itemId={itemId} locations={shownLocs} manyPlaces={manyPlaces} onSave={(locId, text, areaId) => observe(locId, 'where', text, areaId)} />
 
-      {canEditCatalog && <DetailsEditor item={item} />}
-      {canEditCatalog && <PieceWeightEditor item={item} />}
-      {canEditCatalog && <StockKindEditor item={item} />}
-      {canEditCatalog && <BarcodesEditor item={item} />}
-      {canEditCatalog && <MinimumEditor item={item} onSaved={() => undefined} />}
+      {/* Staff settings for the item stay folded away, so the page starts with what people look for */}
+      {canEditCatalog && (
+        <details className="more item-settings">
+          <summary>Item settings</summary>
+          <DetailsEditor item={item} />
+          <PieceWeightEditor item={item} />
+          <StockKindEditor item={item} />
+          <BarcodesEditor item={item} />
+          <MinimumEditor item={item} onSaved={() => undefined} />
+        </details>
+      )}
 
       {canEditCatalog && state?.state === 'short' && <PostNeed item={item} />}
 
-      <h3 style={{ marginTop: 18 }}>History</h3>
+      <Head title="History" />
       {history === null && <p className="sub">Loading…</p>}
       {history?.length === 0 && <p className="sub">Nothing recorded yet</p>}
-      {history?.map((t) => (
+      {(allHistory ? history : history?.slice(0, 6))?.map((t) => (
         <div key={t.id} className="hist">
           <div className="grow">
             <b>{describe(t, itemId, data.locations)}</b>
@@ -540,14 +576,17 @@ export function ItemDrawer({ itemId, onClose }: { itemId: string; onClose: () =>
         </div>
       ))}
 
+      {history && history.length > 6 && (
+        <button type="button" className="linkbtn" style={{ marginTop: 8 }} onClick={() => setAllHistory((s) => !s)}>
+          {allHistory ? 'Show fewer' : `Show ${history.length - 6} more`}
+        </button>
+      )}
+
       {canEditCatalog && (
         <div style={{ marginTop: 28, paddingTop: 16, borderTop: '1px solid var(--line)' }}>
           <button className="btn alt sm danger-btn" onClick={() => setRemoving(true)}>
             Delete this item
           </button>
-          <p className="sub" style={{ fontSize: 13 }}>
-            Removes it from the inventory. Everything that was ever recorded for it stays in the history and reports.
-          </p>
         </div>
       )}
       {removing && (
@@ -589,8 +628,8 @@ function NoteEditor(props: {
   if (props.locations.length === 0) return null;
   return (
     <>
-      <h3 style={{ marginTop: 18 }}>Where to find it</h3>
-      {notes.length === 0 && <p className="sub">No location note yet</p>}
+      <Head title="Where to find it" />
+      {notes.length === 0 && <p className="sub">No note yet</p>}
       {notes.map((n) => (
         <p key={n.location_id} style={{ margin: '6px 0' }}>
           {props.manyPlaces && props.locations.length > 1 && <b>{props.locations.find((l) => l.id === n.location_id)?.name}: </b>}
@@ -635,8 +674,8 @@ function NoteEditor(props: {
             </select>
           </>
         )}
-        <label htmlFor="note-text">{areas.length > 0 ? 'More detail (optional)' : 'Where exactly? (for example Closet B, shelf 2)'}</label>
-        <input id="note-text" value={text} onChange={(e) => setText(e.target.value)} />
+        <label htmlFor="note-text">{areas.length > 0 ? 'More detail' : 'Where exactly?'}</label>
+        <input id="note-text" value={text} placeholder="Closet B, shelf 2" onChange={(e) => setText(e.target.value)} />
         <button className="btn alt sm" style={{ marginTop: 10 }} disabled={!text.trim() && !areaId}>
           Save
         </button>
@@ -659,10 +698,7 @@ export function StockKindEditor({ item }: { item: Item }) {
   }
   return (
     <>
-      <h3 style={{ marginTop: 18 }}>Kind of stock</h3>
-      <p className="sub" style={{ marginTop: 4 }}>
-        Everyday stock goes in and out all the time. Long-term stock, like frozen food and shelf-stable goods, stays a while. They are listed apart.
-      </p>
+      <Head title="Kind of stock" hint="Everyday stock goes in and out all the time. Long-term stock, like frozen food, stays a while. They’re listed apart." />
       <div className="chips" role="group" aria-label="Kind of stock">
         <button type="button" className="chip" aria-pressed={kind === 'everyday'} onClick={() => void choose('everyday')}>
           Everyday
@@ -717,11 +753,7 @@ function BarcodesEditor({ item }: { item: Item }) {
 
   return (
     <>
-      <h3 style={{ marginTop: 18 }}>Barcodes</h3>
-      <p className="sub" style={{ marginTop: 4 }}>
-        Scanning one of these adds {item.name}. Each brand or size can have its own barcode, and all of them find this item. A
-        case barcode can add the whole case at once.
-      </p>
+      <Head title="Barcodes" hint={`Scanning one adds ${item.name}. Each brand or size can have its own, and a case barcode adds the whole case.`} />
       {codes && codes.length > 0 && (
         <ul className="scan-list" aria-label="Linked barcodes">
           {codes.map((c) => (
@@ -737,7 +769,7 @@ function BarcodesEditor({ item }: { item: Item }) {
           ))}
         </ul>
       )}
-      {codes?.length === 0 && <p className="sub">None yet. They are linked the first time one is scanned in Receive or Give out, or here.</p>}
+      {codes?.length === 0 && <p className="sub">None yet</p>}
       <button type="button" className="btn alt sm" style={{ marginTop: 10 }} onClick={() => setScanning(true)}>
         Scan a barcode for this item
       </button>
@@ -761,7 +793,7 @@ function BarcodesEditor({ item }: { item: Item }) {
             style={{ maxWidth: 110 }}
           />
           <p className="sub" style={{ margin: '4px 0 0' }}>
-            Use 1 for a single package. For a case, enter how many are inside, then scan the case.
+            1 for one package. For a case, how many are inside.
           </p>
         </BarcodeScanner>
       )}
@@ -787,11 +819,7 @@ function MinimumEditor({ item, onSaved }: { item: Item; onSaved: () => void }) {
 
   return (
     <>
-      <h3 style={{ marginTop: 18 }}>Goal</h3>
-      <p className="sub" style={{ marginTop: 4 }}>
-        Keep at least this many {item.unit}. When a fresh count falls to this number, the item shows as running low. Leave blank for
-        no goal
-      </p>
+      <Head title="Goal" hint="When a fresh count falls to this number, the item shows as running low. Leave it blank for no goal." />
       <label htmlFor="min-goal">Keep at least ({item.unit})</label>
       <input id="min-goal" inputMode="decimal" value={value} aria-invalid={!valid} onChange={(e) => setValue(e.target.value)} />
       {value !== (item.minimum === null ? '' : String(item.minimum)) && (
@@ -819,8 +847,8 @@ function DetailsEditor({ item }: { item: Item }) {
   }
 
   return (
-    <div style={{ marginBottom: 26 }}>
-      <h3 style={{ marginTop: 6 }}>Details</h3>
+    <div>
+      <Head title="Details" first />
       <AttributeFields names={cat?.attribute_names ?? []} values={values} onChange={setValues} idPrefix="dd" />
       {changed && (
         <button className="btn alt sm" style={{ marginTop: 10 }} onClick={() => void save()}>
@@ -857,10 +885,10 @@ function PieceWeightEditor({ item }: { item: Item }) {
 
   return (
     <>
-      <h3 style={{ marginTop: 18 }}>{byWeight ? 'One piece weighs' : `One ${singular(item.unit)} weighs`}</h3>
-      <p className="sub" style={{ marginTop: 4 }}>
-        {byWeight ? 'Needed so give-outs can be counted in pieces instead of weight' : 'Optional. Shows the total weight next to the count'}
-      </p>
+      <Head
+        title={byWeight ? 'One piece weighs' : `One ${singular(item.unit)} weighs`}
+        hint={byWeight ? 'Needed so give-outs can be counted in pieces instead of weight.' : 'Optional. Shows the total weight next to the count.'}
+      />
       <div className="weightrow">
         <div>
           <label htmlFor="piece-w">Weight of one</label>

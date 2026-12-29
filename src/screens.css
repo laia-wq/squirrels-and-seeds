@@ -31,6 +31,12 @@ ul { list-style: none; padding: 0; margin: 0; }
 .program-bar .lbl { margin: 0; font: 700 11px Figtree, system-ui, sans-serif; letter-spacing: 0.08em; text-transform: uppercase; color: var(--mute); }
 .program-bar select { width: auto; max-width: 60vw; min-height: 34px; padding: 2px 28px 2px 10px; font-weight: 600; font-size: 14px; background-color: var(--card); }
 .sticky { max-height: calc(100vh - 32px); overflow-y: auto; overscroll-behavior: contain; }
+.inv-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.drawer .inv-head { margin-top: 22px !important; padding-top: 16px; border-top: 1px solid var(--line); }
+.drawer .inv-head h3 { margin: 0 !important; padding: 0; border: 0; }
+.inv-head + .sg-helptext { margin: 8px 0 4px; }
+.item-settings { margin-top: 22px; }
+.item-settings > summary { list-style: revert; }
 .kind-seg { margin: 0 0 14px; }
 .kind-seg button { min-height: 36px; padding: 6px 12px; font-size: 13px; }
 /* Whole row is the button: tap anywhere to add one */
@@ -369,7 +375,7 @@ details.more > summary { cursor: pointer; font-weight: 700; color: var(--forest)
 .sg-key.done { background: var(--forest); border-color: var(--forest); color: var(--btn-ink); }
 .sg-key.part { background: var(--seedl); border-color: var(--seed); color: var(--low-ink); }
 .sg-key.req { border-color: var(--berry); color: var(--berry); background: var(--card); }
-.sg-check { list-style: none; margin: 10px 0 12px; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.sg-check { position: relative; list-style: none; margin: 10px 0 12px; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
 .sg-pill { display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; border-radius: 999px; border: 1.5px solid var(--line); font-size: 13px; font-weight: 600; color: var(--mute); transition: background 0.2s, border-color 0.2s, color 0.2s; }
 .sg-pill.req { border-color: var(--berry); }
 .sg-pill small { font-weight: 600; opacity: 0.8; }
@@ -430,7 +436,7 @@ details.more > summary { cursor: pointer; font-weight: 700; color: var(--forest)
   .co-voice .co-main > :not(.sg-card) { order: 3; margin-bottom: 0 !important; }
 }
 @media (max-width: 560px) {
-  main { padding: 14px 12px 28px; }
+  main { padding: 14px 12px calc(104px + env(safe-area-inset-bottom, 0px)); overflow-x: clip; }
   .card, .sg-card, .addpanel { padding: 16px 14px; border-radius: 14px; }
   .head { margin-bottom: 14px; }
   /* The checklist is one swipeable line instead of five rows of pills */
@@ -451,11 +457,16 @@ details.more > summary { cursor: pointer; font-weight: 700; color: var(--forest)
   .sg-row .chip { min-height: 34px; padding: 4px 12px; font-size: 14px; }
   /* The type or scan area and the boxes list */
   .seg { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
+  .seg.kind-seg { grid-template-columns: repeat(3, 1fr); }
+  .kind-seg button { padding: 8px 4px; }
   .seg button { padding: 10px 6px; text-align: center; }
   .boxrow { border: 0; border-top: 1.5px solid var(--line); border-radius: 0; padding: 12px 2px; background: none; }
   .boxrow.is-in { background: var(--sagel); border-radius: 10px; }
   /* Category filters: one row to swipe, not four rows of buttons */
-  .chips[aria-label='Categories'] { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-inline: -12px; padding: 2px 12px; }
+  .chips[aria-label='Place'] { position: relative; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .chips[aria-label='Place']::-webkit-scrollbar { display: none; }
+  .chips[aria-label='Place'] .chip { flex: none; }
+  .chips[aria-label='Categories'] { position: relative; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-inline: -12px; padding: 2px 12px; }
   .chips[aria-label='Categories']::-webkit-scrollbar { display: none; }
   .chips[aria-label='Categories'] .chip { flex: none; }
   .boxrow .sub, .boxrow small { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }

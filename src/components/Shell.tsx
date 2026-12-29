@@ -52,9 +52,10 @@ function navFor(org: OrgContext): NavKey[] {
   const has = (c: string) => org.capabilities.includes(c as never);
   const keys: NavKey[] = ['home'];
   if (has('stock')) keys.push('inventory');
-  if (has('stock') && has('maps')) keys.push('map');
-  if (has('stock') || has('drives')) keys.push('receive');
+  // Give out comes before Receive and Map comes after, so on a phone the first four buttons are the ones used most
   if (has('stock') && has('giveout')) keys.push('give');
+  if (has('stock') || has('drives')) keys.push('receive');
+  if (has('stock') && has('maps')) keys.push('map');
   if (has('needs') || has('drives')) keys.push('needs');
   if (has('stock') && (org.role === 'admin' || org.role === 'staff')) keys.push('history');
   // Who handed out what: staff and admins only
