@@ -239,6 +239,15 @@
 .mk-units .on { background: var(--pine); color: var(--cream); }
 .mk-foot { display: flex; align-items: center; flex-wrap: wrap; gap: 14px; margin-top: 18px; }
 .mk-btn { display: inline-block; padding: 11px 20px; border-radius: 12px; background: var(--pine); color: var(--cream); font-weight: 700; }
+button.mk-btn { appearance: none; border: 0; font: inherit; font-weight: 700; cursor: pointer; transition: filter 0.2s, transform 0.15s; }
+button.mk-btn:hover { filter: brightness(1.15); }
+button.mk-btn:active { transform: scale(0.97); }
+.mk-btn.done { background: var(--sagel); color: var(--forest); }
+.mk-link { appearance: none; background: none; border: 0; padding: 6px 4px; font: 700 13px Figtree, system-ui, sans-serif; color: var(--forest); text-decoration: underline; cursor: pointer; }
+/* two versions of a scene sit on top of each other, so the picture never changes height when one replaces the other */
+.mk-swap { display: grid; }
+.mk-layer { grid-area: 1 / 1; min-width: 0; transition: opacity 0.35s var(--ease), transform 0.35s var(--ease); }
+.mk-layer.off { opacity: 0; visibility: hidden; pointer-events: none; transform: translateY(6px); transition: opacity 0.35s var(--ease), transform 0.35s var(--ease), visibility 0s 0.35s; }
 .mk-btn.pressed { animation: press 0.4s var(--ease); }
 @keyframes press { 40% { transform: scale(0.94); } }
 .mk-toast { padding: 8px 12px; border-radius: 10px; background: var(--sagel); color: var(--forest); font-weight: 700; font-size: 13px; opacity: 0; transform: translateX(-14px); transition: opacity 0.4s var(--ease), transform 0.4s var(--ease); }

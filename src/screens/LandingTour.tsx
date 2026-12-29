@@ -102,12 +102,25 @@ function MockVoice({ active }: { active: boolean }) {
     { n: 'Canned soup', q: 6, u: 'cans' },
     { n: 'Pasta', q: 4, u: 'boxes' },
   ];
+  // Pressing the button puts what was understood into the donation, like the real screen. Each scene keeps its own state.
+  const [added, setAdded] = useState<[boolean, boolean]>([false, false]);
+  useEffect(() => {
+    if (active) return;
+    const t = window.setTimeout(() => setAdded([false, false]), 700);
+    return () => window.clearTimeout(t);
+  }, [active]);
+  const press = () => {
+    pick(scene); // a click stops the scenes flipping on their own
+    setAdded((a) => (scene === 0 ? [true, a[1]] : [a[0], true]));
+  };
+  const clear = () => setAdded((a) => (scene === 0 ? [false, a[1]] : [a[0], false]));
   return (
     <div className="mk">
       <p className="mk-title">What came in?</p>
       <Gallery names={['Say it', 'Take a photo']} scene={scene} pick={pick} label="Ways to add a donation">
         {[
-          <div key="s">
+          <div key="s" className="mk-swap">
+            <div className={`mk-layer${added[0] ? ' off' : ''}`}>
             <p className={`mk-live${found ? ' done' : ''}`}>
               <i className="mk-dot" aria-hidden="true" />
               {found ? 'Understood' : 'Listening'}
@@ -146,33 +159,85 @@ function MockVoice({ active }: { active: boolean }) {
                 <span className="mk-pill low">New item</span>
               </li>
             </ul>
-          </div>,
-          <div key="p">
-            <div className="mk-chips" aria-hidden="true">
-              <span>1 item</span>
-              <span className="on">Everything</span>
             </div>
-            <p className="mk-label strong">Seen in the photo</p>
-            <ul className="mk-list">
-              {photoRows.map((r, i) => (
-                <li key={r.n} className={`mk-row slide${seen ? ' go' : ''}`} style={vars({ '--i': i })}>
+            <div className={`mk-layer${added[0] ? '' : ' off'}`} aria-hidden={!added[0]}>
+              <p className="mk-label strong" style={{ marginTop: 0 }}>This donation · 1</p>
+              <ul className="mk-list">
+                <li className="mk-row">
                   <div className="grow">
-                    <b>{r.n}</b>
-                    <small>Counted from the photo. Check the number.</small>
+                    <b>Canned beans</b>
+                    <small>From the Smith family · Best before Mar 31, 2028</small>
                   </div>
                   <div className="mk-qty">
-                    {r.q}
-                    <small>{r.u}</small>
+                    12<small>cans</small>
                   </div>
                 </li>
-              ))}
-            </ul>
+              </ul>
+              <p className="mk-note">Quinoa is next: fill in the new item and it joins the donation.</p>
+              <Field label="Part of a drive?" soft>
+                No drive
+              </Field>
+            </div>
+          </div>,
+          <div key="p" className="mk-swap">
+            <div className={`mk-layer${added[1] ? ' off' : ''}`}>
+              <div className="mk-chips" aria-hidden="true">
+                <span>1 item</span>
+                <span className="on">Everything</span>
+              </div>
+              <p className="mk-label strong">Seen in the photo</p>
+              <ul className="mk-list">
+                {photoRows.map((r, i) => (
+                  <li key={r.n} className={`mk-row slide${seen ? ' go' : ''}`} style={vars({ '--i': i })}>
+                    <div className="grow">
+                      <b>{r.n}</b>
+                    </div>
+                    <div className="mk-qty">
+                      {r.q}
+                      <small>{r.u}</small>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <div className={`mk-layer${added[1] ? '' : ' off'}`} aria-hidden={!added[1]}>
+              <p className="mk-label strong" style={{ marginTop: 0 }}>This donation · {photoRows.length}</p>
+              <ul className="mk-list">
+                {photoRows.map((r) => (
+                  <li key={r.n} className="mk-row">
+                    <div className="grow">
+                      <b>{r.n}</b>
+                    </div>
+                    <div className="mk-qty">
+                      {r.q}
+                      <small>{r.u}</small>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+              <Field label="Part of a drive?" soft>
+                No drive
+              </Field>
+            </div>
           </div>,
         ]}
       </Gallery>
       <div className="mk-foot">
-        <span className="mk-btn">Add to the donation</span>
-        <span className="mk-sub">Nothing is added until you’ve looked</span>
+        {added[scene] ? (
+          <>
+            <span className="mk-btn done">Added ✓</span>
+            <button type="button" className="mk-link" onClick={clear}>
+              Start over
+            </button>
+          </>
+        ) : (
+          <>
+            <button type="button" className="mk-btn" onClick={press}>
+              Add to the donation
+            </button>
+            <span className="mk-sub">Nothing is added until you’ve looked</span>
+          </>
+        )}
       </div>
     </div>
   );
