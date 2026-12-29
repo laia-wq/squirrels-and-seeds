@@ -82,13 +82,67 @@ const sayChecks: { t: string; req?: boolean; on: boolean }[] = [
 ];
 const sayLen = sayParts.reduce((a, p) => a + p.t.length, 0);
 
+/** A drawn shelf, for the photo scene. A scan line sweeps across, then each kind of item is outlined and named. */
+function PhotoShot({ on }: { on: boolean }) {
+  const can = (x: number, label: string, i: number) => (
+    <g key={`${label}${i}`}>
+      <rect x={x} y={78} width={26} height={40} rx={4} fill="#f3efe2" stroke="#cfc6aa" />
+      <rect x={x} y={90} width={26} height={16} fill={label} />
+    </g>
+  );
+  const tags = [
+    { t: 'Canned beans', x: 14, y: 44, w: 92, i: 0 },
+    { t: 'Canned soup', x: 152, y: 44, w: 86, i: 1 },
+    { t: 'Pasta', x: 256, y: 38, w: 48, i: 2 },
+  ];
+  const boxes = [
+    { x: 14, y: 68, w: 130, h: 56, i: 0 },
+    { x: 152, y: 68, w: 100, h: 56, i: 1 },
+    { x: 256, y: 62, w: 78, h: 62, i: 2 },
+  ];
+  return (
+    <svg className={`mk-shot${on ? ' on' : ''}`} viewBox="0 28 340 104" role="img" aria-label="A shelf with cans of beans, cans of soup and boxes of pasta, each kind outlined">
+      <defs>
+        <linearGradient id="mk-scan" x1="0" x2="1">
+          <stop offset="0" stopColor="#c98a2b" stopOpacity="0" />
+          <stop offset="1" stopColor="#c98a2b" stopOpacity="0.55" />
+        </linearGradient>
+      </defs>
+      <rect width="340" height="150" rx="14" fill="#efe9d6" />
+      <rect x="0" y="118" width="340" height="10" fill="#c9b48a" />
+      <rect x="0" y="128" width="340" height="22" fill="#b79f72" opacity="0.35" />
+      {[22, 52, 82, 112].map((x, i) => can(x, '#a8442c', i))}
+      {[160, 190, 220].map((x, i) => can(x, '#d9a13b', i))}
+      {[262, 298].map((x) => (
+        <g key={x}>
+          <rect x={x} y={72} width={32} height={46} rx={3} fill="#e8c35a" stroke="#c9a23a" />
+          <rect x={x + 6} y={82} width={20} height={14} rx={2} fill="#fbf3d6" />
+        </g>
+      ))}
+      {boxes.map((b) => (
+        <rect key={b.i} className="mk-box2" pathLength={1} x={b.x} y={b.y} width={b.w} height={b.h} rx={9} style={vars({ '--i': b.i })} />
+      ))}
+      {tags.map((g) => (
+        <g key={g.i} className="mk-tag" style={vars({ '--i': g.i })}>
+          <rect x={g.x} y={g.y} width={g.w} height={19} rx={9.5} fill="#1f3b2d" />
+          <text x={g.x + g.w / 2} y={g.y + 13} textAnchor="middle" fontSize="10.5" fontWeight="700" fill="#f4f1e4" fontFamily="Figtree, system-ui, sans-serif">
+            {g.t}
+          </text>
+        </g>
+      ))}
+      <rect className="mk-scan" x="0" y="0" width="46" height="150" fill="url(#mk-scan)" />
+    </svg>
+  );
+}
+
 function MockVoice({ active }: { active: boolean }) {
-  const { scene, pick } = useScenes(active, 2, 6800);
+  const { scene, pick } = useScenes(active, 2, 7200);
   const say = active && scene === 0;
   const typed = useTween(say ? sayLen : 0, 2600);
   const tidy = useAfter(say, 3300);
   const found = useAfter(say, 3900);
-  const seen = useAfter(active && scene === 1, 500);
+  const seen = useAfter(active && scene === 1, 400);
+  const listed = useAfter(active && scene === 1, 2600);
   let left = Math.round(typed);
   const shown = sayParts
     .map((p) => {
@@ -98,11 +152,11 @@ function MockVoice({ active }: { active: boolean }) {
     })
     .filter((p) => p.t !== '');
   const photoRows = [
-    { n: 'Canned beans', q: 8, u: 'cans' },
-    { n: 'Canned soup', q: 6, u: 'cans' },
-    { n: 'Pasta', q: 4, u: 'boxes' },
+    { n: 'Canned beans', q: 4, u: 'cans' },
+    { n: 'Canned soup', q: 3, u: 'cans' },
+    { n: 'Pasta', q: 2, u: 'boxes' },
   ];
-  // Pressing the button puts what was understood into the donation, like the real screen. Each scene keeps its own state.
+  // Pressing the button ticks off what was understood, right on the same screen. Each scene keeps its own state.
   const [added, setAdded] = useState<[boolean, boolean]>([false, false]);
   useEffect(() => {
     if (active) return;
@@ -119,13 +173,12 @@ function MockVoice({ active }: { active: boolean }) {
       <p className="mk-title">What came in?</p>
       <Gallery names={['Say it', 'Take a photo']} scene={scene} pick={pick} label="Ways to add a donation">
         {[
-          <div key="s" className="mk-swap">
-            <div className={`mk-layer${added[0] ? ' off' : ''}`}>
+          <div key="s">
             <p className={`mk-live${found ? ' done' : ''}`}>
               <i className="mk-dot" aria-hidden="true" />
               {found ? 'Understood' : 'Listening'}
             </p>
-            <div className="mk-input mk-say">
+            <div className={`mk-input mk-say${added[0] ? ' dim' : ''}`}>
               {shown.map((p, i) => (
                 <span key={i} className={p.f && tidy ? 'mk-um off' : 'mk-um'}>
                   {p.t}
@@ -143,6 +196,9 @@ function MockVoice({ active }: { active: boolean }) {
             </div>
             <ul className="mk-list">
               <li className={`mk-row slide${found ? ' go' : ''}`} style={vars({ '--i': 0 })}>
+                <span className={`mk-tick${added[0] ? ' on' : ''}`} aria-hidden="true">
+                  ✓
+                </span>
                 <div className="grow">
                   <b>Canned beans</b>
                   <small>From the Smith family · Best before Mar 31, 2028</small>
@@ -152,73 +208,39 @@ function MockVoice({ active }: { active: boolean }) {
                 </div>
               </li>
               <li className={`mk-row slide${found ? ' go' : ''}`} style={vars({ '--i': 2 })}>
+                <span className="mk-tick" aria-hidden="true">
+                  ✓
+                </span>
                 <div className="grow">
                   <b>Quinoa</b>
                   <small>Not on your list · Category: Food</small>
                 </div>
-                <span className="mk-pill low">New item</span>
+                <span className="mk-pill low">{added[0] ? 'Fill in next' : 'New item'}</span>
               </li>
             </ul>
+          </div>,
+          <div key="p">
+            <div className="mk-chips" aria-hidden="true">
+              <span>1 item</span>
+              <span className="on">Everything</span>
             </div>
-            <div className={`mk-layer${added[0] ? '' : ' off'}`} aria-hidden={!added[0]}>
-              <p className="mk-label strong" style={{ marginTop: 0 }}>This donation · 1</p>
-              <ul className="mk-list">
-                <li className="mk-row">
+            <PhotoShot on={seen} />
+            <ul className="mk-list mk-photolist">
+              {photoRows.map((r, i) => (
+                <li key={r.n} className={`mk-row slide${listed ? ' go' : ''}`} style={vars({ '--i': i })}>
+                  <span className={`mk-tick${added[1] ? ' on' : ''}`} style={vars({ '--i': i })} aria-hidden="true">
+                    ✓
+                  </span>
                   <div className="grow">
-                    <b>Canned beans</b>
-                    <small>From the Smith family · Best before Mar 31, 2028</small>
+                    <b>{r.n}</b>
                   </div>
                   <div className="mk-qty">
-                    12<small>cans</small>
+                    {r.q}
+                    <small>{r.u}</small>
                   </div>
                 </li>
-              </ul>
-              <p className="mk-note">Quinoa is next: fill in the new item and it joins the donation.</p>
-              <Field label="Part of a drive?" soft>
-                No drive
-              </Field>
-            </div>
-          </div>,
-          <div key="p" className="mk-swap">
-            <div className={`mk-layer${added[1] ? ' off' : ''}`}>
-              <div className="mk-chips" aria-hidden="true">
-                <span>1 item</span>
-                <span className="on">Everything</span>
-              </div>
-              <p className="mk-label strong">Seen in the photo</p>
-              <ul className="mk-list">
-                {photoRows.map((r, i) => (
-                  <li key={r.n} className={`mk-row slide${seen ? ' go' : ''}`} style={vars({ '--i': i })}>
-                    <div className="grow">
-                      <b>{r.n}</b>
-                    </div>
-                    <div className="mk-qty">
-                      {r.q}
-                      <small>{r.u}</small>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            </div>
-            <div className={`mk-layer${added[1] ? '' : ' off'}`} aria-hidden={!added[1]}>
-              <p className="mk-label strong" style={{ marginTop: 0 }}>This donation · {photoRows.length}</p>
-              <ul className="mk-list">
-                {photoRows.map((r) => (
-                  <li key={r.n} className="mk-row">
-                    <div className="grow">
-                      <b>{r.n}</b>
-                    </div>
-                    <div className="mk-qty">
-                      {r.q}
-                      <small>{r.u}</small>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-              <Field label="Part of a drive?" soft>
-                No drive
-              </Field>
-            </div>
+              ))}
+            </ul>
           </div>,
         ]}
       </Gallery>
@@ -862,9 +884,21 @@ export function Tour({ onSkip }: { onSkip: () => void }) {
   const track = useRef<HTMLDivElement>(null);
   const goPinned = useRef<(i: number) => void>(() => undefined);
   const [active, setActive] = useState(0);
+  // The pictures only start playing once the tour is really on screen, so the first one isn't already done when you get there.
+  const [onScreen, setOnScreen] = useState(false);
+  useEffect(() => {
+    const el = pin.current;
+    if (!el || typeof IntersectionObserver === 'undefined') {
+      setOnScreen(true);
+      return;
+    }
+    const io = new IntersectionObserver(([e]) => setOnScreen(e.isIntersecting), { threshold: 0.6 });
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
   const n = panels.length;
 
-  const go = (i: number) => {
+  const go =(i: number) => {
     const k = Math.max(0, Math.min(n - 1, i));
     if (pinned) {
       goPinned.current(k);
@@ -1149,7 +1183,7 @@ export function Tour({ onSkip }: { onSkip: () => void }) {
                       {p.rest}
                     </h3>
                   </div>
-                  <div className="tour-mock">{p.mock(i === active)}</div>
+                  <div className="tour-mock">{p.mock(i === active && onScreen)}</div>
                 </div>
               </div>
             ))}

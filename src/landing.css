@@ -248,6 +248,24 @@ button.mk-btn:active { transform: scale(0.97); }
 .mk-swap { display: grid; }
 .mk-layer { grid-area: 1 / 1; min-width: 0; transition: opacity 0.35s var(--ease), transform 0.35s var(--ease); }
 .mk-layer.off { opacity: 0; visibility: hidden; pointer-events: none; transform: translateY(6px); transition: opacity 0.35s var(--ease), transform 0.35s var(--ease), visibility 0s 0.35s; }
+/* After "Add to the donation": the same screen, with what was understood ticked off and the text stepping back */
+.mk-say { transition: opacity 0.4s, background 0.4s; }
+.mk-say.dim { opacity: 0.55; }
+.mk-tick { flex: none; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; border: 1.5px solid var(--line); color: transparent; font-size: 12px; font-weight: 800; transition: background 0.35s var(--ease), border-color 0.35s var(--ease), color 0.35s var(--ease), transform 0.35s var(--ease); transition-delay: calc(var(--i, 0) * 120ms); }
+.mk-tick.on { background: var(--pine); border-color: var(--pine); color: var(--cream); transform: scale(1.08); }
+.mk-photolist { margin-top: 6px; }
+/* the photo: a drawn shelf, a light sweeps over it, then each kind of item is outlined and named */
+.mk-shot { display: block; width: 100%; height: auto; border-radius: 14px; margin: 2px 0 4px; overflow: hidden; }
+.mk-box2 { fill: rgba(31, 59, 45, 0.07); stroke: var(--pine); stroke-width: 2.2; stroke-dasharray: 1; stroke-dashoffset: 1; opacity: 0; }
+.mk-tag { opacity: 0; transform: translateY(4px); }
+.mk-scan { opacity: 0; transform: translateX(-60px); }
+.mk-shot.on .mk-scan { animation: mkscan 1.3s var(--ease) 0.1s both; }
+.mk-shot.on .mk-box2 { animation: mkdraw 0.7s var(--ease) both; animation-delay: calc(1.1s + var(--i, 0) * 0.35s); }
+.mk-shot.on .mk-tag { animation: mkrise 0.5s var(--ease) both; animation-delay: calc(1.5s + var(--i, 0) * 0.35s); }
+@keyframes mkscan { 0% { opacity: 0; transform: translateX(-60px); } 15% { opacity: 1; } 85% { opacity: 1; } 100% { opacity: 0; transform: translateX(340px); } }
+@keyframes mkdraw { from { opacity: 1; stroke-dashoffset: 1; } to { opacity: 1; stroke-dashoffset: 0; } }
+@keyframes mkrise { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .mk-shot.on .mk-scan { animation: none; } .mk-shot.on .mk-box2, .mk-shot.on .mk-tag { animation-duration: 0.01s; animation-delay: 0s; } }
 .mk-btn.pressed { animation: press 0.4s var(--ease); }
 @keyframes press { 40% { transform: scale(0.94); } }
 .mk-toast { padding: 8px 12px; border-radius: 10px; background: var(--sagel); color: var(--forest); font-weight: 700; font-size: 13px; opacity: 0; transform: translateX(-14px); transition: opacity 0.4s var(--ease), transform 0.4s var(--ease); }
