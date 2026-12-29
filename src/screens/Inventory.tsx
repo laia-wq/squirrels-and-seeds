@@ -6,6 +6,9 @@ import type { Batch, Item, Level, Location, Txn } from '../lib/types';
 import { AddCategory, AddLocation, AttributeFields, cleanAttributes } from '../components/Catalog';
 import { Drawer, LevelPill, Modal, Pill, StockPill, useToast } from '../components/ui';
 import { MapView, useMapImage } from '../components/MapView';
+import { ItemPicture, PictureChoice, mapPictureFor } from '../components/WherePicture';
+import { spotList } from '../lib/places';
+import { savePicture } from '../lib/pictures';
 import { BarcodeScanner } from '../components/BarcodeScanner';
 import { barcodesOf, linkBarcode, normalizeCode, parseUnits, unlinkBarcode, validCode, type ItemBarcode } from '../lib/barcodes';
 
@@ -410,7 +413,7 @@ export function ItemDrawer({ itemId, onClose }: { itemId: string; onClose: () =>
     onClose();
   }
 
-  async function observe(locationId: string, kind: 'level' | 'where', value: string, areaId?: string) {
+  async function observe(locationId: string, kind: 'level' | 'where', value: string, areaId?: string, showPicture?: boolean) {
     try {
       await rpc('post_observation', {
         org: org.organizationId,
@@ -420,12 +423,23 @@ export function ItemDrawer({ itemId, onClose }: { itemId: string; onClose: () =>
             item_id: itemId,
             location_id: locationId,
             kind,
-            ...(kind === 'level' ? { level: value } : { note: value, area_id: areaId || null }),
+            ...(kind === 'level' ? { level: value } : { note: value, area_id: areaId || null, ...(showPicture ? { show_picture: true } : {}) }),
           },
         ],
       });
       await refresh();
       toast(kind === 'level' ? 'Level saved' : 'Note saved');
+    } catch (e) {
+      toast(friendlyError(e));
+    }
+  }
+
+  // The item's own picture at a place (null removes it)
+  async function ownPicture(locationId: string, picture: string | null) {
+    try {
+      await savePicture(org.organizationId, { kind: 'item', itemId, placeId: locationId }, picture);
+      await refresh();
+      toast(picture ? 'Picture saved' : 'Picture removed');
     } catch (e) {
       toast(friendlyError(e));
     }
@@ -537,7 +551,7 @@ export function ItemDrawer({ itemId, onClose }: { itemId: string; onClose: () =>
         })}
       </>
 
-      <NoteEditor key={placeId} itemId={itemId} locations={shownLocs} manyPlaces={manyPlaces} onSave={(locId, text, areaId) => observe(locId, 'where', text, areaId)} />
+      <NoteEditor key={placeId} itemId={itemId} locations={shownLocs} manyPlaces={manyPlaces} onSave={(locId, text, areaId, showPicture) => observe(locId, 'where', text, areaId, showPicture)} onPicture={ownPicture} />
 
       {/* Staff settings for the item stay folded away, so the page starts with what people look for */}
       {canEditCatalog && (
@@ -614,17 +628,27 @@ function NoteEditor(props: {
   itemId: string;
   locations: Location[];
   manyPlaces: boolean;
-  onSave: (locationId: string, text: string, areaId?: string) => Promise<void>;
+  onSave: (locationId: string, text: string, areaId?: string, showPicture?: boolean) => Promise<void>;
+  // The item's own picture at a place; null removes it
+  onPicture: (locationId: string, picture: string | null) => Promise<void>;
 }) {
   const { data } = useStock();
+  const toast = useToast();
   const [loc, setLoc] = useState(props.locations[0]?.id ?? '');
   const [text, setText] = useState('');
   const [areaId, setAreaId] = useState('');
+  // Show the map's picture of the chosen spot with this item (on unless it is ticked off), or a picture chosen here
+  const [showPic, setShowPic] = useState(true);
+  const [ownNew, setOwnNew] = useState<string | null>(null);
   // Only notes for the place being shown
   const notes = data.notes.filter((n) => n.item_id === props.itemId && props.locations.some((l) => l.id === n.location_id));
-  const areas = data.areas.filter((a) => a.location_id === loc);
+  const spots = spotList(data.areas, loc);
   const shown = notes[0];
-  const { image } = useMapImage(shown?.area_id ? shown.location_id : undefined);
+  // Older maps mark spots on the place's picture: a note pointing at one still highlights it there
+  const pinnedNote = shown?.area_id && data.areas.find((a) => a.id === shown.area_id)?.x != null ? shown : undefined;
+  const { image } = useMapImage(pinnedNote ? pinnedNote.location_id : undefined);
+  const mapPic = mapPictureFor(data.locations, data.areas, loc, areaId || null);
+  const ownSaved = data.photos.some((p) => p.item_id === props.itemId && p.location_id === loc);
   if (props.locations.length === 0) return null;
   return (
     <>
@@ -637,22 +661,34 @@ function NoteEditor(props: {
           <small style={{ color: 'var(--mute)' }}>noted {ago(n.observed_at)}</small>
         </p>
       ))}
-      {shown?.area_id && image && (
+      {pinnedNote && image && (
         <div style={{ margin: '8px 0 12px' }}>
-          <MapView image={image} areas={data.areas.filter((a) => a.location_id === shown.location_id)} highlightId={shown.area_id} label="Where it is on the map" />
+          <MapView image={image} areas={data.areas.filter((a) => a.location_id === pinnedNote.location_id)} highlightId={pinnedNote.area_id ?? undefined} label="Where it is on the map" />
         </div>
       )}
+      {notes.map((n) => (
+        <ItemPicture key={'pic' + n.location_id} itemId={props.itemId} placeId={n.location_id} note={n} />
+      ))}
+      {notes.length === 0 && ownSaved && <ItemPicture itemId={props.itemId} placeId={loc} />}
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          if (loc && (text.trim() || areaId)) void props.onSave(loc, text.trim(), areaId || undefined).then(() => { setText(''); setAreaId(''); });
+          if (!loc || !(text.trim() || areaId)) return;
+          void (async () => {
+            // The item's own picture is saved first, so it shows as soon as the note does
+            if (ownNew) await props.onPicture(loc, ownNew);
+            await props.onSave(loc, text.trim(), areaId || undefined, Boolean(mapPic) && showPic && !ownNew && !ownSaved);
+            setText('');
+            setAreaId('');
+            setOwnNew(null);
+          })();
         }}
       >
         {/* The place is already chosen at the top of the panel, so it is only asked when several are shown */}
         {props.manyPlaces && props.locations.length > 1 && (
           <>
             <label htmlFor="note-loc">Place</label>
-            <select id="note-loc" value={loc} onChange={(e) => { setLoc(e.target.value); setAreaId(''); }}>
+            <select id="note-loc" value={loc} onChange={(e) => { setLoc(e.target.value); setAreaId(''); setOwnNew(null); }}>
               {props.locations.map((l) => (
                 <option key={l.id} value={l.id}>
                   {l.name}
@@ -661,21 +697,34 @@ function NoteEditor(props: {
             </select>
           </>
         )}
-        {areas.length > 0 && (
+        {spots.length > 0 && (
           <>
-            <label htmlFor="note-area">Area on the map</label>
-            <select id="note-area" value={areaId} onChange={(e) => setAreaId(e.target.value)}>
-              <option value="">Not on the map</option>
-              {areas.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.name}
+            <label htmlFor="note-area">Spot</label>
+            <select id="note-area" value={areaId} onChange={(e) => { setAreaId(e.target.value); setOwnNew(null); }}>
+              <option value="">Anywhere</option>
+              {spots.map((s) => (
+                <option key={s.area.id} value={s.area.id}>
+                  {s.label}
                 </option>
               ))}
             </select>
           </>
         )}
-        <label htmlFor="note-text">{areas.length > 0 ? 'More detail' : 'Where exactly?'}</label>
+        <label htmlFor="note-text">{spots.length > 0 ? 'More detail' : 'Where exactly?'}</label>
         <input id="note-text" value={text} placeholder="Closet B, shelf 2" onChange={(e) => setText(e.target.value)} />
+        {/* Offered where the map already has a picture of the spot (or place), or the item has one of its own */}
+        <PictureChoice
+          mapPic={mapPic}
+          show={showPic}
+          onShow={setShowPic}
+          ownSaved={ownSaved}
+          itemId={props.itemId}
+          placeId={loc}
+          ownNew={ownNew}
+          onOwn={setOwnNew}
+          onRemoveSaved={() => void props.onPicture(loc, null)}
+          onError={toast}
+        />
         <button className="btn alt sm" style={{ marginTop: 10 }} disabled={!text.trim() && !areaId}>
           Save
         </button>

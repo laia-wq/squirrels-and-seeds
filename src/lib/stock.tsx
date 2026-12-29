@@ -10,6 +10,7 @@ import type {
   ItemLevel,
   ItemState,
   Location,
+  ItemPhoto,
   LocationArea,
   LocationNote,
   Mode,
@@ -48,6 +49,8 @@ export interface StockData {
   followUps: FollowUp[];
   partySummaries: PartySummary[];
   areas: LocationArea[];
+  // Items with a picture of their own at a place
+  photos: ItemPhoto[];
   programs: Program[];
   // Received batches with a best-before date that is close (or just passed)
   batches: Batch[];
@@ -91,6 +94,7 @@ function scopeToProgram(d: StockData, program: ProgramScope): StockData {
     levels: d.levels.filter((l) => itemIds.has(l.item_id)),
     notes: d.notes.filter((n) => itemIds.has(n.item_id)),
     batches: d.batches.filter((b) => itemIds.has(b.item_id)),
+    photos: d.photos.filter((p) => itemIds.has(p.item_id)),
     needs: d.needs.filter((n) => (n.item_id ? itemIds.has(n.item_id) : general)),
     pledges: d.pledges.filter((p) => (p.drive_id ? driveIds.has(p.drive_id) : general)),
     followUps: d.followUps.filter((f) => (f.drive_id ? driveIds.has(f.drive_id) : general)),
@@ -133,14 +137,15 @@ export function StockProvider(props: {
   const refresh = useCallback(async () => {
     lastRefresh.current = Date.now();
     try {
-      const [l, c, i, p, s, lv, n, nd, pa, dr, pl, fu, ps, ar, prg, bat] = await Promise.all([
+      const [l, c, i, p, s, lv, n, nd, pa, dr, pl, fu, ps, ar, prg, bat, locMeta, areaMeta, photoRows] = await Promise.all([
         supabase.from('locations').select('id,name,holds_stock,is_collection_point,distributable,visibility').is('archived_at', null).order('name'),
         supabase.from('categories').select('id,name,default_mode,default_unit,recheck_days,attribute_names').is('archived_at', null).order('name'),
         supabase.from('items').select('id,category_id,name,attributes,unit,mode_override,is_kit,minimum,piece_weight,piece_weight_unit,unit_value,program_id,stock_kind').is('archived_at', null).order('name'),
         supabase.from('stock_positions').select('*'),
         supabase.from('item_state').select('*'),
         supabase.from('item_levels').select('item_id,location_id,level,observed_at,source'),
-        supabase.from('location_notes').select('item_id,location_id,note,area_id,observed_at'),
+        // All columns, so the "show the picture" flag comes along once the database has it
+        supabase.from('location_notes').select('*'),
         supabase.from('needs').select('*').eq('status', 'open').order('created_at', { ascending: false }),
         supabase.from('parties').select('id,name,type,tags,external_ref').order('name'),
         supabase.from('drives').select('id,series_id,name,organizer_id,starts_on,ends_on,status,note,link,program_id').order('starts_on', { ascending: false, nullsFirst: true }),
@@ -157,12 +162,18 @@ export function StockProvider(props: {
           .lte('expires_on', dayOffset(90))
           .order('expires_on')
           .limit(400),
+        // Pictures and nesting are extras read on their own: before the database has them, the rest of the app still works.
+        supabase.from('locations').select('id,has_map').is('archived_at', null),
+        supabase.from('location_areas').select('id,parent_id,has_image').is('archived_at', null),
+        supabase.from('item_photos').select('item_id,location_id'),
       ]);
       // Programs and best-before dates are extras: if they cannot be read, the rest of the app still works.
       const failed = [l, c, i, p, s, lv, n, nd, pa, dr, pl, fu, ps, ar].find((r) => r.error);
       if (failed?.error) throw failed.error;
+      const hasMap = new Map((locMeta.error ? [] : ((locMeta.data ?? []) as { id: string; has_map: boolean }[])).map((r) => [r.id, r.has_map]));
+      const areaExtra = new Map((areaMeta.error ? [] : ((areaMeta.data ?? []) as { id: string; parent_id: string | null; has_image: boolean }[])).map((r) => [r.id, r]));
       const next: StockData = {
-        locations: (l.data ?? []) as Location[],
+        locations: ((l.data ?? []) as Location[]).map((x) => ({ ...x, has_map: hasMap.get(x.id) ?? false })),
         categories: (c.data ?? []) as Category[],
         items: (i.data ?? []) as Item[],
         positions: (p.data ?? []) as Position[],
@@ -176,7 +187,17 @@ export function StockProvider(props: {
         followUps: (fu.data ?? []) as FollowUp[],
         partySummaries: (ps.data ?? []) as PartySummary[],
         // Areas only appear when the Map feature is switched on
-        areas: (mapsOn ? ((ar.data ?? []) as LocationArea[]) : []).map((a) => ({ ...a, x: Number(a.x), y: Number(a.y), w: Number(a.w), h: Number(a.h) })),
+        areas: (mapsOn ? ((ar.data ?? []) as LocationArea[]) : []).map((a) => ({
+          ...a,
+          parent_id: areaExtra.get(a.id)?.parent_id ?? null,
+          has_image: areaExtra.get(a.id)?.has_image ?? false,
+          // Older spots are boxes on the place's picture; newer ones have no position
+          x: a.x === null ? null : Number(a.x),
+          y: a.y === null ? null : Number(a.y),
+          w: a.w === null ? null : Number(a.w),
+          h: a.h === null ? null : Number(a.h),
+        })),
+        photos: photoRows.error ? [] : ((photoRows.data ?? []) as ItemPhoto[]),
         programs: prg.error ? [] : ((prg.data ?? []) as Program[]),
         batches: bat.error ? [] : ((bat.data ?? []) as Batch[]).map((b) => ({ ...b, quantity: Number(b.quantity) })),
       };

@@ -1,56 +1,211 @@
-import { useState } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { supabase } from '../lib/supabase';
 import { storagePlaces, useStock, variantText } from '../lib/stock';
-import { MapView, clearMapCache, prepareMapImage, useMapImage } from '../components/MapView';
+import { itemCounts, spotPath, spotsIn } from '../lib/places';
+import { preparePicture, savePicture, usePicture, type PictureTarget } from '../lib/pictures';
+import { MapView } from '../components/MapView';
 import { useToast } from '../components/ui';
 import { ItemDrawer } from './Inventory';
 
-// By default a place has one picture (a floor plan or a photo of the room). Staff add, replace or remove it.
-// A place whose organization asked for the personalized map service also has named areas on the picture
-// (made by us from the scans or videos they sent); anyone can tap an area to see what is kept there.
+// A place (a room) holds spots (a shelf, a table), and a spot can hold spots of its own (a bin on the shelf). You open
+// one level at a time. Any level can have a picture, for example a photo of its label, and each level lists what is kept in it.
+
+const MAX_DEPTH = 5;
+
+const Chevron = () => (
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M9 6l6 6-6 6" />
+  </svg>
+);
+const PictureGlyph = () => (
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <rect x="3" y="5" width="18" height="14" rx="2.5" />
+    <circle cx="9" cy="10.5" r="1.6" />
+    <path d="M21 16l-5-5-8 8" />
+  </svg>
+);
+
 export function MapScreen() {
-  const { data, refresh, canEditCatalog } = useStock();
+  const { org, data, refresh, canEditCatalog } = useStock();
   const toast = useToast();
   const places = storagePlaces(data.locations);
-  const [placeId, setPlaceId] = useState(places[0]?.id ?? '');
-  const { image, loading } = useMapImage(placeId || undefined);
-  const [selected, setSelected] = useState<string | null>(null);
+  // Where you are: no place is the list of places; a place with no spot is the place itself
+  const [placeId, setPlaceId] = useState<string | null>(places.length === 1 ? places[0].id : null);
+  const [spotId, setSpotId] = useState<string | null>(null);
   const [peek, setPeek] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [newName, setNewName] = useState('');
+  const [rename, setRename] = useState('');
+  const [sure, setSure] = useState(false);
+  const [showAll, setShowAll] = useState(false);
 
-  const areas = data.areas.filter((a) => a.location_id === placeId);
-  const itemsIn = (areaId: string) =>
-    data.notes
-      .filter((n) => n.area_id === areaId)
-      .map((n) => data.items.find((i) => i.id === n.item_id))
-      .filter((i): i is NonNullable<typeof i> => Boolean(i));
-  const chosen = areas.find((a) => a.id === selected) ?? null;
+  const place = places.find((p) => p.id === placeId) ?? null;
+  const path = place ? spotPath(data.areas, spotId) : [];
+  const spot = path.length > 0 ? path[path.length - 1] : null;
+  // A spot that was removed, or belongs to another place, is left behind
+  useEffect(() => {
+    if (placeId && !place) {
+      setPlaceId(places.length === 1 ? places[0].id : null);
+      setSpotId(null);
+    } else if (spotId && !spot) setSpotId(null);
+  }, [placeId, place, spotId, spot, places]);
+  useEffect(() => {
+    setNewName('');
+    setRename(spot?.name ?? place?.name ?? '');
+    setSure(false);
+    setShowAll(false);
+  }, [placeId, spotId, place?.name, spot?.name]);
 
-  async function onFile(file: File | undefined) {
-    if (!file) return;
+  const target: PictureTarget | null = place ? (spot ? { kind: 'spot', id: spot.id } : { kind: 'place', id: place.id }) : null;
+  const hasPicture = spot ? spot.has_image : Boolean(place?.has_map);
+  const { image, loading } = usePicture(hasPicture ? target : null);
+
+  const inside = place ? spotsIn(data.areas, place.id, spot?.id ?? null) : [];
+  const itemById = (id: string) => data.items.find((i) => i.id === id);
+  // What is kept at this level itself: in this spot, or (at the place) not placed in any spot yet
+  const hereIds = place
+    ? [
+        ...new Set(
+          data.notes
+            .filter((n) => n.location_id === place.id && (spot ? n.area_id === spot.id : !n.area_id || !data.areas.some((a) => a.id === n.area_id)))
+            .map((n) => n.item_id),
+        ),
+      ]
+    : [];
+  const here = hereIds.map(itemById).filter((i): i is NonNullable<typeof i> => Boolean(i));
+  const shown = showAll ? here : here.slice(0, 8);
+  // Old maps mark spots as boxes on the place's picture: those can still be tapped there
+  const pinned = !spot ? inside.filter((a) => a.x !== null) : [];
+
+  const nameOfPlaceItems = (id: string) => new Set(data.notes.filter((n) => n.location_id === id).map((n) => n.item_id)).size;
+
+  async function run(what: () => Promise<void>, ok?: string) {
     setBusy(true);
     try {
-      const dataUrl = await prepareMapImage(file);
-      const { error } = await supabase.from('locations').update({ map_image: dataUrl }).eq('id', placeId);
-      if (error) throw error;
-      clearMapCache(placeId);
+      await what();
       await refresh();
-      toast('Picture saved');
+      if (ok) toast(ok);
     } catch (e) {
-      toast('Could not save the picture. ' + (e instanceof Error ? e.message : ''));
+      toast('That did not save. ' + (e instanceof Error ? e.message : ''));
     } finally {
       setBusy(false);
     }
   }
 
-  async function removePicture() {
-    const { error } = await supabase.from('locations').update({ map_image: null }).eq('id', placeId);
-    if (error) return toast('Could not remove it. ' + error.message);
-    clearMapCache(placeId);
-    await refresh();
-    toast('Picture removed');
+  const onFile = (file: File | undefined) => {
+    if (!file || !target) return;
+    void run(async () => savePicture(org.organizationId, target, await preparePicture(file)), 'Picture saved');
+  };
+  const removePicture = () => {
+    if (target) void run(() => savePicture(org.organizationId, target, null), 'Picture removed');
+  };
+
+  function addInside(e: FormEvent) {
+    e.preventDefault();
+    const name = newName.trim();
+    if (!name || !place) return;
+    void run(async () => {
+      const { error } = await supabase.from('location_areas').insert({ organization_id: org.organizationId, location_id: place.id, parent_id: spot?.id ?? null, name });
+      if (error) throw error;
+      setNewName('');
+    });
   }
 
+  function addPlace(e: FormEvent) {
+    e.preventDefault();
+    const name = newName.trim();
+    if (!name) return;
+    void run(async () => {
+      const { error } = await supabase.from('locations').insert({ organization_id: org.organizationId, name, holds_stock: true, distributable: true });
+      if (error) throw error;
+      setNewName('');
+    }, 'Place added');
+  }
+
+  function saveName(e: FormEvent) {
+    e.preventDefault();
+    const name = rename.trim();
+    if (!name || !place) return;
+    void run(async () => {
+      const q = spot ? supabase.from('location_areas').update({ name }).eq('id', spot.id) : supabase.from('locations').update({ name }).eq('id', place.id);
+      const { error } = await q;
+      if (error) throw error;
+    }, 'Name saved');
+  }
+
+  function removeSpot() {
+    if (!spot) return;
+    if (!sure) return setSure(true);
+    // The spot goes, and so does everything inside it
+    const ids: string[] = [];
+    const walk = (id: string) => {
+      ids.push(id);
+      data.areas.filter((a) => a.parent_id === id).forEach((c) => walk(c.id));
+    };
+    walk(spot.id);
+    const up = spot.parent_id;
+    void run(async () => {
+      const { error } = await supabase.from('location_areas').update({ archived_at: new Date().toISOString() }).in('id', ids);
+      if (error) throw error;
+      setSpotId(up);
+    }, 'Removed');
+  }
+
+  const goPlace = (id: string | null) => {
+    setPlaceId(id);
+    setSpotId(null);
+  };
+
+  // ---- The list of places
+  if (!place) {
+    return (
+      <>
+        <div className="head">
+          <div>
+            <h1>Map</h1>
+          </div>
+        </div>
+        {places.length === 0 && <p className="notice">No places yet.{canEditCatalog ? ' Add your first one below.' : ' A staff member can add one.'}</p>}
+        {places.length > 0 && (
+          <ul className="spotlist" aria-label="Places">
+            {places.map((p) => (
+              <li key={p.id}>
+                <button type="button" className="spotrow" onClick={() => goPlace(p.id)}>
+                  <span className="grow">
+                    <b>{p.name}</b>
+                    <small>
+                      {spotsIn(data.areas, p.id, null).length > 0 && `${data.areas.filter((a) => a.location_id === p.id).length} spots · `}
+                      {nameOfPlaceItems(p.id)} items
+                    </small>
+                  </span>
+                  {p.has_map && (
+                    <span className="spotpic" title="Has a picture">
+                      <PictureGlyph />
+                    </span>
+                  )}
+                  <Chevron />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        {canEditCatalog && (
+          <form className="addspot" onSubmit={addPlace}>
+            <label className="sr-only" htmlFor="map-new-place">
+              New place
+            </label>
+            <input id="map-new-place" value={newName} placeholder="Add a room or place" onChange={(e) => setNewName(e.target.value)} />
+            <button className="btn alt sm" disabled={busy || !newName.trim()}>
+              Add
+            </button>
+          </form>
+        )}
+      </>
+    );
+  }
+
+  const where = spot ?? place;
+  const placeNoun = spot ? 'spot' : 'place';
   return (
     <>
       <div className="head">
@@ -59,108 +214,158 @@ export function MapScreen() {
         </div>
       </div>
 
-      {places.length === 0 && <p className="notice">Add a place on the Inventory screen first</p>}
-
-      {places.length > 1 && (
-        <div style={{ maxWidth: 360, marginBottom: 16 }}>
-          <label className="sr-only" htmlFor="map-place">
-            Place
-          </label>
-          <select
-            id="map-place"
-            value={placeId}
-            onChange={(e) => {
-              setPlaceId(e.target.value);
-              setSelected(null);
-            }}
-          >
-            {places.map((l) => (
-              <option key={l.id} value={l.id}>
-                {l.name}
-              </option>
+      <nav className="crumbs" aria-label="Where you are">
+        {places.length > 1 && (
+          <>
+            <button type="button" onClick={() => goPlace(null)}>
+              All places
+            </button>
+            <Chevron />
+          </>
+        )}
+        {path.length === 0 ? (
+          <b aria-current="page">{place.name}</b>
+        ) : (
+          <>
+            <button type="button" onClick={() => setSpotId(null)}>
+              {place.name}
+            </button>
+            {path.map((a, i) => (
+              <span key={a.id} className="crumb">
+                <Chevron />
+                {i === path.length - 1 ? (
+                  <b aria-current="page">{a.name}</b>
+                ) : (
+                  <button type="button" onClick={() => setSpotId(a.id)}>
+                    {a.name}
+                  </button>
+                )}
+              </span>
             ))}
-          </select>
-        </div>
-      )}
+          </>
+        )}
+      </nav>
 
-      {placeId && loading && <p className="sub">Loading</p>}
+      <h2 className="spottitle">{where.name}</h2>
 
-      {placeId && !loading && !image && (
-        <div className="card">
-          <h2>No picture yet</h2>
-          {canEditCatalog ? (
-            <>
-              <p style={{ fontSize: 16, margin: '6px 0 16px' }}>Add a floor plan or a photo of this place.</p>
-              <label htmlFor="map-file">Choose a picture</label>
-              <input id="map-file" type="file" accept="image/*" disabled={busy} onChange={(e) => void onFile(e.target.files?.[0])} />
-            </>
+      {hasPicture && loading && <div className="picbox skeleton" aria-busy="true" />}
+      {hasPicture && !loading && image && (
+        <div className="picbox">
+          {pinned.length > 0 ? (
+            <MapView image={image} areas={pinned} onPick={(id) => setSpotId(id)} label={`Picture of ${where.name}`} />
           ) : (
-            <p className="sub">A staff member can add one</p>
-          )}
-        </div>
-      )}
-
-      {placeId && image && (
-        <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 340px), 1fr))', alignItems: 'start' }}>
-          <div className="card" style={{ padding: 12, gridColumn: areas.length > 0 ? 'span 2' : '1 / -1' }}>
-            <MapView
-              image={image}
-              areas={areas}
-              highlightId={selected}
-              onPick={(id) => setSelected((cur) => (cur === id ? null : id))}
-              label="Map of the place"
-            />
-            {canEditCatalog && (
-              <p className="sub" style={{ margin: '10px 0 0', fontSize: 13, display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
-                Picture:
-                <label className="subtle" style={{ cursor: 'pointer', display: 'inline-block', margin: 0 }}>
-                  Replace
-                  <input type="file" accept="image/*" className="sr-only" disabled={busy} onChange={(e) => void onFile(e.target.files?.[0])} />
-                </label>
-                <button type="button" className="subtle" onClick={() => void removePicture()}>
-                  Remove
-                </button>
-              </p>
-            )}
-          </div>
-
-          {areas.length > 0 && (
-            <div className="card">
-              <h2>Areas</h2>
-              <div className="areachips">
-                {areas.map((a) => (
-                  <span key={a.id} className={`areachip${selected === a.id ? ' on' : ''}`}>
-                    <button type="button" aria-pressed={selected === a.id} onClick={() => setSelected((cur) => (cur === a.id ? null : a.id))}>
-                      {a.name}
-                      <em>{itemsIn(a.id).length}</em>
-                    </button>
-                  </span>
-                ))}
-              </div>
-              {chosen && (
-                <div style={{ marginTop: 14 }}>
-                  <h3>Kept in {chosen.name}</h3>
-                  {itemsIn(chosen.id).length === 0 ? (
-                    <p className="sub">Nothing here yet</p>
-                  ) : (
-                    <ul>
-                      {itemsIn(chosen.id).map((i) => (
-                        <li key={i.id}>
-                          <button className="row click" onClick={() => setPeek(i.id)}>
-                            <span className="grow">
-                              <b>{i.name}</b>
-                              {variantText(i) && <small>{variantText(i)}</small>}
-                            </span>
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-              )}
+            <div className="mapview">
+              <img src={image} alt={`Picture of ${where.name}`} draggable={false} />
             </div>
           )}
+          {canEditCatalog && (
+            <p className="picedit">
+              <label className="subtle" style={{ cursor: 'pointer', display: 'inline-block', margin: 0 }}>
+                Replace
+                <input type="file" accept="image/*" className="sr-only" disabled={busy} onChange={(e) => onFile(e.target.files?.[0])} />
+              </label>
+              <button type="button" className="subtle" disabled={busy} onClick={removePicture}>
+                Remove
+              </button>
+            </p>
+          )}
         </div>
+      )}
+      {!hasPicture && canEditCatalog && (
+        <label className="pictile">
+          <PictureGlyph />
+          <span>Add a picture</span>
+          <input type="file" accept="image/*" className="sr-only" disabled={busy} onChange={(e) => onFile(e.target.files?.[0])} />
+        </label>
+      )}
+
+      {(inside.length > 0 || canEditCatalog) && (
+        <section className="mapsec" aria-label={spot ? `Inside ${spot.name}` : `Inside ${place.name}`}>
+          <h3>Inside</h3>
+          {inside.length > 0 && (
+            <ul className="spotlist">
+              {inside.map((a) => {
+                const c = itemCounts(data.areas, data.notes, a.id);
+                return (
+                  <li key={a.id}>
+                    <button type="button" className="spotrow" onClick={() => setSpotId(a.id)}>
+                      <span className="grow">
+                        <b>{a.name}</b>
+                        <small>{c.total === 1 ? '1 item' : `${c.total} items`}</small>
+                      </span>
+                      {a.has_image && (
+                        <span className="spotpic" title="Has a picture">
+                          <PictureGlyph />
+                        </span>
+                      )}
+                      <Chevron />
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          {canEditCatalog && path.length < MAX_DEPTH && (
+            <form className="addspot" onSubmit={addInside}>
+              <label className="sr-only" htmlFor="map-new-spot">
+                Add inside {where.name}
+              </label>
+              <input id="map-new-spot" value={newName} placeholder={spot ? `Add inside ${spot.name}` : 'Add a shelf, table or area'} onChange={(e) => setNewName(e.target.value)} />
+              <button className="btn alt sm" disabled={busy || !newName.trim()}>
+                Add
+              </button>
+            </form>
+          )}
+        </section>
+      )}
+
+      <section className="mapsec" aria-label="Kept here">
+        <h3>{spot ? 'Kept here' : 'Not in a spot yet'}</h3>
+        {here.length === 0 ? (
+          <p className="sub">Nothing here yet</p>
+        ) : (
+          <>
+            <ul>
+              {shown.map((i) => (
+                <li key={i.id}>
+                  <button className="row click" onClick={() => setPeek(i.id)}>
+                    <span className="grow">
+                      <b>{i.name}</b>
+                      {variantText(i) && <small>{variantText(i)}</small>}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+            {here.length > shown.length && (
+              <button type="button" className="linkbtn" onClick={() => setShowAll(true)}>
+                Show all {here.length}
+              </button>
+            )}
+          </>
+        )}
+      </section>
+
+      {canEditCatalog && (
+        <details className="more">
+          <summary>Edit this {placeNoun}</summary>
+          <form className="addspot" onSubmit={saveName} style={{ marginTop: 10 }}>
+            <label className="sr-only" htmlFor="map-rename">
+              Name
+            </label>
+            <input id="map-rename" value={rename} onChange={(e) => setRename(e.target.value)} />
+            <button className="btn alt sm" disabled={busy || !rename.trim() || rename.trim() === where.name}>
+              Save
+            </button>
+          </form>
+          {spot && (
+            <p style={{ margin: '12px 0 0' }}>
+              <button type="button" className="subtle" disabled={busy} onClick={removeSpot}>
+                {sure ? (inside.length > 0 ? 'Tap again: remove it and what is inside' : 'Tap again to remove') : 'Remove this spot'}
+              </button>
+            </p>
+          )}
+        </details>
       )}
 
       {peek && <ItemDrawer itemId={peek} onClose={() => setPeek(null)} />}

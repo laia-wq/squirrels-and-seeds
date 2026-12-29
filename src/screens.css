@@ -103,6 +103,49 @@ ul { list-style: none; padding: 0; margin: 0; }
 button.mappin:hover { background: #2c5440; }
 .mappin.on { background: #8a5a0e; }
 .mapview img { width: 100%; height: auto; display: block; user-select: none; -webkit-user-drag: none; }
+/* Map: a place holds spots, a spot holds spots; one level is open at a time */
+.crumbs { display: flex; align-items: center; gap: 4px; margin: 0 0 6px; overflow-x: auto; white-space: nowrap; scrollbar-width: none; font-size: 14px; color: var(--mute); }
+.crumbs::-webkit-scrollbar { display: none; }
+.crumbs svg { flex: none; opacity: 0.6; }
+.crumbs .crumb { display: inline-flex; align-items: center; gap: 4px; }
+.crumbs button { color: var(--forest); font-weight: 600; text-decoration: underline; text-decoration-color: transparent; padding: 6px 2px; min-height: 36px; }
+.crumbs button:hover { text-decoration-color: currentColor; }
+.crumbs b { color: var(--ink, inherit); font-weight: 700; padding: 6px 2px; }
+.spottitle { margin: 0 0 14px; font-size: 26px; }
+.picbox { margin: 0 0 18px; }
+.picbox .mapview { max-height: 460px; }
+.picbox .mapview img { max-height: 460px; object-fit: contain; background: var(--line); }
+.picbox.skeleton { height: 200px; border-radius: 12px; background: var(--line); opacity: 0.5; }
+.picedit { margin: 8px 0 0; font-size: 13px; display: flex; gap: 6px; align-items: center; color: var(--mute); }
+.pictile { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 0 0 18px; padding: 22px 16px; border: 2px dashed var(--line); border-radius: 14px; color: var(--forest); font-weight: 700; cursor: pointer; background: var(--card); transition: 0.12s; }
+.pictile:hover, .pictile:focus-within { border-color: var(--forest); background: var(--sagel); }
+.mapsec { margin: 0 0 20px; }
+.mapsec > h3 { margin: 0 0 8px; font-size: 13px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--mute); }
+.spotlist { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 8px; }
+.spotrow { display: flex; align-items: center; gap: 12px; width: 100%; padding: 14px 16px; text-align: left; border: 1.5px solid var(--line); border-radius: 14px; background: var(--card); min-height: 56px; transition: 0.12s; }
+.spotrow:hover { border-color: var(--forest); }
+.spotrow:active { transform: scale(0.99); }
+.spotrow .grow { flex: 1; min-width: 0; }
+.spotrow b { display: block; font-size: 17px; }
+.spotrow small { color: var(--mute); }
+.spotrow svg { color: var(--mute); flex: none; }
+.spotpic { display: inline-flex; }
+.addspot { display: flex; gap: 8px; align-items: center; }
+.addspot input { flex: 1; min-width: 0; margin: 0; }
+.addspot .btn { flex: none; margin: 0; }
+/* An item's picture of where it is kept, and the choice of which picture to use */
+.itempic { margin: 8px 0 12px; }
+.itempic img { width: 100%; max-height: 260px; object-fit: contain; display: block; border-radius: 12px; background: var(--line); }
+.itempic figcaption { margin-top: 4px; font-size: 13px; color: var(--mute); }
+.itempic.skeleton { height: 140px; border-radius: 12px; background: var(--line); opacity: 0.5; }
+.pickpic { display: flex; gap: 12px; align-items: center; margin: 10px 0 4px; padding: 10px; border: 1.5px solid var(--line); border-radius: 12px; background: var(--card); }
+.pickpic img, .pickpic-blank { width: 64px; height: 64px; flex: none; object-fit: cover; border-radius: 10px; background: var(--line); }
+.pickpic-body { display: grid; gap: 4px; min-width: 0; }
+.pickpic-links { display: flex; gap: 14px; flex-wrap: wrap; font-size: 13px; }
+@media (max-width: 560px) {
+  .spottitle { font-size: 23px; }
+  .picbox .mapview, .picbox .mapview img { max-height: 340px; }
+}
 .maparea { position: absolute; border: 2px solid rgba(31, 59, 45, 0.85); background: rgba(243, 226, 191, 0.28); border-radius: 6px; display: flex; align-items: flex-start; justify-content: flex-start; padding: 0; line-height: 1.15; text-align: left; }
 .maparea span { background: rgba(31, 59, 45, 0.92); color: #f6f2e3; font: 700 11px Figtree, system-ui, sans-serif; padding: 2px 6px; border-radius: 4px 0 6px 0; max-width: 100%; overflow-wrap: anywhere; }
 button.maparea:hover { background: rgba(243, 226, 191, 0.45); }

@@ -7,6 +7,8 @@ export interface Location {
   is_collection_point: boolean;
   distributable: boolean;
   visibility: 'all' | 'restricted';
+  // The place has a picture of its own (the picture itself is loaded only when it is shown)
+  has_map?: boolean;
 }
 
 export interface Category {
@@ -104,15 +106,20 @@ export interface ItemLevel {
   source: string | null;
 }
 
+// A spot inside a place: a shelf, a table, a bin. A spot can be inside another spot, and any spot can have a picture.
 export interface LocationArea {
   id: string;
   location_id: string;
+  // The spot it is inside; null when it is directly inside the place
+  parent_id: string | null;
   name: string;
-  // A box on the place's picture, as percentages of its width and height
-  x: number;
-  y: number;
-  w: number;
-  h: number;
+  // It has a picture of its own (the picture is loaded only when it is shown)
+  has_image: boolean;
+  // Older maps mark a spot as a box on the place's picture, as percentages of its width and height. New spots have none.
+  x: number | null;
+  y: number | null;
+  w: number | null;
+  h: number | null;
 }
 
 export interface LocationNote {
@@ -120,7 +127,15 @@ export interface LocationNote {
   location_id: string;
   note: string;
   area_id: string | null;
+  // Show the picture from the map (the spot's, or the place's) with this item
+  show_picture?: boolean;
   observed_at: string;
+}
+
+// An item has its own picture at a place (the picture is loaded only when it is shown)
+export interface ItemPhoto {
+  item_id: string;
+  location_id: string;
 }
 
 export interface Need {

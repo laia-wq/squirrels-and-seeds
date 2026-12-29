@@ -12,6 +12,9 @@ import { ScanFlow, ScanRow } from '../components/ScanFlow';
 import { SuggestEntry, type SuggestedLine, type SuggestedNew } from '../components/SuggestEntry';
 import { suggestEnabled } from '../lib/suggest';
 import { ItemPicker, useToast } from '../components/ui';
+import { PictureChoice, mapPictureFor } from '../components/WherePicture';
+import { spotList } from '../lib/places';
+import { savePicture } from '../lib/pictures';
 
 // One list of lines. A line is either a listed item or a mixed bag that has not been
 // sorted. Each line may name its own donor, so people dropping off at the same time can
@@ -34,6 +37,9 @@ interface Line {
   level: string;
   note: string;
   areaId: string;
+  // The map's picture of the spot is shown with the item (unless set to false), or a picture chosen here
+  showPic?: boolean;
+  ownPic?: string | null;
   minimum: string;
   // Estimated worth of this line (staff only, when the Value feature is on)
   value: string;
@@ -691,12 +697,21 @@ export function Receive() {
       const observations = lines.flatMap((l) => {
         const loc = l.locationId || defaultLoc();
         if (l.kind !== 'item' || !loc) return [];
+        const mapPic = mapPictureFor(data.locations, data.areas, loc, l.areaId || null);
+        const showPic = Boolean(mapPic) && l.showPic !== false && !l.ownPic;
         return [
           ...(l.level ? [{ item_id: l.itemId, location_id: loc, kind: 'level', level: l.level }] : []),
-          ...(l.note.trim() || l.areaId ? [{ item_id: l.itemId, location_id: loc, kind: 'where', note: l.note.trim(), area_id: l.areaId || null }] : []),
+          ...(l.note.trim() || l.areaId
+            ? [{ item_id: l.itemId, location_id: loc, kind: 'where', note: l.note.trim(), area_id: l.areaId || null, ...(showPic ? { show_picture: true } : {}) }]
+            : []),
         ];
       });
       if (observations.length > 0) await rpc('post_observation', { org: org.organizationId, request_id: crypto.randomUUID(), observations });
+      // A picture chosen for an item's spot is saved as the item's own picture there
+      for (const l of lines) {
+        const loc = l.locationId || defaultLoc();
+        if (l.kind === 'item' && loc && l.ownPic) await savePicture(org.organizationId, { kind: 'item', itemId: l.itemId, placeId: loc }, l.ownPic);
+      }
       const lastItem = [...lines].reverse().find((l) => l.kind === 'item' && l.locationId);
       if (lastItem) setLastLocation(lastItem.locationId);
       setSaved({
@@ -768,7 +783,7 @@ export function Receive() {
   }
 
   function renderDetails(l: Line, item: Item) {
-    const areas = data.areas.filter((a) => a.location_id === (l.locationId || defaultLoc()));
+    const spots = spotList(data.areas, l.locationId || defaultLoc());
     const all = l.shown.includes('all');
     const tag = tagOf;
     // The lowest amount to keep belongs to the item, so it is only asked when the item is first added
@@ -827,21 +842,34 @@ export function Receive() {
             )}
             {showWhere && (
               <>
-                {areas.length > 0 && (
+                {spots.length > 0 && (
                   <>
-                    <label htmlFor={`a-${l.key}`}>Area on the map{tag(rf.where)}</label>
-                    <select id={`a-${l.key}`} value={l.areaId} onChange={(e) => patch(l.key, { areaId: e.target.value })}>
-                      <option value="">Not on the map</option>
-                      {areas.map((a) => (
-                        <option key={a.id} value={a.id}>
-                          {a.name}
+                    <label htmlFor={`a-${l.key}`}>Spot{tag(rf.where)}</label>
+                    <select id={`a-${l.key}`} value={l.areaId} onChange={(e) => patch(l.key, { areaId: e.target.value, ownPic: null })}>
+                      <option value="">Anywhere</option>
+                      {spots.map((s) => (
+                        <option key={s.area.id} value={s.area.id}>
+                          {s.label}
                         </option>
                       ))}
                     </select>
                   </>
                 )}
-                <label htmlFor={`n-${l.key}`}>Which shelf or spot{tag(rf.where)}</label>
+                <label htmlFor={`n-${l.key}`}>{spots.length > 0 ? 'More detail' : 'Which shelf or spot'}{tag(rf.where)}</label>
                 <input id={`n-${l.key}`} value={l.note} placeholder="Closet B, shelf 2" onChange={(e) => patch(l.key, { note: e.target.value })} />
+                {/* Where the map has a picture of this spot, it can be shown with the item, or the item can have its own */}
+                {l.kind === 'item' && (
+                  <PictureChoice
+                    mapPic={mapPictureFor(data.locations, data.areas, l.locationId || defaultLoc(), l.areaId || null)}
+                    show={l.showPic !== false}
+                    onShow={(v) => patch(l.key, { showPic: v })}
+                    ownSaved={false}
+                    placeId={l.locationId || defaultLoc()}
+                    ownNew={l.ownPic ?? null}
+                    onOwn={(p) => patch(l.key, { ownPic: p })}
+                    onError={toast}
+                  />
+                )}
               </>
             )}
             {showMin && (
@@ -1197,16 +1225,14 @@ export function Receive() {
                     <>
                       {data.areas.some((a) => a.location_id === defaultLoc()) && (
                         <>
-                          <label htmlFor="st-area">Area on the map{tagOf(rf.where)}</label>
+                          <label htmlFor="st-area">Spot{tagOf(rf.where)}</label>
                           <select id="st-area" value={stArea} onChange={(e) => setStArea(e.target.value)}>
-                            <option value="">Not on the map</option>
-                            {data.areas
-                              .filter((a) => a.location_id === defaultLoc())
-                              .map((a) => (
-                                <option key={a.id} value={a.id}>
-                                  {a.name}
-                                </option>
-                              ))}
+                            <option value="">Anywhere</option>
+                            {spotList(data.areas, defaultLoc()).map((s) => (
+                              <option key={s.area.id} value={s.area.id}>
+                                {s.label}
+                              </option>
+                            ))}
                           </select>
                         </>
                       )}

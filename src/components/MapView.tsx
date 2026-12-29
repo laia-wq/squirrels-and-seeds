@@ -1,79 +1,21 @@
-import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
-import { supabase } from '../lib/supabase';
+import { useRef, type MouseEvent as ReactMouseEvent } from 'react';
+import { clearPicture, preparePicture, usePicture } from '../lib/pictures';
 import type { LocationArea } from '../lib/types';
 
-// A place's picture (a floor plan, or just a phone photo of the room) with named areas marked on
-// it as labels. Positions are stored as percentages, so they stay in place at any size.
-
-const imageCache = new Map<string, string | null>();
+// A picture (a floor plan, or just a phone photo of the room) with named spots marked on it as labels, for maps whose
+// spots were placed on the picture. Positions are stored as percentages, so they stay in place at any size.
+// The loading and saving of pictures is in src/lib/pictures.ts.
 
 export function clearMapCache(locationId?: string) {
-  if (locationId) imageCache.delete(locationId);
-  else imageCache.clear();
+  clearPicture(locationId ? { kind: 'place', id: locationId } : undefined);
 }
 
-// Pictures are loaded only when a screen needs one, because they are the heaviest thing stored.
+// A place's own picture, loaded only when a screen needs it.
 export function useMapImage(locationId: string | undefined): { image: string | null; loading: boolean } {
-  const [image, setImage] = useState<string | null>(locationId ? (imageCache.get(locationId) ?? null) : null);
-  const [loading, setLoading] = useState(Boolean(locationId) && !imageCache.has(locationId ?? ''));
-  useEffect(() => {
-    if (!locationId) return;
-    if (imageCache.has(locationId)) {
-      setImage(imageCache.get(locationId) ?? null);
-      setLoading(false);
-      return;
-    }
-    let cancelled = false;
-    setLoading(true);
-    void supabase
-      .from('locations')
-      .select('map_image')
-      .eq('id', locationId)
-      .maybeSingle()
-      .then(({ data }) => {
-        if (cancelled) return;
-        const img = (data?.map_image as string | null | undefined) ?? null;
-        imageCache.set(locationId, img);
-        setImage(img);
-        setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [locationId]);
-  return { image, loading };
+  return usePicture(locationId ? { kind: 'place', id: locationId } : null);
 }
 
-// Shrinks a chosen picture so it stays small enough to store with the place.
-export async function prepareMapImage(file: File, maxSide = 1400): Promise<string> {
-  const url = URL.createObjectURL(file);
-  try {
-    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
-      const el = new Image();
-      el.onload = () => resolve(el);
-      el.onerror = () => reject(new Error('That file could not be read as a picture'));
-      el.src = url;
-    });
-    const scale = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight));
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.round(img.naturalWidth * scale) || maxSide;
-    canvas.height = Math.round(img.naturalHeight * scale) || maxSide;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) throw new Error('This browser cannot prepare the picture');
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-    let quality = 0.82;
-    let out = canvas.toDataURL('image/jpeg', quality);
-    while (out.length > 2_000_000 && quality > 0.4) {
-      quality -= 0.1;
-      out = canvas.toDataURL('image/jpeg', quality);
-    }
-    return out;
-  } finally {
-    URL.revokeObjectURL(url);
-  }
-}
+export const prepareMapImage = preparePicture;
 
 export function MapView(props: {
   image: string;
@@ -100,6 +42,8 @@ export function MapView(props: {
     <div ref={box} className={`mapview${props.placing ? ' drawing' : ''}`} onClick={tap} role="group" aria-label={props.label ?? 'Map'}>
       <img src={props.image} alt="" draggable={false} />
       {props.areas.map((a) => {
+        // A spot with no position on this picture has no pin
+        if (a.x === null || a.y === null || a.w === null || a.h === null) return null;
         const on = props.highlightId === a.id;
         const style = { left: `${a.x + a.w / 2}%`, top: `${a.y + a.h / 2}%` };
         return props.onPick && !props.placing ? (
