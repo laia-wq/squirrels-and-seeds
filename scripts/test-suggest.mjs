@@ -19,7 +19,14 @@ const opt = (name, fallback) => {
 };
 const model = opt('model', 'qwen3.8:27b');
 const proto = path.resolve('tools/photo-prototype');
-const cfg = { url: opt('host', 'http://localhost:11434'), model, timeoutMs: 120_000 };
+// Through the gateway instead of the SSH tunnel: --host https://ai.squirrelsandseeds.com, and put the same JSON the function
+// uses in the SPARK_HEADERS environment variable of your own terminal (never on the command line).
+const cfg = {
+  url: opt('host', 'http://localhost:11434'),
+  model,
+  timeoutMs: 120_000,
+  ...(process.env.SPARK_HEADERS ? { headers: JSON.parse(process.env.SPARK_HEADERS) } : {}),
+};
 const catalogFile = opt('catalog', path.join(proto, mode === 'photos' ? 'catalog.photos.json' : 'catalog.large.json'));
 const catalog = JSON.parse(fs.readFileSync(catalogFile, 'utf8')).map((i) => ({ id: i.id, name: i.name, category: i.category, unit: i.unit }));
 const pct = (a, b) => `${b ? Math.round((100 * a) / b) : 0}% (${a}/${b})`;
@@ -80,6 +87,8 @@ if (mode === 'sentences') {
   console.log(`Not-on-list flagged:        ${pct(newer.filter((r) => !r.r.in_catalog).length, newer.length)}`);
   console.log(`Errors: ${rows.length - ok.length}   median ${median(ok.map((r) => r.ms))} s`);
   for (const r of real.filter((r) => !top1.includes(r))) console.log(`${r.f}: got ${r.r.matches.map((m) => `${m.item_id}(${m.confidence})`).join(', ') || 'no match'}`);
+  // What it said about every photo, so a person can judge the ones the scoring cannot (new items, several things in one shot)
+  for (const r of ok) console.log(`${r.f}: ${r.r.in_catalog ? 'on list' : 'NOT on list'}; ${r.r.matches.map((m) => `${m.item_id}(${m.confidence})`).join(', ') || 'no match'}${r.r.new_item ? `; suggested new item "${r.r.new_item.name}" (${r.r.new_item.category})` : ''}`);
   for (const r of rows.filter((r) => r.error)) console.log(`${r.f}: ERROR ${r.error}`);
 } else {
   console.error('Usage: node scripts/test-suggest.mjs sentences|photos [--model qwen3.8:27b]');

@@ -31,7 +31,7 @@ The model is one setting (`SPARK_MODEL`). Changing models means changing that va
 ## Before switching it on (the decisions and steps that are yours)
 
 1. **The Spark's owner agrees.** The Spark is on another person's Tailscale account. Photos and sentences from real organizations would pass through it, so the owner needs to be comfortable with that and with it running all the time.
-2. **A way in from the internet, with a secret.** Supabase cannot reach a computer on a private Tailscale network. Ollama has no password of its own, so it must never be opened directly. Put a gateway in front that requires a secret header (for example a Cloudflare Tunnel with a service token, or a small reverse proxy that checks a bearer token), and expose only `/api/chat`. This is set up on the Spark by its owner.
+2. **A way in from the internet, with a secret.** Supabase cannot reach a computer on a private Tailscale network. Ollama has no password of its own, so it must never be opened directly. The plan is a Cloudflare Tunnel with Cloudflare Access (a service token), passing through only `/api/chat`. Step by step, with who does what and how to check it is locked: `docs/spark-gateway-setup.md`. (The Spark's owner has agreed to this.)
 3. **Secrets in Supabase** (you type these in your own terminal; never paste them in chat):
    ```
    npx supabase secrets set SPARK_URL=https://your-gateway-address
@@ -50,9 +50,15 @@ To switch it off again: remove `VITE_ENTRY_SUGGEST` and redeploy (button disappe
 ## Privacy
 
 - Photos and typed or spoken sentences go from the app to our function and on to the Spark. They are not stored by the function.
-- The organization's item names (not donors, not quantities on hand) are sent with each request so the model can match against them.
+- The organization's item names (not donors, not quantities on hand) are sent with each request so the model can match against them. A donor's name is sent only if the person says or types it in the sentence; it is matched to the donor list in the browser, and the list itself is never sent.
+- Giving out uses the same window. Only items, amounts and a short reference for who got it (initials or a case number) are kept. The window tells people not to say names, and the server drops anything that reads as a name, but a name said out loud is still part of the sentence that reaches the AI server before that.
 - Speech to text is done by the browser's own service (Google in Chrome, Microsoft in Edge, Apple in Safari), which receives the audio. Tell pilot organizations this.
-- Add this to the privacy notice before real organizations use it.
+- Cloudflare carries the photos and sentences in transit to the Spark.
+- The app itself now says the speech-service and Cloudflare points in the "Photo or voice" window (src/components/SuggestEntry.tsx). There is no privacy notice in this repository, so add the paragraph below wherever the notice lives before real organizations use it.
+
+Paragraph for the notice:
+
+> Photo or voice entry (optional). When you use it, a photo of an item, or a sentence you type or say, is sent to our own AI server to suggest which items came in, and the details you mention (for example who gave it, a best-before date, a shelf). If you say or type a donor's name in the sentence, that name goes with it; donor contact details, your donor list and stock counts are never sent. The server is reached through Cloudflare, which carries the data in transit. The app does not save the photo or the sentence. Along with it we send the names of your organization's items, so the suggestion can match them. If you say the sentence, your browser's own speech service (Google in Chrome, Microsoft in Edge, Apple in Safari) receives the audio and turns it into text first; only the text is sent on to us. You always check the suggestion before anything is added.
 
 ## Measured so far
 

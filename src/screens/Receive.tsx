@@ -9,7 +9,7 @@ import { PartyPicker } from '../components/PartyPicker';
 import { ThankYouModal } from '../components/ThankYou';
 import type { GiftItem } from '../lib/thankYou';
 import { ScanFlow, ScanRow } from '../components/ScanFlow';
-import { SuggestEntry, type SuggestedLine } from '../components/SuggestEntry';
+import { SuggestEntry, type SuggestedLine, type SuggestedNew } from '../components/SuggestEntry';
 import { suggestEnabled } from '../lib/suggest';
 import { ItemPicker, useToast } from '../components/ui';
 
@@ -102,6 +102,8 @@ export function Receive() {
   const active = groups.some((g) => g.key === activeKey) ? activeKey : '';
   // Changes after each saved donation, so the donor box starts empty again
   const [round, setRound] = useState(0);
+  // Changes when a donor named out loud is put into the donor box, so the box starts again showing that name
+  const [donorBoxKey, setDonorBoxKey] = useState(0);
   const [driveId, setDriveId] = useDraft(dk('driveId'), params.driveId ?? '');
   useEffect(() => {
     // Arriving from a drive's "Receive for this drive" button chooses that drive
@@ -220,6 +222,7 @@ export function Receive() {
     setStNote('');
     setStArea('');
     setStValue('');
+    setStExtra({ expires: '', frozen: '', group: '' });
   }
   function addStaged() {
     if (!staged) return;
@@ -229,6 +232,9 @@ export function Receive() {
       note: stNote,
       areaId: stArea,
       ...(staged.isNew ? { value: stValue } : {}),
+      ...(stExtra.expires ? { expires: stExtra.expires } : {}),
+      ...(stExtra.frozen ? { frozen: stExtra.frozen } : {}),
+      ...(stExtra.group ? { group: stExtra.group } : {}),
     });
     setStaged(null);
   }
@@ -313,20 +319,134 @@ export function Receive() {
 
   // Photo or voice entry: the volunteer has checked each suggested line, so each is added like a typed one. An item that is
   // already in the donation gets the amount added to it.
-  const [suggesting, setSuggesting] = useState(false);
+  //
+  // A donor who was named out loud is matched here, in the browser, against the organization's own donors (the model never
+  // sees them). A name that matches nobody is kept as a new donor's name, which is saved with the donation like a typed one.
+  // The first donor named becomes the main donor when there is none yet; any other becomes an extra donor.
+  const [pendingNew, setPendingNew] = useState<SuggestedNew | null>(null);
+  const [stExtra, setStExtra] = useState<{ expires: string; frozen: string; group: string }>({ expires: '', frozen: '', group: '' });
+  function placeDonors(names: (string | undefined)[]): Map<string, string> {
+    const squash = (s: string) => s.toLowerCase().replace(/\b(the|family|mr|mrs|ms|dr)\b/g, ' ').replace(/[^a-z0-9]+/g, ' ').trim();
+    const same = (a: string, b: string) => {
+      const x = squash(a);
+      const y = squash(b);
+      return x !== '' && y !== '' && (x === y || (Math.min(x.length, y.length) >= 4 && (x.includes(y) || y.includes(x))));
+    };
+    const out = new Map<string, string>();
+    let mainId = donorId;
+    let mainDraft = donorDraft;
+    let gs = groups;
+    let mainChanged = false;
+    let groupsChanged = false;
+    for (const raw of names) {
+      const name = raw?.trim();
+      if (!name || out.has(name)) continue;
+      const hits = data.parties.filter((p) => same(p.name, name));
+      const party = hits.length === 1 ? hits[0] : undefined;
+      const mainName = (mainId && data.parties.find((p) => p.id === mainId)?.name) || mainDraft.name;
+      if ((party && mainId === party.id) || (mainName && same(mainName, name))) {
+        out.set(name, '');
+        continue;
+      }
+      const hit = gs.find((g) => (party && g.donorId === party.id) || same(data.parties.find((p) => p.id === g.donorId)?.name ?? g.draft.name, name));
+      if (hit) {
+        out.set(name, hit.key);
+        continue;
+      }
+      if (!mainId && !hasDraft(mainDraft)) {
+        if (party) mainId = party.id;
+        else mainDraft = { ...noDraft, name };
+        mainChanged = true;
+        out.set(name, '');
+        continue;
+      }
+      const key = crypto.randomUUID();
+      gs = [...gs, { key, donorId: party?.id ?? '', draft: party ? noDraft : { ...noDraft, name } }];
+      groupsChanged = true;
+      out.set(name, key);
+    }
+    if (mainChanged) {
+      setDonorId(mainId);
+      setDonorDraft(mainDraft);
+      // The donor box shows its draft only when it starts, so it starts again
+      setDonorBoxKey((k) => k + 1);
+    }
+    if (groupsChanged) setGroups(gs);
+    return out;
+  }
+
+  // The donor named while talking goes into the donor box at once. If the speaker then corrects the name, the box follows,
+  // but a donor someone typed or picked is never replaced.
+  const voiceDonor = useRef('');
+  function donorHeard(name: string) {
+    const current = (donorId && data.parties.find((p) => p.id === donorId)?.name) || donorDraft.name;
+    const empty = !donorId && !hasDraft(donorDraft);
+    if (empty) {
+      voiceDonor.current = name;
+      placeDonors([name]);
+    } else if (voiceDonor.current && !donorId && current === voiceDonor.current && !donorDraft.email && !donorDraft.phone) {
+      voiceDonor.current = name;
+      const match = data.parties.filter((p) => p.name.trim().toLowerCase() === name.trim().toLowerCase());
+      if (match.length === 1) {
+        setDonorId(match[0].id);
+        setDonorDraft(noDraft);
+      } else setDonorDraft({ ...noDraft, name });
+      setDonorBoxKey((k) => k + 1);
+    }
+  }
+
   function addSuggested(found: SuggestedLine[]) {
+    const where = placeDonors(found.map((f) => f.donor));
     setLines((cur) => {
       let next = cur;
-      for (const { item, qty } of found) {
-        const at = next.findIndex((l) => l.kind === 'item' && l.itemId === item.id && l.group === active);
-        if (at < 0) next = [...next, makeLine(item, String(qty))];
+      for (const f of found) {
+        const group = f.donor ? (where.get(f.donor.trim()) ?? active) : active;
+        const extra: Partial<Line> = {
+          ...(f.expires ? { expires: f.expires } : {}),
+          ...(f.frozen ? { frozen: f.frozen } : {}),
+          ...(f.level ? { level: f.level } : {}),
+          ...(f.where ? { note: f.where } : {}),
+          group,
+        };
+        const at = next.findIndex((l) => l.kind === 'item' && l.itemId === f.item.id && l.group === group);
+        if (at < 0) next = [...next, makeLine(f.item, String(f.qty), f.each, extra)];
         else {
+          // The amount is added; a detail that was said fills in where the line has none yet
+          const was = next[at];
           next = [...next];
-          next[at] = { ...next[at], qty: String((parseQty(next[at].qty) ?? 0) + qty), unknown: false };
+          next[at] = {
+            ...was,
+            qty: String((parseQty(was.qty) ?? 0) + f.qty),
+            unknown: false,
+            expires: was.expires || f.expires || '',
+            frozen: was.frozen || f.frozen || '',
+            level: was.level || f.level || '',
+            note: was.note || f.where || '',
+          };
         }
       }
       return next;
     });
+  }
+
+  // An item the list does not have: the new-item form opens with what was heard filled in, then the green box does
+  function startNewFromSuggestion(n: SuggestedNew) {
+    setPendingNew(n);
+    setAdding('item');
+    setNewName(n.name);
+  }
+  function newItemCreated(item: Item) {
+    setNewName(null);
+    stage(item, true);
+    const n = pendingNew;
+    setPendingNew(null);
+    if (!n) return;
+    const where = placeDonors([n.donor]);
+    setStQty(n.qty);
+    setStLevel(n.level ?? '');
+    setStNote(n.where ?? '');
+    setStValue(n.value ?? '');
+    setStExtra({ expires: n.expires ?? '', frozen: n.frozen ?? '', group: n.donor ? (where.get(n.donor.trim()) ?? active) : active });
   }
 
   // Staff keep a mixed bag the same way as anything else: a named item counted in bags (or
@@ -869,6 +989,61 @@ export function Receive() {
     );
   };
 
+  // Photo and voice entry is the main way in, so the donation is shown as a short summary of everything entered
+  const suggestMode = suggestEnabled && hasStock;
+  const [editDonor, setEditDonor] = useState<string | null>(null);
+  const [editLine, setEditLine] = useState<string | null>(null);
+  const shortDate = (iso: string) => {
+    const d = new Date(`${iso}T00:00:00`);
+    return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString('en-CA', { month: 'short', day: 'numeric', year: 'numeric' });
+  };
+  const summaryLine = (l: Line) => {
+    if (editLine === l.key) {
+      return (
+        <div key={l.key} className="tb-edit">
+          <ul>{renderLine(l)}</ul>
+          <button type="button" className="linkbtn" onClick={() => setEditLine(null)}>
+            Done
+          </button>
+        </div>
+      );
+    }
+    const item = itemById(l.itemId);
+    const unit = l.kind === 'item' ? (item?.unit ?? '') : l.unit;
+    const p = problem(l);
+    const n = parseQty(l.qty);
+    const chips = [
+      l.expires && `Best before ${shortDate(l.expires)}`,
+      l.frozen && `Frozen ${shortDate(l.frozen)}`,
+      l.level && `${levelLabels[l.level] ?? l.level}`,
+      l.note.trim() && `In ${l.note.trim()}`,
+      l.value.trim() && `$${l.value.trim()} each`,
+      l.eachWeight.trim() && l.kind === 'item' && item && isWeightUnit(item.unit) && `${l.eachWeight} ${l.eachUnit} each`,
+    ].filter(Boolean) as string[];
+    return (
+      <li key={l.key} className="tb-row">
+        <div className="tb-main">
+          <b className="tb-name">{l.kind === 'item' ? item?.name : l.description}</b>
+          <span className={`tb-qty${n === null && !l.unknown ? ' need' : ''}`}>{l.unknown ? 'unknown' : n === null ? 'how many?' : `${fmtQty(n)} ${unit}`}</span>
+          <button type="button" className="linkbtn" onClick={() => setEditLine(l.key)}>
+            Edit
+          </button>
+          <button type="button" className="xbtn" aria-label={`Remove ${l.kind === 'item' ? (item?.name ?? 'this item') : l.description}`} onClick={() => setLines((cur) => cur.filter((x) => x.key !== l.key))}>
+            ×
+          </button>
+        </div>
+        {chips.length > 0 && (
+          <div className="tb-chips">
+            {chips.map((c) => (
+              <span key={c}>{c}</span>
+            ))}
+          </div>
+        )}
+        {p && p !== EMPTY_QTY && <span className="warn">{p}</span>}
+      </li>
+    );
+  };
+
   return (
     <>
       <div className="head">
@@ -918,9 +1093,23 @@ export function Receive() {
 
       <div className="co">
         <div>
-          <section className="addpanel" aria-labelledby="add-h">
-            <h2 id="add-h">Add to this donation</h2>
-            {(lines.length > 0 || groups.length > 0) && (
+          {suggestEnabled && hasStock && data.items.length > 0 && (
+            <SuggestEntry
+              key={round}
+              organizationId={org.organizationId}
+              items={data.items}
+              rf={rf}
+              canEditCatalog={canEditCatalog}
+              showValue={showValue}
+              donorKnown={donorId !== '' || hasDraft(donorDraft)}
+              onDonorHeard={donorHeard}
+              onAdd={addSuggested}
+              onNewItem={startNewFromSuggestion}
+            />
+          )}
+          <section className={suggestEnabled && hasStock ? 'addpanel plain' : 'addpanel'} aria-labelledby="add-h">
+            <h2 id="add-h">{suggestEnabled && hasStock ? 'Or type, search or scan' : 'Add to this donation'}</h2>
+            {!suggestMode && (lines.length > 0 || groups.length > 0) && (
               <div className="donor-switch" role="group" aria-label="Who gave these items">
                 {groups.length > 0 && <span className="muted">Adding for</span>}
                 {groups.length > 0 &&
@@ -948,11 +1137,12 @@ export function Receive() {
               newName !== null ? (
                 <NewItemForm
                   initialName={newName}
-                  onCancel={() => setNewName(null)}
-                  onCreated={(item) => {
+                  hints={pendingNew?.hints}
+                  onCancel={() => {
                     setNewName(null);
-                    stage(item, true);
+                    setPendingNew(null);
                   }}
+                  onCreated={newItemCreated}
                 />
               ) : staged ? (
                 <form
@@ -1067,11 +1257,6 @@ export function Receive() {
                     >
                       Scan barcodes
                     </button>
-                    {suggestEnabled && (
-                      <button type="button" className="btn alt sm" style={{ marginLeft: 8 }} onClick={() => setSuggesting(true)}>
-                        Photo or voice
-                      </button>
-                    )}
                   </div>
                   <ItemPicker
                     label={catFilter ? `Search ${data.categories.find((c) => c.id === catFilter)?.name ?? 'the category'}` : 'Search for the item'}
@@ -1187,6 +1372,7 @@ export function Receive() {
             )}
           </section>
 
+          {!suggestMode && (
           <section className="card" aria-labelledby="lines-h" style={{ marginTop: 14 }}>
             <h2 id="lines-h">In this donation ({lines.length})</h2>
             {lines.length === 0 && <p className="sub">Nothing added yet</p>}
@@ -1234,21 +1420,96 @@ export function Receive() {
               );
             })}
           </section>
+          )}
         </div>
 
         <div className="card sticky">
-          <h2>Where it came from</h2>
-          <PartyPicker
-            key={round}
-            label="Donor"
-            value={donorId}
-            initialDraft={donorDraft}
-            onChange={setDonorId}
-            optional={rf.donor !== 'required'}
-            help={rf.donor === 'required' ? 'Name, email or phone' : 'Name, or leave blank'}
-            autoSave
-            onDraft={setDonorDraft}
-          />
+          {suggestMode ? (
+            <>
+              <h2>This donation{lines.length > 0 ? ` · ${lines.length}` : ''}</h2>
+              {lines.length === 0 && groups.length === 0 && rf.donor === 'off' && <p className="sub">Nothing added yet</p>}
+              {(groups.length > 0 ? [{ key: '' }, ...groups] : [{ key: '' }]).map((sec) => {
+                const g = groups.find((x) => x.key === sec.key);
+                const mine = lines.filter((l) => (groups.some((x) => x.key === l.group) ? l.group : '') === sec.key);
+                const many = groups.length > 0;
+                const nm = sec.key === '' ? donorName(donorId) || donorDraft.name.trim() : g ? donorName(g.donorId) || g.draft.name.trim() : '';
+                const editing = editDonor === sec.key;
+                if (rf.donor === 'off' && !many) return <ul key="main" className="tb-list">{mine.map(summaryLine)}</ul>;
+                // A donor belongs to a donation: nothing to say who gave it until something has been entered (or a donor was heard)
+                if (!many && !nm && lines.length === 0) return null;
+                return (
+                  <div key={sec.key || 'main'} className={`tb-sec${many && active === sec.key ? ' on' : ''}`} onClick={many ? () => setActiveKey(sec.key) : undefined}>
+                    {(nm || rf.donor === 'required' || editing || g) && (
+                      <div className="tb-head">
+                        {nm ? (
+                          <h3>
+                            <span>From</span> {nm}
+                          </h3>
+                        ) : (
+                          <h3 className="none">{rf.donor === 'required' ? 'Who gave it? (required)' : 'Donor'}</h3>
+                        )}
+                        <button type="button" className="linkbtn" onClick={() => setEditDonor(editing ? null : sec.key)}>
+                          {editing ? 'Done' : nm ? 'Change' : 'Add donor'}
+                        </button>
+                        {g && (
+                          <button type="button" className="xbtn" title="Remove this donor" aria-label="Remove this donor" onClick={() => removeGroup(g.key)}>
+                            ×
+                          </button>
+                        )}
+                      </div>
+                    )}
+                    {editing &&
+                      (sec.key === '' ? (
+                        <PartyPicker
+                          key={`${round}-${donorBoxKey}`}
+                          label="Donor"
+                          value={donorId}
+                          initialDraft={donorDraft}
+                          onChange={setDonorId}
+                          optional={rf.donor !== 'required'}
+                          help={rf.donor === 'required' ? 'Name, email or phone' : 'Name, or leave blank'}
+                          autoSave
+                          onDraft={setDonorDraft}
+                        />
+                      ) : g ? (
+                        <PartyPicker
+                          label="Donor"
+                          value={g.donorId}
+                          initialDraft={g.draft}
+                          onChange={(id) => setGroups((cur) => cur.map((x) => (x.key === g.key ? { ...x, donorId: id } : x)))}
+                          autoSave
+                          onDraft={(d) => setGroups((cur) => cur.map((x) => (x.key === g.key ? { ...x, draft: d } : x)))}
+                          optional={rf.donor !== 'required'}
+                          help={rf.donor === 'required' ? 'Name, email or phone' : 'Name, or leave blank'}
+                        />
+                      ) : null)}
+                    {mine.length === 0 ? <p className="tb-empty">{many ? 'No items yet' : 'Nothing added yet'}</p> : <ul className="tb-list">{mine.map(summaryLine)}</ul>}
+                    {/* Not mentioned means no donor; a small link is there only for anyone who does want to name one */}
+                    {!nm && !many && !editing && rf.donor !== 'required' && mine.length > 0 && (
+                      <button type="button" className="tb-quiet" onClick={() => setEditDonor(sec.key)}>
+                        Add donor
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </>
+          ) : (
+            <>
+              <h2>Where it came from</h2>
+              <PartyPicker
+                key={`${round}-${donorBoxKey}`}
+                label="Donor"
+                value={donorId}
+                initialDraft={donorDraft}
+                onChange={setDonorId}
+                optional={rf.donor !== 'required'}
+                help={rf.donor === 'required' ? 'Name, email or phone' : 'Name, or leave blank'}
+                autoSave
+                onDraft={setDonorDraft}
+              />
+            </>
+          )}
           {hasDrives && openDrives.length > 0 && (
             <>
               <label htmlFor="r-drive">Part of a drive?</label>
@@ -1297,7 +1558,7 @@ export function Receive() {
               )}
             </>
           )}
-          {lines.length > 0 && (
+          {!suggestMode && lines.length > 0 && (
             <p className="sub">
               {lines.length} {lines.length === 1 ? 'line' : 'lines'}
               {groups.length > 0 ? ', saved as one donation for each donor' : ''}
@@ -1331,19 +1592,6 @@ export function Receive() {
           </button>
         </div>
       </div>
-      {suggesting && (
-        <SuggestEntry
-          organizationId={org.organizationId}
-          items={data.items}
-          onAdd={addSuggested}
-          onNewItem={(name) => {
-            setSuggesting(false);
-            setAdding('item');
-            setNewName(name);
-          }}
-          onClose={() => setSuggesting(false)}
-        />
-      )}
       {scanning && (
         <ScanFlow
           title="Scan what came in"

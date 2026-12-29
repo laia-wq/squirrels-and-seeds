@@ -123,16 +123,28 @@ export function AddCategory(props: { inline?: boolean }) {
   );
 }
 
-export function NewItemForm(props: { initialName: string; onCreated: (item: Item) => void; onCancel: () => void }) {
+// What photo or voice entry heard about a new item, used only to fill the form's starting values. Every value can be changed.
+export interface NewItemHints {
+  category?: string | null;
+  unit?: string | null;
+  minimum?: number | null;
+  pieceWeight?: number | null;
+  pieceUnit?: string | null;
+}
+
+export function NewItemForm(props: { initialName: string; hints?: NewItemHints; onCreated: (item: Item) => void; onCancel: () => void }) {
   const { org, data, refresh, canEditCatalog, newProgramId } = useStock();
   const toast = useToast();
+  const hints = props.hints;
+  const hintedCategory = hints?.category ? data.categories.find((c) => c.name.trim().toLowerCase() === hints.category?.trim().toLowerCase()) : undefined;
+  const startCategory = hintedCategory ?? data.categories[0];
   const [name, setName] = useState(props.initialName);
-  const [categoryId, setCategoryId] = useState(data.categories[0]?.id ?? '');
-  const [unit, setUnit] = useState(data.categories[0]?.default_unit ?? '');
+  const [categoryId, setCategoryId] = useState(startCategory?.id ?? '');
+  const [unit, setUnit] = useState(hints?.unit?.trim() || (startCategory?.default_unit ?? ''));
   const [attrs, setAttrs] = useState<Record<string, string>>({});
-  const [minimum, setMinimum] = useState('');
-  const [pieceWeight, setPieceWeight] = useState('');
-  const [pieceUnit, setPieceUnit] = useState('lb');
+  const [minimum, setMinimum] = useState(hints?.minimum ? String(hints.minimum) : '');
+  const [pieceWeight, setPieceWeight] = useState(hints?.pieceWeight ? String(hints.pieceWeight) : '');
+  const [pieceUnit, setPieceUnit] = useState(hints?.pieceUnit ?? 'lb');
   const [stockKind, setStockKind] = useState<'everyday' | 'longterm'>('everyday');
   const [programChoice, setProgramChoice] = useState(newProgramId ?? '');
   const [busy, setBusy] = useState(false);

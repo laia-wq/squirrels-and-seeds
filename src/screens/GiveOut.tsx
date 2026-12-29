@@ -5,8 +5,13 @@ import { LevelPill, StockPill, useToast } from '../components/ui';
 import { BoxEditor, boxSummary } from '../components/Boxes';
 import { ScanFlow, ScanRow } from '../components/ScanFlow';
 import { useBoxes, type Box } from '../lib/boxes';
+import { SuggestEntry, type SuggestedLine } from '../components/SuggestEntry';
+import { suggestEnabled } from '../lib/suggest';
+import type { ReceiveFields } from '../lib/org';
 
 const keyOf = (itemId: string, locationId: string) => `${itemId}|${locationId}`;
+// Giving out collects none of the receiving details
+const noReceiveFields: ReceiveFields = { donor: 'off', level: 'off', where: 'off', minimum: 'off', expiry: 'off', frozen: 'off' };
 
 export function GiveOut() {
   const { org, data, refresh, canEditCatalog } = useStock();
@@ -101,6 +106,30 @@ export function GiveOut() {
     add(item.id, best?.location_id ?? '', units);
   }
 
+  // Photo or voice entry: each checked line goes into the cart from the place that has the most of it, like a scan does.
+  // A reference said out loud (initials or a case number) fills "Given to" while it is empty or still the spoken one.
+  const [suggestRound, setSuggestRound] = useState(0);
+  const spokenRef = useRef('');
+  function addSpoken(found: SuggestedLine[]) {
+    setCart((cur) => {
+      const next = { ...cur };
+      for (const f of found) {
+        const best = data.positions
+          .filter((p) => p.item_id === f.item.id && distributable.has(p.location_id))
+          .sort((x, y) => y.balance - x.balance)[0];
+        const key = keyOf(f.item.id, best?.location_id ?? '');
+        next[key] = String(Math.round(((parseQty(next[key] ?? '0') ?? 0) + f.qty) * 1000) / 1000);
+      }
+      return next;
+    });
+  }
+  function referenceHeard(r: string) {
+    if (reference.trim() === '' || reference === spokenRef.current) {
+      spokenRef.current = r;
+      setReference(r);
+    }
+  }
+
   // One tap puts everything in a box into the cart; the count on the row can also be typed. Each item comes from the place that has the most of it.
   function changeBox(box: Box, delta: number) {
     if (delta === 0) return;
@@ -154,6 +183,8 @@ export function GiveOut() {
       requestId.current = crypto.randomUUID();
       setCart({});
       setReference('');
+      spokenRef.current = '';
+      setSuggestRound((r) => r + 1);
       await refresh();
       toast(res.duplicate ? 'That was already saved.' : `Done. Stock is updated${res.overrides ? ' and marked for a recount' : ''}.`, {
         label: 'Undo',
@@ -185,6 +216,22 @@ export function GiveOut() {
       </div>
       <div className="co">
         <div>
+          {suggestEnabled && data.items.length > 0 && (
+            <SuggestEntry
+              key={suggestRound}
+              mode="give"
+              organizationId={org.organizationId}
+              items={data.items}
+              rf={noReceiveFields}
+              canEditCatalog={false}
+              showValue={false}
+              donorKnown={false}
+              recipientMode={recipientMode}
+              recipientKnown={reference.trim() !== ''}
+              onRecipientHeard={referenceHeard}
+              onAdd={addSpoken}
+            />
+          )}
           {((boxes && boxes.length > 0) || canEditCatalog) && (
             <section className="card" style={{ marginBottom: 14 }} aria-labelledby="boxes-h">
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>

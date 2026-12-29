@@ -4,22 +4,56 @@ import { supabase } from './supabase';
 // it has been set up and tested. Without it the app is exactly as before.
 export const suggestEnabled = import.meta.env.VITE_ENTRY_SUGGEST === '1';
 
+export type Level = 'out' | 'low' | 'okay' | 'plenty';
+export type WeightUnit = 'lb' | 'kg' | 'oz' | 'g';
+
 export interface TextLine {
   item_id: string | null;
   spoken_name: string;
   qty: number | null;
   needs_clarification: boolean;
   reason: string;
+  // Details the speaker said for this line; null when they did not say it
+  donor: string | null;
+  best_before: string | null;
+  frozen_on: string | null;
+  level: Level | null;
+  where: string | null;
+  weight_each: number | null;
+  weight_unit: WeightUnit | null;
+  value_each: number | null;
+  minimum: number | null;
+  new_category: string | null;
+  new_unit: string | null;
+  recipient?: string | null;
+}
+
+export type Confidence = 'high' | 'medium' | 'low';
+export interface PhotoThing {
+  matches: { item_id: string; confidence: Confidence }[];
+  new_item: { name: string; category: string } | null;
+  label_text: string;
+  count: number | null;
 }
 
 export interface PhotoResult {
   in_catalog: boolean;
-  matches: { item_id: string; confidence: 'high' | 'medium' | 'low' }[];
+  matches: { item_id: string; confidence: Confidence }[];
   new_item: { name: string; category: string } | null;
   label_text: string;
+  others: { item_id: string | null; name: string }[];
+  things: PhotoThing[];
 }
 
-export type SuggestFailure = 'unavailable' | 'timeout' | 'bad_answer' | 'too_big' | 'slow_down' | 'not_signed_in' | 'bad_request';
+export type PhotoMode = 'one' | 'all';
+
+// The volunteer's own date (not the server's), so "best before March 2028" and "in two weeks" mean the right day
+export const localToday = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
+export type SuggestFailure = 'unavailable' | 'timeout' | 'bad_answer' | 'too_big' | 'slow_down' | 'not_signed_in' | 'bad_request' | 'bad_photo';
 
 export type Suggested<T> = { ok: true; value: T; model: string; ms: number } | { ok: false; error: SuggestFailure };
 
@@ -48,18 +82,44 @@ async function call<T>(body: Record<string, unknown>, pick: (data: Record<string
   }
 }
 
-export function suggestFromText(organizationId: string, itemIds: string[], sentence: string) {
-  return call<TextLine[]>({ organization_id: organizationId, item_ids: itemIds, sentence }, (d) => (Array.isArray(d.lines) ? (d.lines as TextLine[]) : undefined));
+// Asks the server to load the model now, for when someone is about to speak or take a photo. Fire and forget, at most once
+// every few minutes per page; a failure is ignored because the real request reports any problem.
+let lastWarm = 0;
+export function warmModel() {
+  if (Date.now() - lastWarm < 240_000) return;
+  lastWarm = Date.now();
+  void supabase.functions.invoke('suggest-entry', { body: { warm: true } }).catch(() => undefined);
 }
 
-export function suggestFromPhoto(organizationId: string, itemIds: string[], imageBase64: string) {
-  return call<PhotoResult>({ organization_id: organizationId, item_ids: itemIds, image_base64: imageBase64 }, (d) => (d.result ? (d.result as PhotoResult) : undefined));
+export function suggestFromText(organizationId: string, itemIds: string[], sentence: string, seenItemIds: string[] = [], purpose: 'receive' | 'give' = 'receive') {
+  return call<TextLine[]>(
+    { organization_id: organizationId, item_ids: itemIds, sentence, today: localToday(), purpose, ...(seenItemIds.length > 0 ? { seen_item_ids: seenItemIds.slice(0, 10) } : {}) },
+    (d) => (Array.isArray(d.lines) ? (d.lines as TextLine[]) : undefined),
+  );
+}
+
+export function suggestFromPhoto(organizationId: string, itemIds: string[], imageBase64: string, mode: PhotoMode = 'one') {
+  return call<PhotoResult>({ organization_id: organizationId, item_ids: itemIds, image_base64: imageBase64, mode }, (d) => (d.result ? (d.result as PhotoResult) : undefined));
 }
 
 // A phone photo is several megabytes. It is turned into a JPEG about 1280 pixels across (the size the model was tested on),
 // which is a few hundred kilobytes. Returns it as base64 without the "data:" prefix.
 export async function shrinkPhoto(file: File, longEdge = 1280): Promise<string> {
-  const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
+  // Some browsers cannot give the bitmap directly (or refuse the orientation option); an image element is the fallback
+  let bitmap: ImageBitmap;
+  try {
+    bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
+  } catch {
+    const url = URL.createObjectURL(file);
+    try {
+      const img = new Image();
+      img.src = url;
+      await img.decode();
+      bitmap = await createImageBitmap(img);
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }
   const scale = Math.min(1, longEdge / Math.max(bitmap.width, bitmap.height));
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(bitmap.width * scale);
@@ -86,6 +146,7 @@ export const failureText: Record<SuggestFailure, string> = {
   slow_down: 'A lot of requests at once. Wait a moment and try again.',
   not_signed_in: 'Sign in again to use this.',
   bad_request: 'Could not use that. Try again, or type the item.',
+  bad_photo: 'This browser can’t open that photo. iPhone HEIC files often fail: choose a JPEG or PNG, or take the photo with the camera.',
 };
 
 // The browser's own speech recognition, where there is one. The browser's speech service (Google or Microsoft, depending on

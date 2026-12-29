@@ -7,7 +7,7 @@
 // Where the model runs: SPARK_URL, our own hardware (Ollama). If it is not set, or it is off, the app gets "unavailable" and
 // falls back to typing or scanning. Secrets are set with `supabase secrets set` and are never in the repository.
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { SuggestError, suggestFromPhoto, suggestFromText, type CatalogItem, type SparkConfig } from '../_shared/suggest-core.ts';
+import { SuggestError, suggestFromPhoto, suggestFromText, warmUp, type CatalogItem, type SparkConfig } from '../_shared/suggest-core.ts';
 
 const cors = {
   'access-control-allow-origin': '*',
@@ -60,11 +60,28 @@ Deno.serve(async (req) => {
   if (whoErr || !who.user) return json({ ok: false, error: 'not_signed_in' }, 401);
   if (tooMany(who.user.id)) return json({ ok: false, error: 'slow_down' }, 429);
 
-  let body: { organization_id?: unknown; item_ids?: unknown; sentence?: unknown; image_base64?: unknown };
+  let body: {
+    organization_id?: unknown;
+    item_ids?: unknown;
+    sentence?: unknown;
+    image_base64?: unknown;
+    mode?: unknown; // photos: 'one' (the main item, and what else is visible) or 'all' (every kind of item)
+    today?: unknown; // the volunteer's own date, YYYY-MM-DD, so "March 2028" or "in two weeks" mean the right day
+    seen_item_ids?: unknown; // items a photo already showed, so "twelve of these" can be understood
+    warm?: unknown; // true: only load the model
+    purpose?: unknown; // 'give' when giving items out; anything else means receiving a donation
+  };
   try {
     body = await req.json();
   } catch {
     return json({ ok: false, error: 'bad_request' }, 400);
+  }
+  // "Get ready": loads the model so the first real request is quick. Needs no item list. The app does not wait for it.
+  if (body.warm === true) {
+    const warmCfg = sparkConfig();
+    if (!warmCfg) return json({ ok: false, error: 'unavailable' });
+    await warmUp(warmCfg);
+    return json({ ok: true, kind: 'warm' });
   }
   const org = body.organization_id;
   const ids = Array.isArray(body.item_ids) ? body.item_ids.filter((x): x is string => typeof x === 'string' && UUID.test(x)).slice(0, MAX_ITEMS) : [];
@@ -98,10 +115,13 @@ Deno.serve(async (req) => {
   const started = Date.now();
   try {
     if (sentence !== null) {
-      const lines = await suggestFromText(cfg, items, sentence);
+      const today = typeof body.today === 'string' ? body.today : undefined;
+      const seenIds = new Set(Array.isArray(body.seen_item_ids) ? body.seen_item_ids.filter((x): x is string => typeof x === 'string' && UUID.test(x)).slice(0, 10) : []);
+      const seen = (itemsRes.data ?? []).filter((i: { id: string }) => seenIds.has(i.id)).map((i: { name: string }) => i.name);
+      const lines = await suggestFromText(cfg, items, sentence, { today, seen, purpose: body.purpose === 'give' ? 'give' : 'receive' });
       return json({ ok: true, kind: 'text', model: cfg.model, ms: Date.now() - started, lines });
     }
-    const result = await suggestFromPhoto(cfg, items, image!);
+    const result = await suggestFromPhoto(cfg, items, image!, body.mode === 'all' ? 'all' : 'one');
     return json({ ok: true, kind: 'photo', model: cfg.model, ms: Date.now() - started, result });
   } catch (e) {
     const kind = e instanceof SuggestError ? e.kind : 'unavailable';
