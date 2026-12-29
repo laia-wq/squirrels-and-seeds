@@ -63,6 +63,100 @@ function Field({ label, children, soft }: { label: string; children: ReactNode; 
   );
 }
 
+// What someone might really say. The "um"s and the first number are crossed out once it has been understood.
+const sayParts: { t: string; f?: boolean }[] = [
+  { t: 'Um, so, uh, ', f: true },
+  { t: 'fifteen… no wait, ', f: true },
+  { t: 'twelve boxes of beans, ' },
+  { t: 'um, ', f: true },
+  { t: 'from the Smith family' },
+];
+const sayLen = sayParts.reduce((a, p) => a + p.t.length, 0);
+
+function MockVoice({ active }: { active: boolean }) {
+  const { scene, pick } = useScenes(active, 2, 6800);
+  const say = active && scene === 0;
+  const typed = useTween(say ? sayLen : 0, 2600);
+  const tidy = useAfter(say, 3300);
+  const found = useAfter(say, 3900);
+  const seen = useAfter(active && scene === 1, 500);
+  let left = Math.round(typed);
+  const shown = sayParts
+    .map((p) => {
+      const t = p.t.slice(0, Math.max(0, left));
+      left -= p.t.length;
+      return { ...p, t };
+    })
+    .filter((p) => p.t !== '');
+  const photoRows = [
+    { n: 'Canned beans', q: 8, u: 'cans' },
+    { n: 'Canned soup', q: 6, u: 'cans' },
+    { n: 'Pasta', q: 4, u: 'boxes' },
+  ];
+  return (
+    <div className="mk">
+      <p className="mk-title">What came in?</p>
+      <Gallery names={['Say it', 'Take a photo']} scene={scene} pick={pick} label="Ways to add a donation">
+        {[
+          <div key="s">
+            <p className={`mk-live${found ? ' done' : ''}`}>
+              <i className="mk-dot" aria-hidden="true" />
+              {found ? 'Understood' : 'Listening'}
+            </p>
+            <div className="mk-input mk-say">
+              {shown.map((p, i) => (
+                <span key={i} className={p.f && tidy ? 'mk-um off' : 'mk-um'}>
+                  {p.t}
+                </span>
+              ))}
+            </div>
+            <div className="mk-chips" aria-hidden="true">
+              <span className={found ? 'on' : ''}>{found ? '✓ ' : ''}What came in</span>
+              <span className={found ? 'on' : ''}>{found ? '✓ ' : ''}Who gave it</span>
+            </div>
+            <ul className="mk-list">
+              <li className={`mk-row slide${found ? ' go' : ''}`}>
+                <div className="grow">
+                  <b>Canned beans</b>
+                  <small>From the Smith family</small>
+                </div>
+                <div className="mk-qty">
+                  12<small>cans</small>
+                </div>
+              </li>
+            </ul>
+          </div>,
+          <div key="p">
+            <div className="mk-chips" aria-hidden="true">
+              <span>1 item</span>
+              <span className="on">Everything</span>
+            </div>
+            <p className="mk-label strong">Seen in the photo</p>
+            <ul className="mk-list">
+              {photoRows.map((r, i) => (
+                <li key={r.n} className={`mk-row slide${seen ? ' go' : ''}`} style={vars({ '--i': i })}>
+                  <div className="grow">
+                    <b>{r.n}</b>
+                    <small>Counted from the photo. Check the number.</small>
+                  </div>
+                  <div className="mk-qty">
+                    {r.q}
+                    <small>{r.u}</small>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </div>,
+        ]}
+      </Gallery>
+      <div className="mk-foot">
+        <span className="mk-btn">Add to the donation</span>
+        <span className="mk-sub">Nothing is added until you’ve looked</span>
+      </div>
+    </div>
+  );
+}
+
 function MockReceive({ active }: { active: boolean }) {
   const { scene, pick } = useScenes(active, 3);
   const filled = useAfter(active && scene === 0, 450);
@@ -604,9 +698,17 @@ function MockTeam({ active }: { active: boolean }) {
 /* ---------- the tour ---------- */
 
 /** `lead` is the highlighted start of the sentence and `rest` finishes it. */
-type Panel = { id: string; tab: string; lead: string; rest: string; mock: (active: boolean) => ReactNode };
+type Panel = { id: string; tab: string; lead: string; rest: string; mock: (active: boolean) => ReactNode; fresh?: boolean };
 
 const panels: Panel[] = [
+  {
+    id: 'voice',
+    tab: 'Voice & photo',
+    fresh: true,
+    lead: 'Say it or snap it',
+    rest: ', and the form fills itself in. Ums, a changed number or the wrong unit are fine. You check it, then add it.',
+    mock: (a) => <MockVoice active={a} />,
+  },
   {
     id: 'receive',
     tab: 'Receive',
@@ -932,6 +1034,7 @@ export function Tour({ onSkip }: { onSkip: () => void }) {
             {panels.map((p, i) => (
               <button key={p.id} className={i === active ? 'on' : ''} aria-current={i === active ? 'step' : undefined} onClick={() => go(i)}>
                 {p.tab}
+                {p.fresh && <span className="tour-newtag">New</span>}
               </button>
             ))}
           </nav>
@@ -954,6 +1057,7 @@ export function Tour({ onSkip }: { onSkip: () => void }) {
               >
                 <div className="tour-in">
                   <div className="tour-copy">
+                    {p.fresh && <span className="tour-kicker">New</span>}
                     <h3>
                       <span className="mark">{p.lead}</span>
                       {p.rest}
