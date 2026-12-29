@@ -291,6 +291,7 @@ button.mk-btn:active { transform: scale(0.97); }
 .mk-act { appearance: none; border: 0; padding: 9px 13px; border-radius: 10px; background: var(--seed); color: #2a1d05; font: 700 13px Figtree, sans-serif; cursor: pointer; transition: filter 0.15s; }
 .mk-act:hover:not(:disabled) { filter: brightness(1.1); }
 .mk-act:active:not(:disabled) { transform: scale(0.96); }
+.mk-act.pressed { animation: press 0.45s var(--ease); filter: brightness(1.12); }
 .mk-act:disabled { opacity: 0.45; cursor: default; }
 .mk-note { margin: 12px 0 0; padding: 10px 12px; border-radius: 10px; background: var(--bg); font-size: 13px; font-weight: 600; color: var(--mute); min-height: 40px; }
 .mk-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }

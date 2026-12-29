@@ -355,7 +355,7 @@ const giveStart: Stock[] = [
   { name: 'Socks', sub: 'Adult', unit: 'pairs', n: 14, low: 10, step: 3 },
 ];
 
-function GiveRow({ item, onGive }: { item: Stock; onGive: () => void }) {
+function GiveRow({ item, onGive, tapping }: { item: Stock; onGive: () => void; tapping?: boolean }) {
   const shown = useTween(item.n, 450);
   // Giving out more than was counted is allowed; the item is then marked as needing a recount.
   const pill = item.n < 0 ? { c: 'out', t: 'Recount' } : item.n === 0 ? { c: 'out', t: 'Out' } : item.n < item.low ? { c: 'low', t: 'Low' } : { c: 'ok', t: 'Counted' };
@@ -370,18 +370,69 @@ function GiveRow({ item, onGive }: { item: Stock; onGive: () => void }) {
         {Math.max(0, Math.round(shown))}
         <small>{item.unit}</small>
       </div>
-      <button className="mk-act" onClick={onGive}>
+      <button className={`mk-act${tapping ? ' pressed' : ''}`} onClick={onGive}>
         Give out {item.step}
       </button>
     </li>
   );
 }
 
-function MockGiveOut() {
+// Taps for the picture to make on its own while it is showing: [row, when it is pressed, in ms]. A visitor's own tap stops them.
+const giveTaps: [number, number][] = [
+  [0, 1800],
+  [1, 4200],
+  [2, 6600],
+  [2, 9000],
+];
+const giveCycle = 13500;
+
+function MockGiveOut({ active }: { active: boolean }) {
   const [items, setItems] = useState(giveStart);
   const [note, setNote] = useState('');
+  const [tap, setTap] = useState(-1);
+  const [auto, setAuto] = useState(true);
+  const [round, setRound] = useState(0);
+  const latest = useRef(items);
+  latest.current = items;
+
+  // Back to the start soon after the picture leaves the screen
+  useEffect(() => {
+    if (active) return;
+    const t = window.setTimeout(() => {
+      setItems(giveStart);
+      setNote('');
+      setTap(-1);
+      setAuto(true);
+    }, 700);
+    return () => window.clearTimeout(t);
+  }, [active]);
+
+  // The picture taps the buttons itself, then starts over
+  useEffect(() => {
+    if (!active || !auto || reducedMotion()) return;
+    const ids: number[] = [];
+    giveTaps.forEach(([row, at]) => {
+      ids.push(window.setTimeout(() => setTap(row), at - 450));
+      ids.push(
+        window.setTimeout(() => {
+          setTap(-1);
+          give(row);
+        }, at),
+      );
+    });
+    ids.push(
+      window.setTimeout(() => {
+        setItems(giveStart);
+        setNote('');
+        setRound((r) => r + 1);
+      }, giveCycle),
+    );
+    return () => ids.forEach((id) => window.clearTimeout(id));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active, auto, round]);
+
   const give = (i: number) => {
-    const it = items[i];
+    const it = latest.current[i];
     if (!it) return;
     const short = it.step > it.n;
     setItems((list) => list.map((x, j) => (j === i ? { ...x, n: x.n - x.step } : x)));
@@ -396,7 +447,15 @@ function MockGiveOut() {
       <p className="mk-title">Give out</p>
       <ul className="mk-list">
         {items.map((it, i) => (
-          <GiveRow key={it.name} item={it} onGive={() => give(i)} />
+          <GiveRow
+            key={it.name}
+            item={it}
+            tapping={tap === i}
+            onGive={() => {
+              setAuto(false);
+              give(i);
+            }}
+          />
         ))}
       </ul>
       <p className="mk-note" role="status">
@@ -614,8 +673,14 @@ const linePath = (ys: number[]) => ys.map((y, i) => `${i === 0 ? 'M' : 'L'}${Mat
 
 function MockHistory({ active }: { active: boolean }) {
   const [cat, setCat] = useState(false);
-  const { scene, pick } = useScenes(active, 6, 4600);
+  const { scene, pick } = useScenes(active, 6, 5400);
   const on = (i: number) => active && scene === i;
+  // "On hand" shows both ways of drawing it: one line first, then by category
+  const onHand = on(1);
+  useEffect(() => {
+    const t = window.setTimeout(() => setCat(onHand), onHand ? 2600 : 600);
+    return () => window.clearTimeout(t);
+  }, [onHand]);
   const grown = useAfter(on(2), 250);
   const drawn = useAfter(on(1), 250);
   const worthGrown = useAfter(on(3), 250);
@@ -832,7 +897,7 @@ const panels: Panel[] = [
     tab: 'Give out',
     lead: 'Give supplies out in one tap',
     rest: ' and the count updates instantly.',
-    mock: () => <MockGiveOut />,
+    mock: (a) => <MockGiveOut active={a} />,
   },
   {
     id: 'low',
