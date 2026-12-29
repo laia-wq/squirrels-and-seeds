@@ -46,6 +46,8 @@ interface Row {
   notOnList: boolean;
   note: string;
   qty: string;
+  // Heard as "five bags, each with 4 of this": shown as "5 × 4" beside the total, until the volunteer changes the total
+  bags?: { n: number; each: number };
   d: Details;
 }
 
@@ -173,6 +175,7 @@ function fromText(lines: TextLine[], byId: (id: string | null) => Item | null): 
       notOnList: item === null && !l.needs_clarification,
       note: l.needs_clarification ? l.reason || 'Not sure about this one. Check it.' : '',
       qty: l.qty === null ? '' : String(l.qty),
+      bags: l.containers && l.per_container ? { n: l.containers, each: l.per_container } : undefined,
       d,
     };
   });
@@ -750,7 +753,10 @@ export function SuggestEntry(props: {
                         onChange={(e) => edit(r.key, { qty: e.target.value })}
                         style={{ maxWidth: 120 }}
                       />
-                      <small>{r.item.unit}</small>
+                      <small>
+                        {r.item.unit}
+                        {r.bags && r.qty === String(r.bags.n * r.bags.each) && ` · ${r.bags.n} × ${r.bags.each}`}
+                      </small>
                     </div>
                   )}
                   {chips.length > 0 && (

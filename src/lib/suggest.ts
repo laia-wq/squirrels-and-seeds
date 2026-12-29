@@ -11,6 +11,9 @@ export interface TextLine {
   item_id: string | null;
   spoken_name: string;
   qty: number | null;
+  // Mixed bags ("five bags, each with 4 of this and 5 of that"): qty is already the total. An older server leaves these out.
+  containers?: number | null;
+  per_container?: number | null;
   needs_clarification: boolean;
   reason: string;
   // Details the speaker said for this line; null when they did not say it

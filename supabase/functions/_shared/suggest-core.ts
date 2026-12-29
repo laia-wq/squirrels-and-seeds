@@ -27,7 +27,11 @@ export type WeightUnit = 'lb' | 'kg' | 'oz' | 'g';
 export interface TextLine {
   item_id: string | null;
   spoken_name: string;
-  qty: number | null;
+  qty: number | null; // the total. For mixed bags it is the count in one bag times the number of bags (worked out here, not by the model)
+  // "Five bags, each with 4 cans of corn and 5 pasta": containers is 5 and per_container is 4 for the corn line. Both are null for
+  // an ordinary line, where the bag, box or can is the item's own unit.
+  containers: number | null;
+  per_container: number | null;
   needs_clarification: boolean;
   reason: string;
   // Details the speaker actually said about this line. Each is null when it was not said: nothing here is ever guessed.
@@ -141,6 +145,7 @@ ${catalog}
 Rules:
 - One line per item mentioned. qty is the number of the item's own unit (cans, boxes, bags ...), as a plain number.
 - Convert number words and dozens ("twelve", "two dozen" = 24). A case of N means qty N only if the sentence says how many are in it.
+- Mixed bags or boxes: when the speaker says several identical bags, boxes or crates that each hold a mix ("five bags, each with 4 cans of corn and 5 pasta", "3 boxes of 10 rice and 2 beans"), write one line per item. qty is how many of that item are in ONE bag or box, and containers is how many bags or boxes there are (5, 3). Do not multiply yourself. Example: "five bags, each with 4 cans of corn and 5 boxes of pasta" gives corn qty 4 containers 5, and pasta qty 5 containers 5, for any item and in any order. Every line has a containers value: a number only for this kind of sentence, otherwise null. Use this only when the speaker says each, every, per, or "N bags of ...". A plain "three bags of rice" is qty 3 with containers null, because the bag is the item's own unit. If the sentence lists items with a bag count but does not say each, treat the numbers as totals and leave containers null.
 - If the speaker corrects themselves ("9 corn, no make that 12"), keep only the final value.
 - Match to the list by meaning ("kraft dinner" is macaroni and cheese). If a word could be more than one list item (for example just "pasta"), set item_id null, needs_clarification true, and say why in reason.
 - If the quantity is vague or missing ("a few", "a pallet" with no size), keep the item, set qty null and needs_clarification true.
@@ -190,6 +195,7 @@ const TEXT_SCHEMA = {
           item_id: { type: ['string', 'null'] },
           spoken_name: { type: 'string' },
           qty: { type: ['number', 'null'] },
+          containers: { type: ['number', 'null'] },
           needs_clarification: { type: 'boolean' },
           reason: { type: 'string' },
           donor: { type: ['string', 'null'] },
@@ -206,7 +212,8 @@ const TEXT_SCHEMA = {
           recipient: { type: ['string', 'null'] },
         },
         // The detail fields are left out when nothing was said, which keeps the answer short and so quicker
-        required: ['item_id', 'spoken_name', 'qty', 'needs_clarification', 'reason'],
+        // containers is always answered (a number or null), so "five bags, each with ..." is never skipped
+        required: ['item_id', 'spoken_name', 'qty', 'containers', 'needs_clarification', 'reason'],
       },
     },
   },
@@ -379,7 +386,12 @@ export async function suggestFromText(cfg: SparkConfig, items: CatalogItem[], se
   return raw.lines.slice(0, 30).map((l): TextLine => {
     const o = isObj(l) ? l : {};
     const offered = typeof o.item_id === 'string' ? toReal.get(o.item_id) : undefined;
-    const q = typeof o.qty === 'number' && Number.isFinite(o.qty) && o.qty > 0 && o.qty <= 100000 ? o.qty : null;
+    const each = typeof o.qty === 'number' && Number.isFinite(o.qty) && o.qty > 0 && o.qty <= 100000 ? o.qty : null;
+    // Mixed bags: the model says how many bags and how many are in one; the multiplying is done here, where it cannot slip
+    const bags = typeof o.containers === 'number' && Number.isInteger(o.containers) && o.containers > 1 && o.containers <= 1000 ? o.containers : null;
+    const total = each !== null && bags !== null ? each * bags : each;
+    const q = total !== null && total <= 100000 ? total : null;
+    const mixed = q !== null && bags !== null && each !== null;
     const spoken = typeof o.spoken_name === 'string' ? o.spoken_name.slice(0, 80) : '';
     const asked = o.needs_clarification === true;
     // An id the model made up is not trusted: the line is kept but the volunteer must choose the item
@@ -392,6 +404,8 @@ export async function suggestFromText(cfg: SparkConfig, items: CatalogItem[], se
       item_id: offered ?? null,
       spoken_name: spoken,
       qty: q,
+      containers: mixed ? bags : null,
+      per_container: mixed ? each : null,
       needs_clarification: asked || madeUp || (offered !== undefined && q === null),
       reason: typeof o.reason === 'string' ? o.reason.slice(0, 160) : '',
       donor: shortText(o.donor),
