@@ -206,6 +206,8 @@
 .mk-chips span, .mk-chips button { appearance: none; background: transparent; padding: 5px 12px; border-radius: 99px; border: 1.5px solid var(--line); font: 700 12.5px Figtree, system-ui, sans-serif; color: var(--mute); }
 .mk-chips button { cursor: pointer; transition: background 0.2s, color 0.2s, border-color 0.2s; }
 .mk-chips button:hover { color: var(--ink); border-color: var(--mute); }
+.mk-chips span { transition: background 0.3s, color 0.3s, border-color 0.3s; transition-delay: calc(var(--i, 0) * 110ms); }
+.mk-chips span.req:not(.on) { border-color: var(--berry); }
 .mk-chips .on, .mk-chips button.on { background: var(--pine); border-color: var(--pine); color: var(--cream); }
 /* The line is drawn across the whole width; "pathLength" makes the draw-in animation reach the very end. */
 .mk-line { display: block; width: 100%; height: 130px; margin-top: 8px; overflow: visible; }

@@ -69,7 +69,16 @@ const sayParts: { t: string; f?: boolean }[] = [
   { t: 'fifteen… no wait, ', f: true },
   { t: 'twelve boxes of beans, ' },
   { t: 'um, ', f: true },
-  { t: 'from the Smith family' },
+  { t: 'best before March 2028, from the Smith family, and a bag of quinoa' },
+];
+// The same checklist the app shows. One is required, and only the ones that were mentioned get ticked.
+const sayChecks: { t: string; req?: boolean; on: boolean }[] = [
+  { t: 'What came in and how many', req: true, on: true },
+  { t: 'Who gave it', on: true },
+  { t: 'Best-before date', on: true },
+  { t: 'How full the stock is', on: false },
+  { t: 'Which shelf or spot', on: false },
+  { t: 'Category of the new item', on: true },
 ];
 const sayLen = sayParts.reduce((a, p) => a + p.t.length, 0);
 
@@ -111,18 +120,30 @@ function MockVoice({ active }: { active: boolean }) {
               ))}
             </div>
             <div className="mk-chips" aria-hidden="true">
-              <span className={found ? 'on' : ''}>{found ? '✓ ' : ''}What came in</span>
-              <span className={found ? 'on' : ''}>{found ? '✓ ' : ''}Who gave it</span>
+              {sayChecks.map((c, i) => (
+                <span key={c.t} className={`${found && c.on ? 'on' : ''}${c.req ? ' req' : ''}`} style={vars({ '--i': i })}>
+                  {found && c.on ? '✓ ' : ''}
+                  {c.t}
+                  {c.req ? ' *' : ''}
+                </span>
+              ))}
             </div>
             <ul className="mk-list">
-              <li className={`mk-row slide${found ? ' go' : ''}`}>
+              <li className={`mk-row slide${found ? ' go' : ''}`} style={vars({ '--i': 0 })}>
                 <div className="grow">
                   <b>Canned beans</b>
-                  <small>From the Smith family</small>
+                  <small>From the Smith family · Best before Mar 31, 2028</small>
                 </div>
                 <div className="mk-qty">
                   12<small>cans</small>
                 </div>
+              </li>
+              <li className={`mk-row slide${found ? ' go' : ''}`} style={vars({ '--i': 2 })}>
+                <div className="grow">
+                  <b>Quinoa</b>
+                  <small>Not on your list · Category: Food</small>
+                </div>
+                <span className="mk-pill low">New item</span>
               </li>
             </ul>
           </div>,
