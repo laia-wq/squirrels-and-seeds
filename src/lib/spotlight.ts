@@ -8,8 +8,9 @@
 // Money never passes through this site: each Give card links to the nonprofit's own page (or the giving page it points
 // donors to), where they take the donation. A nonprofit with no logo file in public/logos shows a tile with its first letter.
 //
-// Not listed yet (fewer than two meetings): Reception House, Marillac Place, Mount Forest Community Pantry, The Food Bank of
-// Waterloo Region, Habitat for Humanity ReStore, Cambridge Food Bank, The Working Centre. Their logos are already in public/logos.
+// Not listed yet: Marillac Place, Mount Forest Community Pantry, The Food Bank of Waterloo Region, The Working Centre (fewer
+// than two meetings), and Reception House (two meetings, but get their OK before naming them). Their logos are already in
+// public/logos. When a nonprofit is added here, also update `piloting` in siteStats.ts.
 
 export type Spotlight = {
   name: string;
@@ -119,6 +120,34 @@ export const giving: Giver[] = [
       'The Humane Society cares for animals in need across Kitchener-Waterloo, Stratford and Perth County. You can give money, or donate items from its wish list.',
     url: 'https://kwsphumane.ca/donate',
     giveNote: 'Donate on kwsphumane.ca',
+  },
+  {
+    name: 'Cambridge Food Bank',
+    where: 'Cambridge',
+    logo: '/logos/cambridge-food-bank.png',
+    does: 'Gives out emergency food hampers and runs a mobile food market, a community pantry and wellness programs.',
+    stats: [
+      { n: '2,000', label: 'emergency food hampers a month, on average' },
+      { n: '18,000+', label: 'people served by its mobile food market' },
+    ],
+    detail:
+      'The Cambridge Food Bank gives neighbours in Cambridge and North Dumfries food when they need it, and builds health and belonging through food, education and advocacy.',
+    url: 'https://cambridgefoodbank.org/donate-funds/',
+    giveNote: 'Donate on cambridgefoodbank.org',
+  },
+  {
+    name: 'Habitat for Humanity Waterloo Region',
+    where: 'Waterloo and Cambridge',
+    logo: '/logos/habitat-restore.svg',
+    does: 'Helps families become homeowners, and runs ReStore shops that resell donated furniture, appliances and building materials.',
+    stats: [
+      { n: 'Since 1988', label: 'partnering with families on affordable housing' },
+      { n: '2', label: 'ReStores, in Waterloo and Cambridge' },
+    ],
+    detail:
+      'Habitat for Humanity Waterloo Region partners with families who need decent, affordable housing, and its ReStores raise money for that work. You can give money, or donate items to a ReStore.',
+    url: 'https://www.habitatwr.ca/site/ways-to-give-habitat-for-humanity-waterloo-region',
+    giveNote: 'See ways to give on habitatwr.ca',
   },
 ];
 
