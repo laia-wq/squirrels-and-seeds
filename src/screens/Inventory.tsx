@@ -556,7 +556,7 @@ export function ItemDrawer({ itemId, onClose }: { itemId: string; onClose: () =>
       {/* Staff settings for the item stay folded away, so the page starts with what people look for */}
       {canEditCatalog && (
         <details className="more item-settings">
-          <summary>Item settings</summary>
+          <summary>Item Settings</summary>
           <DetailsEditor item={item} />
           <PieceWeightEditor item={item} />
           <StockKindEditor item={item} />
@@ -724,13 +724,16 @@ function NoteEditor(props: {
           onRemoveSaved={() => void props.onPicture(loc, null)}
           onError={toast}
         />
-        <div className="addspot">
-          <label className="sr-only" htmlFor="note-text">{spots.length > 0 ? 'More detail' : 'Where exactly?'}</label>
-          <input id="note-text" value={text} placeholder={spots.length > 0 ? 'More detail' : 'Closet B, shelf 2'} onChange={(e) => setText(e.target.value)} />
-          <button className="btn alt sm" disabled={!text.trim() && !areaId}>
-            Save
-          </button>
-        </div>
+        {/* With spots on the map, more detail is only asked once a spot is picked; with none, it is the only way to say where */}
+        {(spots.length === 0 || areaId) && (
+          <div className="addspot">
+            <label className="sr-only" htmlFor="note-text">{spots.length > 0 ? 'More detail' : 'Where exactly?'}</label>
+            <input id="note-text" value={text} placeholder={spots.length > 0 ? 'More detail' : 'Closet B, shelf 2'} onChange={(e) => setText(e.target.value)} />
+            <button className="btn alt sm" disabled={!text.trim() && !areaId}>
+              Save
+            </button>
+          </div>
+        )}
       </form>
     </>
   );

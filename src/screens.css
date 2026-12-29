@@ -36,7 +36,12 @@ ul { list-style: none; padding: 0; margin: 0; }
 .drawer .inv-head h3 { margin: 0 !important; padding: 0; border: 0; }
 .inv-head + .sg-helptext { margin: 8px 0 4px; }
 .item-settings { margin-top: 22px; }
-.item-settings > summary { list-style: revert; }
+.item-settings > summary { list-style: revert; font: 700 19px Fraunces, Georgia, serif; color: var(--forest); min-height: 40px; display: list-item; padding: 4px 0; }
+.item-settings > summary:hover { color: var(--ink, var(--forest)); }
+.pickpic .sw { margin: 0; padding: 2px 0; background: none; font-size: 15px; }
+.pickpic .sw input { width: 20px; height: 20px; margin: 0; }
+.pickpic .linkbtn { display: inline-flex; align-items: center; min-height: 28px; padding: 0; margin: 0; border-radius: 0; background: none; cursor: pointer; }
+.pickpic .linkbtn:hover { background: none; text-decoration: underline; text-underline-offset: 3px; }
 .kind-seg { margin: 0 0 14px; }
 .kind-seg button { min-height: 36px; padding: 6px 12px; font-size: 13px; }
 /* Whole row is the button: tap anywhere to add one */
@@ -150,7 +155,7 @@ button.mappin:hover { background: #2c5440; }
 .pickpic { display: flex; gap: 10px; align-items: center; margin: 0 0 8px; padding: 8px; border: 1.5px solid var(--line); border-radius: 12px; background: var(--card); }
 .pickpic img, .pickpic-blank { width: 48px; height: 48px; flex: none; object-fit: cover; border-radius: 10px; background: var(--line); }
 .pickpic-body { display: grid; gap: 4px; min-width: 0; }
-.pickpic-links { display: flex; gap: 14px; flex-wrap: wrap; font-size: 13px; }
+.pickpic-links { display: flex; gap: 4px; flex-wrap: wrap; font-size: 14px; }
 @media (max-width: 560px) {
   .spottitle { font-size: 23px; }
   .picbox .mapview, .picbox .mapview img { max-height: 340px; }
