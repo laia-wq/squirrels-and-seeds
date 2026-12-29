@@ -259,6 +259,8 @@ export function Receive() {
     setBagMin('');
     setBagValue('');
     setNewName(null);
+    setPendingNew(null);
+    setNewQueue([]);
     setError('');
     setSaved(null);
     setRound((r) => r + 1);
@@ -430,11 +432,22 @@ export function Receive() {
   }
 
   // An item the list does not have: the new-item form opens with what was heard filled in, then the green box does
+  // Several can arrive at once. They wait in line, and the next one opens as soon as the one before it has been added
+  // to the donation, cancelled or put aside, so none is forgotten.
+  const [newQueue, setNewQueue] = useState<SuggestedNew[]>([]);
   function startNewFromSuggestion(n: SuggestedNew) {
-    setPendingNew(n);
-    setAdding('item');
-    setNewName(n.name);
+    setNewQueue((q) => [...q, n]);
   }
+  useEffect(() => {
+    if (newQueue.length === 0 || pendingNew || newName !== null || staged) return;
+    const [next, ...rest] = newQueue;
+    setNewQueue(rest);
+    setPendingNew(next);
+    setAdding('item');
+    setNewName(next.name);
+    // On a phone the form is further down the page, so bring it into view
+    window.setTimeout(() => document.getElementById('add-h')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
+  }, [newQueue, pendingNew, newName, staged]);
   function newItemCreated(item: Item) {
     setNewName(null);
     stage(item, true);
@@ -1091,8 +1104,8 @@ export function Receive() {
         />
       )}
 
-      <div className="co">
-        <div>
+      <div className={suggestEnabled && hasStock && data.items.length > 0 ? 'co co-voice' : 'co'}>
+        <div className="co-main">
           {suggestEnabled && hasStock && data.items.length > 0 && (
             <SuggestEntry
               key={round}
@@ -1135,6 +1148,8 @@ export function Receive() {
             )}
             {adding === 'item' && hasStock ? (
               newName !== null ? (
+                <>
+                {newQueue.length > 0 && <p className="sub" style={{ margin: '0 0 8px' }}>{newQueue.length} more new {newQueue.length === 1 ? 'item' : 'items'} after this one</p>}
                 <NewItemForm
                   initialName={newName}
                   hints={pendingNew?.hints}
@@ -1144,6 +1159,7 @@ export function Receive() {
                   }}
                   onCreated={newItemCreated}
                 />
+                </>
               ) : staged ? (
                 <form
                   onSubmit={(e) => {

@@ -178,7 +178,7 @@ function fromText(lines: TextLine[], byId: (id: string | null) => Item | null): 
   });
 }
 
-const sure = (c: 'high' | 'medium' | 'low') => (c === 'high' ? '' : 'Not sure about this one. Check it, or pick another below.');
+const sure = (c: 'high' | 'medium' | 'low') => (c === 'high' ? '' : 'Not sure. Check it, or pick another.');
 
 // A photo: the main item (or every kind of item), and things that were also in view
 function fromPhoto(res: PhotoResult, mode: PhotoMode, photoId: string, byId: (id: string | null) => Item | null): { rows: Row[]; also: { key: string; item: Item | null; name: string }[] } {
@@ -188,9 +188,8 @@ function fromPhoto(res: PhotoResult, mode: PhotoMode, photoId: string, byId: (id
   const things = mode === 'all' ? all : all.slice(0, 1);
   const rows = things.map((t, i): Row => {
     const found = t.matches.map((m) => ({ item: byId(m.item_id), confidence: m.confidence })).filter((m): m is { item: Item; confidence: 'high' | 'medium' | 'low' } => m.item !== null);
-    const counted = t.count !== null ? 'Counted from the photo. Check the number.' : '';
     if (found.length === 0) {
-      return { key: `p:${photoId}:${i}`, src: 'photo', item: null, others: [], heard: t.new_item?.name ?? t.label_text, notOnList: true, note: counted, qty: t.count !== null ? String(t.count) : '', d: t.new_item?.category ? { newCategory: t.new_item.category } : {} };
+      return { key: `p:${photoId}:${i}`, src: 'photo', item: null, others: [], heard: t.new_item?.name ?? t.label_text, notOnList: true, note: '', qty: t.count !== null ? String(t.count) : '', d: t.new_item?.category ? { newCategory: t.new_item.category } : {} };
     }
     const best = found[0];
     return {
@@ -200,7 +199,7 @@ function fromPhoto(res: PhotoResult, mode: PhotoMode, photoId: string, byId: (id
       others: found.slice(1).map((f) => f.item),
       heard: t.label_text,
       notOnList: false,
-      note: [sure(best.confidence), counted].filter(Boolean).join(' '),
+      note: sure(best.confidence),
       qty: t.count !== null ? String(t.count) : '',
       d: {},
     };
@@ -479,7 +478,9 @@ export function SuggestEntry(props: {
   };
 
   const ready = shown.filter((r) => r.item && qtyOk(r));
-  const waiting = shown.length - ready.length;
+  // Items the list does not have go to the new-item form, one after another, when staff press the main button
+  const toCreate = !give && canEditCatalog ? shown.filter((r) => !r.item && r.notOnList && r.heard.trim() !== '') : [];
+  const waiting = shown.length - ready.length - toCreate.length;
   const hasAnything = text.trim() !== '' || photoRows.length > 0 || shown.length > 0;
 
   function startOver() {
@@ -495,20 +496,23 @@ export function SuggestEntry(props: {
 
   function add() {
     const keep = (on: boolean, v: string | undefined) => (on ? v : undefined);
-    onAdd(
-      ready.map((r) => ({
-        item: r.item as Item,
-        qty: parseQty(r.qty) as number,
-        recipient: give ? r.d.recipient : undefined,
-        donor: keep(rf.donor !== 'off', r.d.donor),
-        expires: keep(rf.expiry !== 'off', r.d.bestBefore),
-        frozen: keep(rf.frozen !== 'off', r.d.frozenOn),
-        level: keep(rf.level !== 'off', r.d.level),
-        where: keep(rf.where !== 'off', r.d.where),
-        each: r.d.weight ? { weight: String(r.d.weight.each), unit: r.d.weight.unit } : undefined,
-      })),
-    );
-    // What is left is only what could not be added yet (an item that is not on the list)
+    if (ready.length > 0)
+      onAdd(
+        ready.map((r) => ({
+          item: r.item as Item,
+          qty: parseQty(r.qty) as number,
+          recipient: give ? r.d.recipient : undefined,
+          donor: keep(rf.donor !== 'off', r.d.donor),
+          expires: keep(rf.expiry !== 'off', r.d.bestBefore),
+          frozen: keep(rf.frozen !== 'off', r.d.frozenOn),
+          level: keep(rf.level !== 'off', r.d.level),
+          where: keep(rf.where !== 'off', r.d.where),
+          each: r.d.weight ? { weight: String(r.d.weight.each), unit: r.d.weight.unit } : undefined,
+        })),
+      );
+    // Items the list does not have are lined up for the new-item form, so none of them is forgotten
+    for (const r of toCreate) addNew(r);
+    // What is left is only what could not be added yet (an item staff has not named)
     setEdits((cur) => {
       const next = { ...cur };
       for (const r of ready) next[r.key] = { ...next[r.key], removed: true };
@@ -727,15 +731,9 @@ export function SuggestEntry(props: {
                   )}
                   {!r.item && (
                     <>
-                      <ItemPicker label="Pick the item" items={items} onPick={(it) => edit(r.key, { item: it })} onAddNew={give ? undefined : () => addNew(r)} />
-                      {!give && r.notOnList &&
-                        (canEditCatalog ? (
-                          <button type="button" className="btn alt sm" style={{ marginTop: 8 }} onClick={() => addNew(r)}>
-                            Add “{r.heard || 'it'}” as a new item
-                          </button>
-                        ) : (
-                          <p className="sub">Ask staff to add this item.</p>
-                        ))}
+                      <ItemPicker label={toCreate.some((t) => t.key === r.key) ? 'Or pick one from your list' : 'Pick the item'} items={items} onPick={(it) => edit(r.key, { item: it })} onAddNew={give ? undefined : () => addNew(r)} />
+                      {/* Staff: the main button below opens the new-item form for each of these, one after another */}
+                      {!give && r.notOnList && !canEditCatalog && <p className="sub">Ask staff to add this item.</p>}
                     </>
                   )}
                   {r.item && (
@@ -773,8 +771,8 @@ export function SuggestEntry(props: {
             })}
           </ul>
           {waiting > 0 && <p className="sub">{waiting === 1 ? '1 line needs' : `${waiting} lines need`} an item or amount.</p>}
-          <button type="button" className="btn seed" style={{ width: '100%', marginTop: 10 }} disabled={ready.length === 0} onClick={add}>
-            {ready.length > 1 ? `Add ${ready.length} items to the ${give ? 'cart' : 'donation'}` : `Add to the ${give ? 'cart' : 'donation'}`}
+          <button type="button" className="btn seed" style={{ width: '100%', marginTop: 10 }} disabled={ready.length + toCreate.length === 0} onClick={add}>
+            {ready.length + toCreate.length > 1 ? `Add ${ready.length + toCreate.length} items to the ${give ? 'cart' : 'donation'}` : `Add to the ${give ? 'cart' : 'donation'}`}
           </button>
         </div>
       )}

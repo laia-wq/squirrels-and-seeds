@@ -214,8 +214,8 @@ export function GiveOut() {
           <h1>{giveLabel}</h1>
         </div>
       </div>
-      <div className="co">
-        <div>
+      <div className={suggestEnabled && data.items.length > 0 ? 'co co-voice' : 'co'}>
+        <div className="co-main">
           {suggestEnabled && data.items.length > 0 && (
             <SuggestEntry
               key={suggestRound}
