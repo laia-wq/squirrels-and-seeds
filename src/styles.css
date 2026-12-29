@@ -161,6 +161,15 @@ input, select, textarea {
 .demo-bar .linkbtn { white-space: nowrap; }
 .notice.error { background: var(--berryl); color: var(--berry); }
 main.center { max-width: none; }
+/* the public privacy page */
+.privacy { max-width: 640px; margin: 0 auto; padding: 32px 20px 64px; color: var(--ink); }
+.privacy h1 { font-size: clamp(28px, 4vw, 38px); letter-spacing: -0.015em; margin: 18px 0 8px; }
+.privacy h2 { font-size: 20px; margin: 28px 0 8px; }
+.privacy p, .privacy li { line-height: 1.6; }
+.privacy ul { margin: 8px 0 0; padding-left: 20px; list-style: disc; }
+.privacy li { margin: 6px 0; }
+.privacy a { color: var(--forest); }
+.privacy-back { text-decoration: none; font-weight: 600; font-size: 14px; }
 .center { min-height: 100vh; display: grid; place-items: center; padding: 20px; }
 .center .card { width: min(440px, 100%); }
 .bnav { display: none; }

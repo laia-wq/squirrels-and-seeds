@@ -54,7 +54,7 @@ To switch it off again: remove `VITE_ENTRY_SUGGEST` and redeploy (button disappe
 - Giving out uses the same window. Only items, amounts and a short reference for who got it (initials or a case number) are kept. The window tells people not to say names, and the server drops anything that reads as a name, but a name said out loud is still part of the sentence that reaches the AI server before that.
 - Speech to text is done by the browser's own service (Google in Chrome, Microsoft in Edge, Apple in Safari), which receives the audio. Tell pilot organizations this.
 - Cloudflare carries the photos and sentences in transit to the Spark.
-- The app itself now says the speech-service and Cloudflare points in the "Photo or voice" window (src/components/SuggestEntry.tsx). There is no privacy notice in this repository, so add the paragraph below wherever the notice lives before real organizations use it.
+- The app itself now says the speech-service and Cloudflare points in the "Photo or voice" window (src/components/SuggestEntry.tsx). The same points are on the public page at `/privacy` (src/screens/Privacy.tsx), linked from a small "Privacy" line at the bottom of the home page. If the wording changes, change it in both places.
 
 Paragraph for the notice:
 

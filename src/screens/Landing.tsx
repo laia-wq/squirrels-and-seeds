@@ -682,6 +682,9 @@ export function Landing({ onSignIn }: { onSignIn: () => void }) {
 
         <Reach />
       </main>
+      <footer className="land-foot">
+        <a href="/privacy">Privacy</a>
+      </footer>
       <TalkDialog open={talkOpen} onClose={() => setTalkOpen(false)} />
     </div>
   );

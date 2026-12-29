@@ -11,6 +11,7 @@ import { StationSetup } from './components/StationSetup';
 // home page's animation code, and visitors to the home page do not load the app.
 const loadLanding = () => import('./screens/Landing').then((m) => ({ default: m.Landing }));
 const loadShell = () => import('./components/Shell').then((m) => ({ default: m.Shell }));
+const Privacy = lazy(() => import('./screens/Privacy').then((m) => ({ default: m.Privacy })));
 const Landing = lazy(loadLanding);
 const Shell = lazy(loadShell);
 // Start fetching the right half straight away, before the sign-in check finishes: a saved sign-in or the demo means the
@@ -130,6 +131,15 @@ export function App() {
       void supabase.auth.signOut();
     }
   }, [session, orgState]);
+
+  // The privacy page is public: it opens for anyone, signed in or not
+  if (window.location.pathname.replace(/\/+$/, '') === '/privacy') {
+    return (
+      <Suspense fallback={pageLoading}>
+        <Privacy />
+      </Suspense>
+    );
+  }
 
   if (session === undefined || demoBusy) return <main className="center"><p role="status">Loading…</p></main>;
 

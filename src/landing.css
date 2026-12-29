@@ -368,6 +368,10 @@ button.reach-row { appearance: none; background: none; border: 0; border-top: 1p
 .reach-row b { font: 700 17px Figtree, system-ui, sans-serif; overflow-wrap: anywhere; }
 .reach-row.more b { font: 700 21px Fraunces, Georgia, serif; color: var(--gold); }
 .reach-form { min-width: 0; }
+/* a quiet line at the very bottom */
+.land-foot { position: relative; z-index: 2; background: var(--pine); text-align: center; padding: 0 0 28px; }
+.land-foot a { font: 500 13px Figtree, system-ui, sans-serif; color: #a5b89b; text-decoration: none; }
+.land-foot a:hover, .land-foot a:focus-visible { text-decoration: underline; color: #f4f1e4; }
 .inq { display: grid; gap: 12px; padding: clamp(18px, 2.6vw, 28px); border-radius: 24px; background: rgba(255, 255, 255, 0.07); border: 1px solid rgba(255, 255, 255, 0.16); }
 .inq-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
 .inq label { display: grid; gap: 6px; font-size: 14px; font-weight: 600; color: #c9d6be; }

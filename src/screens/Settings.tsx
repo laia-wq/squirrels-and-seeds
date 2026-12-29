@@ -1,4 +1,4 @@
-import { ChangeEvent, FormEvent, useEffect, useState } from 'react';
+import { ChangeEvent, FormEvent, KeyboardEvent, useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { download, parseCsv, toCsv, toImportRows, type ImportRow } from '../lib/csv';
 import { friendlyError, rpc } from '../lib/post';
@@ -10,9 +10,32 @@ import { useToast } from '../components/ui';
 import { FeedbackInbox } from '../components/Feedback';
 import { rangeStart, type RangeKey } from '../lib/range';
 
+type TabId = 'ask' | 'alerts' | 'org' | 'data';
+
+// Four tabs instead of one long page: what is asked at the counter, alerts, how the organization is set up, and data in and out.
+// A tab appears only for people who can use it. Arrow keys move between tabs.
 export function Settings() {
   const { org } = useStock();
-  const [setup, setSetup] = useState(false);
+  const staff = org.role === 'admin' || org.role === 'staff';
+  const admin = org.role === 'admin' && !org.readOnly;
+  const tabs: { id: TabId; label: string }[] = [
+    ...(staff ? [{ id: 'ask' as const, label: 'What to ask' }] : []),
+    ...(admin ? [{ id: 'alerts' as const, label: 'Alerts' }] : []),
+    { id: 'org', label: 'Organization' },
+    { id: 'data', label: 'Data' },
+  ];
+  const [tab, setTab] = useState<TabId>(tabs[0].id);
+
+  function onKey(e: KeyboardEvent) {
+    const at = tabs.findIndex((t) => t.id === tab);
+    const to = e.key === 'ArrowRight' ? at + 1 : e.key === 'ArrowLeft' ? at - 1 : e.key === 'Home' ? 0 : e.key === 'End' ? tabs.length - 1 : null;
+    if (to === null) return;
+    e.preventDefault();
+    const next = tabs[(to + tabs.length) % tabs.length].id;
+    setTab(next);
+    window.setTimeout(() => document.getElementById(`st-${next}`)?.focus(), 0);
+  }
+
   return (
     <>
       <div className="head">
@@ -20,119 +43,90 @@ export function Settings() {
           <h1>Settings</h1>
         </div>
       </div>
-      <div className="grid">
-        <ImportCard />
-        <ExportCard />
-        <ReceiveFieldsCard />
-        <GiveFieldsCard />
-        <AlertsCard />
-        <ProgramsCard />
-        {!org.readOnly && <FeedbackInbox />}
-
-        <section className="card" aria-labelledby="svc-h">
-          <h2 id="svc-h">Personalized map service</h2>
-          <p className="sub" style={{ fontSize: 15 }}>Send us scans or videos of your space and we will turn them into a labeled 2D map. Just ask.</p>
-        </section>
-
-        <section className="card setup" aria-labelledby="setup-h">
-          <div className="setup-head">
-            <div>
-              <h2 id="setup-h">Set-up</h2>
-              <p className="sub" style={{ marginTop: 2 }}>Features, wording, categories and places.</p>
-            </div>
-            <button className="btn alt sm" aria-expanded={setup} aria-controls="setup-body" onClick={() => setSetup((s) => !s)}>
-              {setup ? 'Show less' : 'Show more'}
-            </button>
-          </div>
-          {setup && (
-            <div id="setup-body" className="grid" style={{ marginTop: 14 }}>
-              <OrgSettings />
-              <Categories />
-              <AddLocation />
-            </div>
-          )}
-        </section>
+      <div className="chips" role="tablist" aria-label="Settings" style={{ marginBottom: 18 }} onKeyDown={onKey}>
+        {tabs.map((t) => (
+          <button
+            key={t.id}
+            className="chip"
+            role="tab"
+            id={`st-${t.id}`}
+            aria-selected={tab === t.id}
+            aria-controls="st-panel"
+            tabIndex={tab === t.id ? 0 : -1}
+            onClick={() => setTab(t.id)}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+      <div id="st-panel" role="tabpanel" aria-labelledby={`st-${tab}`} className="grid">
+        {tab === 'ask' && <AskCard />}
+        {tab === 'alerts' && <AlertsCard />}
+        {tab === 'org' && (
+          <>
+            <OrgSettings />
+            <ProgramsCard />
+            <AddLocation />
+            <Categories />
+            {!org.readOnly && <FeedbackInbox />}
+            <p className="sub" style={{ fontSize: 14 }}>
+              Want your space on the map? Send us scans or videos and we’ll turn them into a labeled 2D map. Just ask.
+            </p>
+          </>
+        )}
+        {tab === 'data' && (
+          <>
+            <ImportCard />
+            <ExportCard />
+          </>
+        )}
       </div>
     </>
   );
 }
 
 const receiveFieldRows: { key: keyof ReceiveFields; label: string; hint: string; canHide: boolean }[] = [
-  { key: 'donor', label: 'Donor', hint: 'Who gave the donation. Used for thank-yous and donor history. Anonymous is allowed unless this is required.', canHide: false },
-  { key: 'level', label: 'How full', hint: 'Out, low, okay or plenty. Helpful for things you do not count exactly.', canHide: true },
-  { key: 'where', label: 'Which shelf or spot', hint: 'A shelf, or a spot on the map, inside the place the item is kept.', canHide: true },
-  { key: 'minimum', label: 'Lowest amount to keep', hint: 'The number below which an item shows as running low. Asked only when an item is first added. Staff only.', canHide: true },
-  { key: 'expiry', label: 'Best-before date (food)', hint: 'The date on the batch. Batches close to their date show up on the home screen so they get used or checked.', canHide: true },
-  { key: 'frozen', label: 'Frozen on (food)', hint: 'The day food went into the freezer, since freezing gives it a new life. Pair it with a freezer as a place.', canHide: true },
+  { key: 'donor', label: 'Who gave it', hint: 'Used for thank-yous and donor history.', canHide: false },
+  { key: 'level', label: 'How full', hint: 'Out, low, okay or plenty.', canHide: true },
+  { key: 'where', label: 'Which shelf or spot', hint: 'A shelf, or a spot on the map, inside the place.', canHide: true },
+  { key: 'minimum', label: 'Lowest amount to keep', hint: 'Shows as low below this. Asked once, when an item is first added. Staff only.', canHide: true },
+  { key: 'expiry', label: 'Best-before date', hint: 'Batches near their date show on the home screen.', canHide: true },
+  { key: 'frozen', label: 'Date frozen', hint: 'The day food went into the freezer.', canHide: true },
 ];
 
-// Admins and staff choose what is asked for when a donation is received, and what must be filled in.
-function ReceiveFieldsCard() {
-  const { org, reloadOrg } = useStock();
-  const toast = useToast();
-  const [fields, setFields] = useState<ReceiveFields>(org.receiveFields);
-  const [busy, setBusy] = useState(false);
-  if (org.role !== 'admin' && org.role !== 'staff') return null;
-  const changed = JSON.stringify(fields) !== JSON.stringify(org.receiveFields);
-
-  async function save(e: FormEvent) {
-    e.preventDefault();
-    setBusy(true);
-    try {
-      await rpc('set_receive_fields', { org: org.organizationId, fields });
-      await reloadOrg();
-      toast('Saved.');
-    } catch (err) {
-      toast(friendlyError(err));
-    } finally {
-      setBusy(false);
-    }
-  }
-
+function AskRow(props: { id: string; label: string; hint: string; value: FieldMode; canHide: boolean; onChange: (v: FieldMode) => void }) {
   return (
-    <form className="card" onSubmit={save} aria-labelledby="rf-h">
-      <h2 id="rf-h">What to ask when a donation comes in</h2>
-      <p className="sub" style={{ fontSize: 15 }}>Amount and place are always asked. Choose the rest.</p>
-      {receiveFieldRows.map((r) => (
-        <div key={r.key} style={{ marginTop: 12 }}>
-          <label htmlFor={`rf-${r.key}`}>{r.label}</label>
-          <select
-            id={`rf-${r.key}`}
-            value={fields[r.key]}
-            onChange={(e) => setFields((f) => ({ ...f, [r.key]: e.target.value as FieldMode }))}
-          >
-            {r.canHide && <option value="off">Do not ask</option>}
-            <option value="optional">Ask, but it can be skipped</option>
-            <option value="required">Required</option>
-          </select>
-          <small style={{ display: 'block', color: 'var(--mute)' }}>{r.hint}</small>
-        </div>
-      ))}
-      <div style={{ display: 'flex', gap: 10, marginTop: 14, flexWrap: 'wrap' }}>
-        <button className="btn" disabled={busy || !changed}>
-          Save
-        </button>
-        <button type="button" className="btn alt" disabled={busy} onClick={() => setFields(defaultReceiveFields)}>
-          Back to the suggested set-up
-        </button>
+    <div className="askrow">
+      <div>
+        <label htmlFor={props.id}>{props.label}</label>
+        <small>{props.hint}</small>
       </div>
-    </form>
+      <select id={props.id} value={props.value} onChange={(e) => props.onChange(e.target.value as FieldMode)}>
+        {props.canHide && <option value="off">Don’t ask</option>}
+        <option value="optional">Ask, can skip</option>
+        <option value="required">Required</option>
+      </select>
+    </div>
   );
 }
 
-// Whether giving something out also records who it went to (initials, a client number or a case number)
-function GiveFieldsCard() {
+// What is asked when a donation comes in and when something is given out, and what must be filled in. One card, one Save.
+function AskCard() {
   const { org, reloadOrg } = useStock();
   const toast = useToast();
-  const [mode, setMode] = useState<FieldMode>(org.giveFields.recipient);
+  const [fields, setFields] = useState<ReceiveFields>(org.receiveFields);
+  const [recipient, setRecipient] = useState<FieldMode>(org.giveFields.recipient);
   const [busy, setBusy] = useState(false);
   if (org.role !== 'admin' && org.role !== 'staff') return null;
+  const receiveChanged = JSON.stringify(fields) !== JSON.stringify(org.receiveFields);
+  const giveChanged = recipient !== org.giveFields.recipient;
 
   async function save(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
     try {
-      await rpc('set_give_fields', { org: org.organizationId, fields: { recipient: mode } });
+      if (receiveChanged) await rpc('set_receive_fields', { org: org.organizationId, fields });
+      if (giveChanged) await rpc('set_give_fields', { org: org.organizationId, fields: { recipient } });
       await reloadOrg();
       toast('Saved.');
     } catch (err) {
@@ -143,20 +137,38 @@ function GiveFieldsCard() {
   }
 
   return (
-    <form className="card" onSubmit={save} aria-labelledby="gf-h">
-      <h2 id="gf-h">What to ask when giving out</h2>
-      <label htmlFor="gf-recipient">Who received it</label>
-      <select id="gf-recipient" value={mode} onChange={(e) => setMode(e.target.value as FieldMode)}>
-        <option value="off">Do not ask</option>
-        <option value="optional">Ask, but it can be skipped</option>
-        <option value="required">Required</option>
-      </select>
-      <small style={{ display: 'block', color: 'var(--mute)' }}>
-        Initials, a client number or a case number. It shows in the give-out log and its spreadsheet. Please do not use full names.
-      </small>
-      <button className="btn" style={{ marginTop: 14 }} disabled={busy || mode === org.giveFields.recipient}>
-        Save
-      </button>
+    <form className="card" onSubmit={save} aria-labelledby="ask-h">
+      <h2 id="ask-h">What to ask</h2>
+      <h3 className="askhead">When a donation comes in</h3>
+      <p className="sub" style={{ margin: '0 0 4px', fontSize: 14 }}>The item, amount and place are always asked.</p>
+      {receiveFieldRows.map((r) => (
+        <AskRow
+          key={r.key}
+          id={`rf-${r.key}`}
+          label={r.label}
+          hint={r.hint}
+          canHide={r.canHide}
+          value={fields[r.key]}
+          onChange={(v) => setFields((f) => ({ ...f, [r.key]: v }))}
+        />
+      ))}
+      <h3 className="askhead">When giving out</h3>
+      <AskRow
+        id="gf-recipient"
+        label="Who received it"
+        hint="Initials or a case number, not full names. Shows in the give-out log."
+        canHide
+        value={recipient}
+        onChange={setRecipient}
+      />
+      <div style={{ display: 'flex', gap: 12, marginTop: 16, flexWrap: 'wrap', alignItems: 'center' }}>
+        <button className="btn" disabled={busy || (!receiveChanged && !giveChanged)}>
+          Save
+        </button>
+        <button type="button" className="linkbtn" disabled={busy} onClick={() => setFields(defaultReceiveFields)}>
+          Use the suggested set-up
+        </button>
+      </div>
     </form>
   );
 }
@@ -393,7 +405,7 @@ function OrgSettings() {
 
   return (
     <form className="card" onSubmit={save}>
-      <h2>Your organization</h2>
+      <h2>Features</h2>
       <fieldset style={{ border: 0, padding: 0, margin: '8px 0 0' }}>
         <legend style={{ fontWeight: 600, fontSize: 13 }}>What is switched on</legend>
         {(['stock', 'giveout', 'needs', 'drives', 'supporters', 'value', 'maps'] as Capability[]).map((c) => (
@@ -413,29 +425,31 @@ function OrgSettings() {
       <label htmlFor="s-label">What do you call handing things out?</label>
       <input id="s-label" value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Give out" />
 
-      <fieldset style={{ border: 0, padding: 0, margin: '18px 0 0' }}>
-        <legend style={{ fontWeight: 600, fontSize: 13 }}>What do the levels mean for you?</legend>
-        <p className="sub" style={{ margin: '2px 0 8px', fontSize: 13 }}>Shown under the level buttons.</p>
-        <div className="hintgrid">
-          {(['out', 'low', 'okay', 'plenty'] as const).map((k) => (
-            <div key={k}>
-              <label htmlFor={`lh-${k}`}>{levelLabels[k]}</label>
-              <input id={`lh-${k}`} value={hints[k] ?? ''} onChange={(e) => setHints((h) => ({ ...h, [k]: e.target.value }))} />
-            </div>
-          ))}
-        </div>
-      </fieldset>
-
-      <label htmlFor="s-recheck">Call a count “old” after how many days?</label>
-      <input id="s-recheck" inputMode="numeric" value={recheck} onChange={(e) => setRecheck(e.target.value)} />
-      <label htmlFor="s-policy">If a give-out is more than we have on record</label>
-      <select id="s-policy" value={policy} onChange={(e) => setPolicy(e.target.value as 'warn' | 'block')}>
-        <option value="warn">Allow it, ask why, and flag the item for a recount (recommended)</option>
-        <option value="block">Do not allow it</option>
-      </select>
-      <p className="sub" style={{ fontSize: 13 }}>The reason is saved so someone can recount.</p>
-      <button className="btn" style={{ marginTop: 14 }} disabled={busy}>
-        Save settings
+      {/* Rarely changed, so it stays folded away until someone wants it */}
+      <details className="more">
+        <summary>Counting and wording</summary>
+        <label htmlFor="s-recheck">Call a count “old” after how many days?</label>
+        <input id="s-recheck" inputMode="numeric" value={recheck} onChange={(e) => setRecheck(e.target.value)} />
+        <label htmlFor="s-policy">If a give-out is more than we have on record</label>
+        <select id="s-policy" value={policy} onChange={(e) => setPolicy(e.target.value as 'warn' | 'block')}>
+          <option value="warn">Allow it, ask why, and flag it for a recount (recommended)</option>
+          <option value="block">Do not allow it</option>
+        </select>
+        <fieldset style={{ border: 0, padding: 0, margin: '18px 0 0' }}>
+          <legend style={{ fontWeight: 600, fontSize: 13 }}>What do the levels mean for you?</legend>
+          <p className="sub" style={{ margin: '2px 0 8px', fontSize: 13 }}>Shown under the level buttons.</p>
+          <div className="hintgrid">
+            {(['out', 'low', 'okay', 'plenty'] as const).map((k) => (
+              <div key={k}>
+                <label htmlFor={`lh-${k}`}>{levelLabels[k]}</label>
+                <input id={`lh-${k}`} value={hints[k] ?? ''} onChange={(e) => setHints((h) => ({ ...h, [k]: e.target.value }))} />
+              </div>
+            ))}
+          </div>
+        </fieldset>
+      </details>
+      <button className="btn" style={{ marginTop: 16 }} disabled={busy}>
+        Save
       </button>
     </form>
   );
