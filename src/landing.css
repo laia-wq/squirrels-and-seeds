@@ -174,9 +174,12 @@
 .mk-title { margin: 0 0 14px; font: 700 26px Fraunces, Georgia, serif; letter-spacing: -0.01em; }
 .mk-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
 .mk-head .mk-title { margin: 0; }
-/* the "New" marks on the voice and photo feature */
-.tour-newtag { margin-left: 7px; padding: 2px 8px; border-radius: 99px; background: var(--seed); color: #fff; font: 800 10.5px Figtree, sans-serif; letter-spacing: 0.06em; text-transform: uppercase; vertical-align: 1px; }
-.tour-kicker { display: inline-block; margin-bottom: 12px; padding: 4px 12px; border-radius: 99px; background: var(--seed); color: #fff; font: 800 12px Figtree, sans-serif; letter-spacing: 0.08em; text-transform: uppercase; }
+/* a quiet whisper beside the newest feature, with a little arrow toward the picture */
+.tour-psst { display: flex; align-items: flex-end; gap: 6px; margin: 18px 0 0; color: var(--mute); font: italic 400 17px Fraunces, Georgia, serif; transform: rotate(-2deg); transform-origin: left center; opacity: 0; }
+.tour-psst svg { flex: none; margin-bottom: -6px; opacity: 0.8; }
+.is-active .tour-psst { animation: psst 0.9s var(--ease) 1.4s both; }
+@keyframes psst { from { opacity: 0; transform: translateX(-8px) rotate(-2deg); } to { opacity: 1; transform: rotate(-2deg); } }
+@media (prefers-reduced-motion: reduce) { .tour-psst { opacity: 1; } .is-active .tour-psst { animation: none; } }
 /* the voice and photo picture */
 .mk-live { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font: 700 12px Figtree, sans-serif; color: var(--berry); }
 .mk-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--berry); animation: mkpulse 1.2s ease-in-out infinite; }

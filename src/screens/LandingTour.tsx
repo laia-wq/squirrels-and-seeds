@@ -1222,7 +1222,6 @@ export function Tour({ onSkip }: { onSkip: () => void }) {
             {panels.map((p, i) => (
               <button key={p.id} className={i === active ? 'on' : ''} aria-current={i === active ? 'step' : undefined} onClick={() => go(i)}>
                 {p.tab}
-                {p.fresh && <span className="tour-newtag">New</span>}
               </button>
             ))}
           </nav>
@@ -1245,11 +1244,18 @@ export function Tour({ onSkip }: { onSkip: () => void }) {
               >
                 <div className="tour-in">
                   <div className="tour-copy">
-                    {p.fresh && <span className="tour-kicker">New</span>}
                     <h3>
                       <span className="mark">{p.lead}</span>
                       {p.rest}
                     </h3>
+                    {p.fresh && (
+                      <p className="tour-psst">
+                        psst, this is our newest feature!
+                        <svg viewBox="0 0 46 22" width="46" height="22" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <path d="M2 4c10 12 24 15 40 9M36 7l6 6-8 3" />
+                        </svg>
+                      </p>
+                    )}
                   </div>
                   <div className="tour-mock">{p.mock(i === active && onScreen)}</div>
                 </div>
